@@ -17,8 +17,13 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
 
     public const int MaxPageSize = 100;
 
-    /// <summary>One page of the history, filtered and sorted in the database.</summary>
-    public Task<List<TransactionResponse>> GetPageAsync(long userId, TransactionQuery filter, int limit, int offset, CancellationToken ct)
+    /// <summary>
+    /// One page of the history, filtered and sorted in the database. With a
+    /// <paramref name="currency"/>, foreign amounts also come converted into it
+    /// at the rate of the transaction's day.
+    /// </summary>
+    public async Task<List<TransactionResponse>> GetPageAsync(
+        long userId, TransactionQuery filter, int limit, int offset, CancellationToken ct, string? currency = null)
     {
         var query = db.Transactions
             .AsNoTracking()
@@ -54,7 +59,22 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
             .Skip(Math.Max(offset, 0))
             .Take(Math.Clamp(limit, 1, MaxPageSize));
 
-        return Project(page).ToListAsync(ct);
+        var items = await Project(page).ToListAsync(ct);
+
+        if (!Currencies.TryNormalize(currency, out var target) || items.All(x => x.Currency == target))
+            return items;
+
+        var rates = await RateHistory.LoadForAsync(db, items.Select(x => x.OccurredAtUtc), clock.GetUtcNow().UtcDateTime, ct);
+
+        return items
+            .Select(x => x.Currency == target
+                ? x
+                : x with
+                {
+                    ConvertedAmountMinor = rates.Convert(x.AmountMinor, x.Currency, target, x.OccurredAtUtc),
+                    ConvertedCurrency = target
+                })
+            .ToList();
     }
 
     public async Task<Result<TransactionResponse>> GetAsync(long userId, long id, CancellationToken ct)

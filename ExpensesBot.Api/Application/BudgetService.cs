@@ -6,7 +6,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ExpensesBot.Api.Application;
 
-public sealed class BudgetService(ExpensesDbContext db)
+/// <summary>
+/// Budgets count expenses in every currency, each converted into the budget's
+/// currency at the rate of the day it happened.
+/// </summary>
+public sealed class BudgetService(ExpensesDbContext db, TimeProvider clock)
 {
     /// <summary>Active budgets with spent amount. Uses two queries regardless of the number of budgets.</summary>
     public async Task<List<BudgetResponse>> GetActiveAsync(long userId, CancellationToken ct)
@@ -34,27 +38,26 @@ public sealed class BudgetService(ExpensesDbContext db)
 
         var from = budgets.Min(x => x.StartDateUtc);
         var to = budgets.Max(x => x.EndDateUtc);
-        var currencies = budgets.Select(x => x.Currency).Distinct().ToList();
 
         var expenses = await db.Transactions
             .AsNoTracking()
             .Where(t => t.UserId == userId &&
                         t.Type == TransactionType.Expense &&
                         t.OccurredAtUtc >= from &&
-                        t.OccurredAtUtc <= to &&
-                        currencies.Contains(t.Currency))
+                        t.OccurredAtUtc <= to)
             .Select(t => new { t.CategoryId, t.Currency, t.OccurredAtUtc, t.AmountMinor })
             .ToListAsync(ct);
+
+        var rates = await RateHistory.LoadForAsync(db, expenses.Select(t => t.OccurredAtUtc), clock.GetUtcNow().UtcDateTime, ct);
 
         return budgets
             .Select(b =>
             {
                 var spent = expenses
-                    .Where(t => t.Currency == b.Currency &&
-                                t.OccurredAtUtc >= b.StartDateUtc &&
+                    .Where(t => t.OccurredAtUtc >= b.StartDateUtc &&
                                 t.OccurredAtUtc <= b.EndDateUtc &&
                                 (b.CategoryId == null || t.CategoryId == b.CategoryId))
-                    .Sum(t => t.AmountMinor);
+                    .Sum(t => rates.ConvertOrZero(t.AmountMinor, t.Currency, b.Currency, t.OccurredAtUtc));
 
                 return new BudgetResponse(
                     b.Id,
@@ -170,19 +173,28 @@ public sealed class BudgetService(ExpensesDbContext db)
                 .ExecuteDeleteAsync(ct);
         }
 
-        var spent = await db.Transactions
-            .Where(t => t.UserId == userId &&
-                        t.Type == TransactionType.Expense &&
-                        t.Currency == budget.Currency &&
-                        t.OccurredAtUtc >= budget.StartDateUtc &&
-                        t.OccurredAtUtc <= budget.EndDateUtc &&
-                        (budget.CategoryId == null || t.CategoryId == budget.CategoryId))
-            .SumAsync(t => t.AmountMinor, ct);
+        var spent = await SpentAsync(userId, budget, ct);
 
         return new BudgetResponse(
             budget.Id, budget.AmountMinor, budget.Currency, budget.CategoryId,
             category?.Name, category?.Icon, budget.StartDateUtc, budget.EndDateUtc,
             budget.IsActive, spent, ProgressMath.Percent(spent, budget.AmountMinor));
+    }
+
+    private async Task<long> SpentAsync(long userId, Budget budget, CancellationToken ct)
+    {
+        var expenses = await db.Transactions
+            .AsNoTracking()
+            .Where(t => t.UserId == userId &&
+                        t.Type == TransactionType.Expense &&
+                        t.OccurredAtUtc >= budget.StartDateUtc &&
+                        t.OccurredAtUtc <= budget.EndDateUtc &&
+                        (budget.CategoryId == null || t.CategoryId == budget.CategoryId))
+            .Select(t => new { t.Currency, t.OccurredAtUtc, t.AmountMinor })
+            .ToListAsync(ct);
+
+        var rates = await RateHistory.LoadForAsync(db, expenses.Select(t => t.OccurredAtUtc), clock.GetUtcNow().UtcDateTime, ct);
+        return expenses.Sum(t => rates.ConvertOrZero(t.AmountMinor, t.Currency, budget.Currency, t.OccurredAtUtc));
     }
 
     public async Task<Result> DeleteAsync(long userId, long id, CancellationToken ct)

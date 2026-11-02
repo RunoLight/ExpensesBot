@@ -91,6 +91,9 @@ namespace ExpensesBot.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("FetchedAtUtc")
                         .HasColumnType("TEXT");
 
@@ -106,6 +109,9 @@ namespace ExpensesBot.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Date", "FromCurrency", "ToCurrency")
+                        .IsUnique();
 
                     b.ToTable("ExchangeRates");
                 });

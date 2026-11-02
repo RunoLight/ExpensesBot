@@ -92,6 +92,50 @@ public class SummaryServiceTests : IDisposable
         summary.Mode.Should().Be("all");
     }
 
+    [Fact]
+    public async Task ConvertsEachTransactionAtTheRateOfItsDay()
+    {
+        var user = await _database.AddUserAsync();
+        await _database.AddAsync([.. Rates(new DateOnly(2026, 1, 9), 400m), .. Rates(new DateOnly(2026, 10, 15), 380m)]);
+        await _database.AddAsync(
+            Expense(user.Id, 10_000, new DateTime(2026, 1, 10, 9, 0, 0, DateTimeKind.Utc), "USD"),  // $100 on a Saturday in January
+            Expense(user.Id, 10_000, new DateTime(2026, 10, 16, 9, 0, 0, DateTimeKind.Utc), "USD")); // $100 today
+
+        var summary = await CreateService().GetAsync(user.Id, "all", "AMD", null, null, default);
+
+        summary.TotalExpenseMinor.Should().Be(4_000_000 + 3_800_000, "January's $100 keeps January's rate");
+        summary.UsesFallbackRates.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task WithoutStoredRates_FlagsTheTotalsAsApproximate()
+    {
+        var user = await _database.AddUserAsync();
+        await _database.AddAsync(Expense(user.Id, 10_000, Now.AddDays(-1), "USD"));
+
+        var summary = await CreateService().GetAsync(user.Id, "all", "AMD", null, null, default);
+
+        summary.UsesFallbackRates.Should().BeTrue();
+        summary.TotalExpenseMinor.Should().BeGreaterThan(0);
+    }
+
+    /// <summary>All pairs of one day, as the Worker stores them; 1 RUB = 4.8 AMD.</summary>
+    internal static ExchangeRate[] Rates(DateOnly day, decimal usdInAmd) =>
+    [
+        Rate(day, "USD", "AMD", usdInAmd), Rate(day, "AMD", "USD", 1m / usdInAmd),
+        Rate(day, "RUB", "AMD", 4.8m), Rate(day, "AMD", "RUB", 1m / 4.8m),
+        Rate(day, "USD", "RUB", usdInAmd / 4.8m), Rate(day, "RUB", "USD", 4.8m / usdInAmd)
+    ];
+
+    internal static ExchangeRate Rate(DateOnly day, string from, string to, decimal rate) => new()
+    {
+        Date = day,
+        FromCurrency = from,
+        ToCurrency = to,
+        Rate = rate,
+        FetchedAtUtc = day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)
+    };
+
     public void Dispose() => _database.Dispose();
 }
 
@@ -101,32 +145,34 @@ public class BudgetServiceTests : IDisposable
     private readonly TestDatabase _database = new();
 
     [Fact]
-    public async Task SpentAmount_CountsOnlyMatchingExpenses()
+    public async Task SpentAmount_CountsMatchingExpensesInEveryCurrency()
     {
         var user = await _database.AddUserAsync(1);
         var other = await _database.AddUserAsync(2);
         var food = new Category { UserId = user.Id, Name = "Food" };
-        await _database.AddAsync(food);
+        await _database.AddAsync(food,
+            SummaryServiceTests.Rate(new DateOnly(2026, 10, 6), "USD", "AMD", 400m),
+            SummaryServiceTests.Rate(new DateOnly(2026, 10, 6), "AMD", "USD", 0.0025m));
 
         await _database.AddAsync(
             new Budget { UserId = user.Id, CategoryId = food.Id, AmountMinor = 100_000, Currency = "AMD", StartDateUtc = Start, EndDateUtc = Start.AddMonths(1) },
             new Budget { UserId = user.Id, AmountMinor = 1_000_000, Currency = "AMD", StartDateUtc = Start, EndDateUtc = Start.AddMonths(1) },
             new Transaction { UserId = user.Id, CategoryId = food.Id, AmountMinor = 25_000, Currency = "AMD", OccurredAtUtc = Start.AddDays(3) },
             new Transaction { UserId = user.Id, AmountMinor = 50_000, Currency = "AMD", OccurredAtUtc = Start.AddDays(4) },
-            new Transaction { UserId = user.Id, CategoryId = food.Id, AmountMinor = 7_000, Currency = "USD", OccurredAtUtc = Start.AddDays(5) },
+            new Transaction { UserId = user.Id, CategoryId = food.Id, AmountMinor = 100, Currency = "USD", OccurredAtUtc = Start.AddDays(5) }, // $1 = 400 AMD
             new Transaction { UserId = user.Id, CategoryId = food.Id, AmountMinor = 40_000, Currency = "AMD", OccurredAtUtc = Start.AddDays(-1) },
             new Transaction { UserId = user.Id, AmountMinor = 80_000, Currency = "AMD", Type = TransactionType.Income, OccurredAtUtc = Start.AddDays(6) },
             new Transaction { UserId = other.Id, AmountMinor = 99_000, Currency = "AMD", OccurredAtUtc = Start.AddDays(6) });
 
         await using var db = _database.CreateContext();
-        var budgets = await new BudgetService(db).GetActiveAsync(user.Id, default);
+        var budgets = await new BudgetService(db, TimeProvider.System).GetActiveAsync(user.Id, default);
 
         var foodBudget = budgets.Single(b => b.CategoryId == food.Id);
         var overall = budgets.Single(b => b.CategoryId == null);
 
-        foodBudget.SpentAmountMinor.Should().Be(25_000, "other currencies, dates and categories don't count");
-        foodBudget.ProgressPercent.Should().Be(25);
-        overall.SpentAmountMinor.Should().Be(75_000, "income and other users don't count");
+        foodBudget.SpentAmountMinor.Should().Be(25_000 + 40_000, "dollars count at their day's rate; other dates and categories don't");
+        foodBudget.ProgressPercent.Should().Be(65);
+        overall.SpentAmountMinor.Should().Be(115_000, "income and other users don't count");
     }
 
     [Fact]
@@ -135,7 +181,7 @@ public class BudgetServiceTests : IDisposable
         var user = await _database.AddUserAsync();
         await using var db = _database.CreateContext();
 
-        var result = await new BudgetService(db).CreateAsync(user.Id,
+        var result = await new BudgetService(db, TimeProvider.System).CreateAsync(user.Id,
             new CreateBudgetRequest(1_000, "AMD", null, Start, Start.AddDays(-1)), default);
 
         result.IsSuccess.Should().BeFalse();

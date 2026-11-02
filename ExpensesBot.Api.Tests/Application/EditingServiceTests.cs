@@ -39,7 +39,7 @@ public class BudgetEditingTests : IDisposable
         var (user, budget) = await SeedAsync();
         await using var db = _database.CreateContext();
 
-        var result = await new BudgetService(db).UpdateAsync(user.Id, budget.Id,
+        var result = await new BudgetService(db, TimeProvider.System).UpdateAsync(user.Id, budget.Id,
             new UpdateBudgetRequest(60_000, "amd", null, Start, Start.AddMonths(1)), default);
 
         result.IsSuccess.Should().BeTrue();
@@ -56,7 +56,7 @@ public class BudgetEditingTests : IDisposable
         var stranger = await _database.AddUserAsync(2);
         await using var db = _database.CreateContext();
 
-        var result = await new BudgetService(db).UpdateAsync(stranger.Id, budget.Id,
+        var result = await new BudgetService(db, TimeProvider.System).UpdateAsync(stranger.Id, budget.Id,
             new UpdateBudgetRequest(60_000, "AMD", null, Start, Start.AddMonths(1)), default);
 
         result.Error!.Kind.Should().Be(ErrorKind.NotFound);
@@ -75,7 +75,7 @@ public class BudgetEditingTests : IDisposable
         });
 
         await using var db = _database.CreateContext();
-        await new BudgetService(db).UpdateAsync(user.Id, budget.Id,
+        await new BudgetService(db, TimeProvider.System).UpdateAsync(user.Id, budget.Id,
             new UpdateBudgetRequest(200_000, "AMD", null, Start, Start.AddMonths(1)), default);
 
         (await db.NotificationLogs.AnyAsync()).Should().BeFalse("a raised limit should alert again at 90%");
@@ -94,7 +94,7 @@ public class BudgetEditingTests : IDisposable
         });
 
         await using var db = _database.CreateContext();
-        await new BudgetService(db).UpdateAsync(user.Id, budget.Id,
+        await new BudgetService(db, TimeProvider.System).UpdateAsync(user.Id, budget.Id,
             new UpdateBudgetRequest(100_000, "AMD", null, Start, Start.AddMonths(1)), default);
 
         (await db.NotificationLogs.CountAsync()).Should().Be(1);

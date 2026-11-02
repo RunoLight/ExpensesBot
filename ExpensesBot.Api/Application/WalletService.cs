@@ -272,6 +272,7 @@ public sealed class WalletService(ExpensesDbContext db, ExchangeRateProvider exc
                 t.Type,
                 t.AmountMinor,
                 t.Currency,
+                t.OccurredAtUtc,
                 CategoryName = t.Category != null ? t.Category.Name : null
             })
             .ToListAsync(ct);
@@ -283,14 +284,14 @@ public sealed class WalletService(ExpensesDbContext db, ExchangeRateProvider exc
             .Select(x => new { x.UserId, x.User.DisplayName })
             .ToListAsync(ct);
 
-        var rates = await exchangeRates.GetAsync(ct);
+        var rates = await exchangeRates.GetHistoryAsync(rows.Select(r => r.OccurredAtUtc), ct);
         var converted = rows
             .Select(r => new
             {
                 r.UserId,
                 r.Type,
                 r.CategoryName,
-                Amount = rates.Convert(r.AmountMinor, r.Currency, target) ?? 0
+                Amount = rates.ConvertOrZero(r.AmountMinor, r.Currency, target, r.OccurredAtUtc)
             })
             .ToList();
 
@@ -319,7 +320,7 @@ public sealed class WalletService(ExpensesDbContext db, ExchangeRateProvider exc
         var expense = converted.Where(r => r.Type == TransactionType.Expense).Sum(r => r.Amount);
 
         return new WalletSummaryResponse(
-            target, summaryMode, income, expense, income - expense, byMember, byCategory, rates.IsFallback);
+            target, summaryMode, income, expense, income - expense, byMember, byCategory, rates.UsedApproximateRates);
     }
 
     /// <summary>The caller's role in the wallet, or null when they are not a member.</summary>

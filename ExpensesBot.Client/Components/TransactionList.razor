@@ -173,11 +173,18 @@
             ? Tags.Where(tag => links.Any(link => link.TagId == tag.Id)).ToList()
             : [];
 
-    /// <summary>Approximate amount in the display currency, using the rates served by the API.</summary>
+    /// <summary>
+    /// Amount in the display currency: the API's conversion at the rate of the
+    /// transaction's day, or today's rate for an entry the API hasn't converted
+    /// (just added, or the display currency changed since the page loaded).
+    /// </summary>
     private long? Convert(TransactionDto transaction)
     {
         if (transaction.Currency == SelectedCurrency)
             return null;
+
+        if (transaction.ConvertedCurrency == SelectedCurrency && transaction.ConvertedAmountMinor is { } converted)
+            return converted;
 
         var rate = Rates.FirstOrDefault(r => r.FromCurrency == transaction.Currency && r.ToCurrency == SelectedCurrency);
         return rate is null

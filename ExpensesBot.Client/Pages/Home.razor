@@ -254,7 +254,7 @@
             // Requests are independent, so run them in parallel.
             var categoriesTask = Api.GetCategoriesAsync();
             var historyVersion = ++historyRequest;
-            var transactionsTask = Api.GetTransactionsAsync(historyFilter);
+            var transactionsTask = Api.GetTransactionsAsync(historyFilter, currency: currency);
             var summaryVersion = ++summaryRequest;
             var summaryTask = Api.GetSummaryAsync(summaryMode, currency, summaryMonth);
             var recurringTask = Api.GetRecurringTransactionsAsync();
@@ -377,7 +377,7 @@
 
         try
         {
-            var page = await Api.GetTransactionsAsync(historyFilter);
+            var page = await Api.GetTransactionsAsync(historyFilter, currency: currency);
             if (request == historyRequest)
                 SetFirstPage(page);
         }
@@ -401,7 +401,7 @@
 
         try
         {
-            var page = await Api.GetTransactionsAsync(historyFilter, offset: transactions.Count);
+            var page = await Api.GetTransactionsAsync(historyFilter, offset: transactions.Count, currency: currency);
             if (request != historyRequest)
                 return;
 

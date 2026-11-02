@@ -17,4 +17,6 @@ public sealed record TransactionDto(
     string? Note,
     TransactionType Type,
     List<TransactionTagDto>? TransactionTags = null,
-    long? WalletId = null);
+    long? WalletId = null,
+    long? ConvertedAmountMinor = null,
+    string? ConvertedCurrency = null);

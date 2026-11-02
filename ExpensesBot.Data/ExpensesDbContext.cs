@@ -36,6 +36,11 @@ public sealed class ExpensesDbContext(
         modelBuilder.HasDbFunction(typeof(ExpensesDbContext).GetMethod(nameof(Fold))!)
             .HasName(TextFoldingInterceptor.FunctionName);
 
+        // One rate per pair and day; Worker refreshes upsert into it.
+        modelBuilder.Entity<ExchangeRate>()
+            .HasIndex(x => new { x.Date, x.FromCurrency, x.ToCurrency })
+            .IsUnique();
+
         modelBuilder.Entity<Goal>()
             .HasOne(x => x.User)
             .WithMany()

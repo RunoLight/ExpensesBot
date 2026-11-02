@@ -48,6 +48,44 @@ public class RecurrenceScheduleTests
 
 public class ExchangeRateParsingTests
 {
+    [Fact]
+    public void ParseDate_KeepsThePublishedDay()
+    {
+        var json = ExchangeRateService.ParseJson("""{ "Date": "2025-01-11T00:30:00+03:00", "PreviousDate": "2025-01-10T11:30:00+03:00" }""");
+
+        ExchangeRateService.ParseDate(json, "Date").Should().Be(new DateOnly(2025, 1, 11), "the Moscow date, not the UTC one");
+        ExchangeRateService.ParseDate(json, "PreviousDate").Should().Be(new DateOnly(2025, 1, 10));
+        ExchangeRateService.ParseDate(json, "Missing").Should().BeNull();
+    }
+
+    [Fact]
+    public void ArchiveUrl_HasZeroPaddedDate()
+    {
+        ExchangeRateService.ArchiveUrl(new DateOnly(2025, 1, 9))
+            .Should().Be("https://www.cbr-xml-daily.ru/archive/2025/01/09/daily_json.js");
+    }
+
+    [Fact]
+    public void MissingDays_SkipsCoveredWeekendsKnownGapsAndFutureDays()
+    {
+        var today = new DateOnly(2026, 11, 2);
+        var stored = new HashSet<DateOnly> { new(2026, 10, 30), new(2026, 10, 1) };
+        var notInArchive = new HashSet<DateOnly> { new(2026, 9, 6) };
+        var days = new[]
+        {
+            new DateOnly(2026, 11, 1),  // Sunday: Friday 30 Oct is within the window
+            new DateOnly(2026, 11, 2),  // Monday: also covered by Friday
+            new DateOnly(2026, 10, 20), // nothing near: needed
+            new DateOnly(2026, 10, 20), // duplicates are requested once
+            new DateOnly(2026, 9, 6),   // archive has nothing for it
+            new DateOnly(2026, 10, 5),  // 4 days after 1 Oct: outside the window
+            new DateOnly(2026, 12, 1)   // future
+        };
+
+        ExchangeRateService.MissingDays(days, stored, notInArchive, today)
+            .Should().Equal(new DateOnly(2026, 10, 20), new DateOnly(2026, 10, 5));
+    }
+
     // Shape of https://www.cbr-xml-daily.ru/daily_json.js (trimmed).
     private const string CbrSample = """
         {

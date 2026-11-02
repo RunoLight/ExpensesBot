@@ -167,8 +167,8 @@ public class TransactionsEndpointsTests(CustomWebApplicationFactory factory)
         {
             var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
             db.ExchangeRates.AddRange(
-                new ExchangeRate { FromCurrency = "USD", ToCurrency = "AMD", Rate = 400m, FetchedAtUtc = DateTime.UtcNow },
-                new ExchangeRate { FromCurrency = "AMD", ToCurrency = "USD", Rate = 0.0025m, FetchedAtUtc = DateTime.UtcNow });
+                new ExchangeRate { Date = DateOnly.FromDateTime(DateTime.UtcNow), FromCurrency = "USD", ToCurrency = "AMD", Rate = 400m, FetchedAtUtc = DateTime.UtcNow },
+                new ExchangeRate { Date = DateOnly.FromDateTime(DateTime.UtcNow), FromCurrency = "AMD", ToCurrency = "USD", Rate = 0.0025m, FetchedAtUtc = DateTime.UtcNow });
             await db.SaveChangesAsync();
         }
 

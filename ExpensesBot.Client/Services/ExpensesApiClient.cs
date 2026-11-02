@@ -28,10 +28,15 @@ public sealed class ExpensesApiClient(HttpClient http)
 
     // Transactions
 
-    /// <summary>A page of the history; the API filters and sorts.</summary>
+    /// <summary>
+    /// A page of the history; the API filters and sorts, and converts foreign
+    /// amounts into <paramref name="currency"/> at the rate of each transaction's day.
+    /// </summary>
     public async Task<List<TransactionDto>> GetTransactionsAsync(HistoryFilter filter, int offset = 0,
-        int limit = HistoryFilter.PageSize, CancellationToken ct = default) =>
-        await GetAsync<List<TransactionDto>>($"api/v1/transactions?{filter.ToQueryString()}&limit={limit}&offset={offset}", ct) ?? [];
+        int limit = HistoryFilter.PageSize, string? currency = null, CancellationToken ct = default) =>
+        await GetAsync<List<TransactionDto>>(
+            $"api/v1/transactions?{filter.ToQueryString()}&limit={limit}&offset={offset}" +
+            (currency is null ? "" : $"&currency={Uri.EscapeDataString(currency)}"), ct) ?? [];
 
     public Task<TransactionDto> CreateTransactionAsync(
         long amountMinor,

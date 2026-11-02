@@ -212,7 +212,7 @@ public class Worker(
                 if (await ledger.WasSentAsync(user.Id, NotificationKind.DailyReminder, todayKey, ct))
                     continue;
 
-                var spentMinor = await SumExpensesAsync(db, user, today, tomorrow, ct);
+                var spentMinor = await SumExpensesAsync(db, user, today, tomorrow, now, ct);
                 var texts = MessageText.For(user.Language);
                 var text = texts.DailyReminder(user.DisplayName ?? texts.FallbackName, spentMinor, user.DefaultCurrency);
 
@@ -229,21 +229,18 @@ public class Worker(
                     if (await ledger.WasSentAsync(user.Id, NotificationKind.WeeklyReport, todayKey, ct))
                         continue;
 
-                    var spentMinor = await SumExpensesAsync(db, user, weekStart, tomorrow, ct);
+                    var week = await ConvertedTotals.LoadAsync(db,
+                        db.Transactions.Where(t => t.UserId == user.Id &&
+                                                   t.Type == TransactionType.Expense &&
+                                                   t.OccurredAtUtc >= weekStart &&
+                                                   t.OccurredAtUtc < tomorrow),
+                        user.DefaultCurrency, now, ct);
+
+                    var spentMinor = week.Sum(e => e.AmountMinor);
                     if (spentMinor <= 0)
                         continue;
 
-                    var topCategories = await db.Transactions
-                        .Where(t => t.UserId == user.Id &&
-                                    t.Type == TransactionType.Expense &&
-                                    t.Currency == user.DefaultCurrency &&
-                                    t.OccurredAtUtc >= weekStart &&
-                                    t.OccurredAtUtc < tomorrow)
-                        .GroupBy(t => t.Category != null ? t.Category.Name : null)
-                        .Select(g => new { Name = g.Key, Total = g.Sum(t => t.AmountMinor) })
-                        .OrderByDescending(x => x.Total)
-                        .Take(5)
-                        .ToListAsync(ct);
+                    var topCategories = ConvertedTotals.TopExpenseCategories(week, 5);
 
                     var texts = MessageText.For(user.Language);
                     var text = texts.WeeklyReport(
@@ -282,14 +279,15 @@ public class Worker(
             if (await ledger.WasSentAsync(budget.UserId, NotificationKind.BudgetAlert, key, ct))
                 continue;
 
-            var spentMinor = await db.Transactions
-                .Where(t => t.UserId == budget.UserId &&
-                            t.Type == TransactionType.Expense &&
-                            t.Currency == budget.Currency &&
-                            t.OccurredAtUtc >= budget.StartDateUtc &&
-                            t.OccurredAtUtc <= budget.EndDateUtc &&
-                            (!budget.CategoryId.HasValue || t.CategoryId == budget.CategoryId))
-                .SumAsync(t => t.AmountMinor, ct);
+            // Expenses in every currency count, converted at the rate of their day.
+            var spent = await ConvertedTotals.LoadAsync(db,
+                db.Transactions.Where(t => t.UserId == budget.UserId &&
+                                           t.Type == TransactionType.Expense &&
+                                           t.OccurredAtUtc >= budget.StartDateUtc &&
+                                           t.OccurredAtUtc <= budget.EndDateUtc &&
+                                           (!budget.CategoryId.HasValue || t.CategoryId == budget.CategoryId)),
+                budget.Currency, now, ct);
+            var spentMinor = spent.Sum(e => e.AmountMinor);
 
             if (budget.AmountMinor <= 0 || spentMinor < budget.AmountMinor * 0.9m)
                 continue;
@@ -306,17 +304,22 @@ public class Worker(
         }
     }
 
-    private static Task<long> SumExpensesAsync(
+    /// <summary>Expenses in every currency, converted into the user's display currency.</summary>
+    private static async Task<long> SumExpensesAsync(
         ExpensesDbContext db,
         User user,
         DateTime fromUtc,
         DateTime toUtc,
-        CancellationToken ct) =>
-        db.Transactions
-            .Where(t => t.UserId == user.Id &&
-                        t.Type == TransactionType.Expense &&
-                        t.Currency == user.DefaultCurrency &&
-                        t.OccurredAtUtc >= fromUtc &&
-                        t.OccurredAtUtc < toUtc)
-            .SumAsync(t => t.AmountMinor, ct);
+        DateTime nowUtc,
+        CancellationToken ct)
+    {
+        var entries = await ConvertedTotals.LoadAsync(db,
+            db.Transactions.Where(t => t.UserId == user.Id &&
+                                       t.Type == TransactionType.Expense &&
+                                       t.OccurredAtUtc >= fromUtc &&
+                                       t.OccurredAtUtc < toUtc),
+            user.DefaultCurrency, nowUtc, ct);
+
+        return entries.Sum(e => e.AmountMinor);
+    }
 }

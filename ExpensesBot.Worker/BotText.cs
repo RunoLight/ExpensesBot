@@ -129,8 +129,8 @@ public sealed class BotText
     public string ReportIncome(string amount) => Pick($"➕ Income: {amount}", $"➕ Доходы: {amount}");
     public string TopCategories => Pick("📂 Top categories:", "📂 Топ категорий:");
     public string ReportFooter(string currency) => Pick(
-        $"Only transactions in {currency} are counted. Full statistics — /expenses",
-        $"Учитываются операции в {currency}. Полная статистика — /expenses");
+        $"All currencies converted into {currency} at the rate of each day. Full statistics — /expenses",
+        $"Все валюты пересчитаны в {currency} по курсу на день операции. Полная статистика — /expenses");
 
     // Shared wallets
 

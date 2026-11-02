@@ -47,16 +47,20 @@ public sealed class GoalService(ExpensesDbContext db, TimeProvider clock)
                         t.Type == TransactionType.Income &&
                         t.CategoryId != null &&
                         categoryIds.Contains(t.CategoryId.Value))
-            .GroupBy(t => new { t.CategoryId, t.Currency })
-            .Select(g => new { g.Key.CategoryId, g.Key.Currency, Total = g.Sum(t => t.AmountMinor) })
+            .Select(t => new { t.CategoryId, t.Currency, t.OccurredAtUtc, t.AmountMinor })
             .ToListAsync(ct);
+
+        var rates = await RateHistory.LoadForAsync(db, savedByCategory.Select(t => t.OccurredAtUtc), clock.GetUtcNow().UtcDateTime, ct);
 
         return goals
             .Select(g =>
             {
-                // Progress is the income in the goal's category and currency; a goal whose
-                // category was deleted starts again from zero.
-                var saved = savedByCategory.Where(x => x.CategoryId == g.CategoryId && x.Currency == g.Currency).Sum(x => x.Total);
+                // Progress is the income in the goal's category, converted into the goal's
+                // currency at the rate of each contribution's day; a goal whose category was
+                // deleted starts again from zero.
+                var saved = savedByCategory
+                    .Where(x => x.CategoryId == g.CategoryId)
+                    .Sum(x => rates.ConvertOrZero(x.AmountMinor, x.Currency, g.Currency, x.OccurredAtUtc));
 
                 return new GoalResponse(
                     g.Id,

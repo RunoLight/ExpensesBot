@@ -669,30 +669,17 @@ public sealed class TelegramBotHandler(
             return;
         }
 
-        var weekAgo = clock.GetUtcNow().UtcDateTime.AddDays(-7);
-
-        var totals = await db.Transactions
-            .Where(t => t.UserId == user.Id &&
-                        t.Currency == user.DefaultCurrency &&
-                        t.OccurredAtUtc >= weekAgo)
-            .GroupBy(t => t.Type)
-            .Select(g => new { Type = g.Key, Total = g.Sum(t => t.AmountMinor) })
-            .ToListAsync(ct);
-
-        var topCategories = await db.Transactions
-            .Where(t => t.UserId == user.Id &&
-                        t.Type == TransactionType.Expense &&
-                        t.Currency == user.DefaultCurrency &&
-                        t.OccurredAtUtc >= weekAgo)
-            .GroupBy(x => x.Category != null ? x.Category.Name : null)
-            .Select(g => new { Name = g.Key, Total = g.Sum(t => t.AmountMinor) })
-            .OrderByDescending(x => x.Total)
-            .Take(5)
-            .ToListAsync(ct);
-
-        var expense = totals.FirstOrDefault(x => x.Type == TransactionType.Expense)?.Total ?? 0;
-        var income = totals.FirstOrDefault(x => x.Type == TransactionType.Income)?.Total ?? 0;
+        var now = clock.GetUtcNow().UtcDateTime;
+        var weekAgo = now.AddDays(-7);
         var currency = user.DefaultCurrency;
+
+        var week = await ConvertedTotals.LoadAsync(db,
+            db.Transactions.Where(t => t.UserId == user.Id && t.OccurredAtUtc >= weekAgo),
+            currency, now, ct);
+
+        var expense = week.Where(e => e.Type == TransactionType.Expense).Sum(e => e.AmountMinor);
+        var income = week.Where(e => e.Type == TransactionType.Income).Sum(e => e.AmountMinor);
+        var topCategories = ConvertedTotals.TopExpenseCategories(week, 5);
 
         var lines = new List<string>
         {

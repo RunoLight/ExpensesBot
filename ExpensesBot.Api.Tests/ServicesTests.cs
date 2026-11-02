@@ -1,5 +1,6 @@
 using ExpensesBot.Api.Authentication;
 using ExpensesBot.Api.Services;
+using ExpensesBot.Data;
 using ExpensesBot.Api.Tests.Infrastructure;
 using FluentAssertions;
 

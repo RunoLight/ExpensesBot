@@ -10,6 +10,7 @@ namespace ExpensesBot.Api.Application;
 /// <summary>
 /// Income/expense summary. Every money value is converted into one display
 /// currency, so AMD, USD and RUB transactions can be added up meaningfully.
+/// Each transaction is converted at the rate of the day it happened.
 /// </summary>
 public sealed class SummaryService(ExpensesDbContext db, ExchangeRateProvider exchangeRates, TimeProvider clock)
 {
@@ -68,9 +69,9 @@ public sealed class SummaryService(ExpensesDbContext db, ExchangeRateProvider ex
                 x.OccurredAtUtc))
             .ToListAsync(ct);
 
-        var rates = await exchangeRates.GetAsync(ct);
+        var rates = await exchangeRates.GetHistoryAsync(rows.Select(x => x.OccurredAtUtc), ct);
         var text = await db.TextForAsync(userId, ct);
-        long ToTarget(Row row) => rates.Convert(row.AmountMinor, row.Currency, target) ?? 0;
+        long ToTarget(Row row) => rates.ConvertOrZero(row.AmountMinor, row.Currency, target, row.OccurredAtUtc);
 
         var expenses = rows.Where(x => x.Type == EntityTransactionType.Expense).ToList();
         var incomeMinor = rows.Where(x => x.Type == EntityTransactionType.Income).Sum(ToTarget);
@@ -115,7 +116,7 @@ public sealed class SummaryService(ExpensesDbContext db, ExchangeRateProvider ex
             expenseMinor,
             incomeMinor - expenseMinor,
             target,
-            rates.IsFallback);
+            rates.UsedApproximateRates);
     }
 
     /// <summary>Average daily spending and a projection, in minor units.</summary>
