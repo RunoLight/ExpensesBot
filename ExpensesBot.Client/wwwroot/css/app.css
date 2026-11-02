@@ -153,6 +153,14 @@ a {
     margin-right: 4px;
 }
 
+.wallet-setting {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 10px 0;
+    font-size: var(--fs-md);
+}
+
 /* Feedback dialog */
 
 .feedback__kinds {

@@ -21,6 +21,12 @@ public sealed class Wallet
     /// <summary>Code that lets someone join (also used in t.me/bot?start=join_CODE links).</summary>
     public string InviteCode { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Members may edit and delete each other's entries in the wallet (a couple
+    /// fixing a typo); otherwise only the author can. The owner decides.
+    /// </summary>
+    public bool MembersEditAll { get; set; } = true;
+
     public DateTime CreatedAtUtc { get; set; }
 
     public List<WalletMember> Members { get; set; } = [];

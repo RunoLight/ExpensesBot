@@ -329,6 +329,10 @@ public sealed class ExpensesApiClient(HttpClient http)
     public Task<WalletDto> JoinWalletAsync(string code, CancellationToken ct = default) =>
         SendAsync<WalletDto>(HttpMethod.Post, "api/v1/wallets/join", new { Code = code }, ct);
 
+    /// <summary>Whether members may edit and delete each other's entries (owner only).</summary>
+    public Task<WalletDto> UpdateWalletSettingsAsync(long id, bool membersEditAll, CancellationToken ct = default) =>
+        SendAsync<WalletDto>(HttpMethod.Put, $"api/v1/wallets/{id}/settings", new { MembersEditAll = membersEditAll }, ct);
+
     public Task<WalletDto> RegenerateWalletInviteAsync(long id, CancellationToken ct = default) =>
         SendAsync<WalletDto>(HttpMethod.Post, $"api/v1/wallets/{id}/invite", null, ct);
 

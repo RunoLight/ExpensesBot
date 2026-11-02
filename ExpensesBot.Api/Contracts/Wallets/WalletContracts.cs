@@ -8,6 +8,9 @@ public sealed record RenameWalletRequest(string? Name);
 
 public sealed record JoinWalletRequest(string? Code);
 
+/// <param name="MembersEditAll">Members may edit and delete each other's entries in the wallet.</param>
+public sealed record WalletSettingsRequest(bool MembersEditAll);
+
 /// <param name="Role">"Owner" or "Member".</param>
 /// <param name="InviteCode">Only shown to the owner, who manages membership.</param>
 public sealed record WalletResponse(
@@ -16,7 +19,8 @@ public sealed record WalletResponse(
     string Role,
     int MemberCount,
     string? InviteCode,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    bool MembersEditAll = true);
 
 public sealed record WalletMemberResponse(
     long UserId,

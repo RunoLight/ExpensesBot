@@ -31,7 +31,8 @@ public sealed class WalletService(ExpensesDbContext db, ExchangeRateProvider exc
                 m.Role,
                 MemberCount = m.Wallet.Members.Count,
                 m.Wallet.InviteCode,
-                m.Wallet.CreatedAtUtc
+                m.Wallet.CreatedAtUtc,
+                m.Wallet.MembersEditAll
             })
             .ToListAsync(ct);
 
@@ -42,7 +43,8 @@ public sealed class WalletService(ExpensesDbContext db, ExchangeRateProvider exc
                 r.Role.ToString(),
                 r.MemberCount,
                 r.Role == WalletRole.Owner ? r.InviteCode : null,
-                r.CreatedAtUtc))
+                r.CreatedAtUtc,
+                r.MembersEditAll))
             .ToList();
     }
 
@@ -103,7 +105,7 @@ public sealed class WalletService(ExpensesDbContext db, ExchangeRateProvider exc
         // Shared categories start as a copy of the creator's.
         await WalletBooks.SeedAsync(db, wallet.Id, userId, ct);
 
-        return new WalletResponse(wallet.Id, wallet.Name, nameof(WalletRole.Owner), 1, wallet.InviteCode, wallet.CreatedAtUtc);
+        return new WalletResponse(wallet.Id, wallet.Name, nameof(WalletRole.Owner), 1, wallet.InviteCode, wallet.CreatedAtUtc, wallet.MembersEditAll);
     }
 
     public async Task<Result<WalletResponse>> JoinAsync(long userId, JoinWalletRequest request, CancellationToken ct)
@@ -134,6 +136,19 @@ public sealed class WalletService(ExpensesDbContext db, ExchangeRateProvider exc
         await db.Wallets
             .Where(w => w.Id == walletId)
             .ExecuteUpdateAsync(s => s.SetProperty(w => w.Name, name), ct);
+
+        return (await GetAllAsync(userId, ct)).Single(w => w.Id == walletId);
+    }
+
+    /// <summary>Whether members may edit and delete each other's entries; the owner decides.</summary>
+    public async Task<Result<WalletResponse>> UpdateSettingsAsync(long userId, long walletId, WalletSettingsRequest request, CancellationToken ct)
+    {
+        if (await RequireOwnerAsync(userId, walletId, ct) is { } accessError)
+            return accessError;
+
+        await db.Wallets
+            .Where(w => w.Id == walletId)
+            .ExecuteUpdateAsync(s => s.SetProperty(w => w.MembersEditAll, request.MembersEditAll), ct);
 
         return (await GetAllAsync(userId, ct)).Single(w => w.Id == walletId);
     }

@@ -187,6 +187,22 @@ public class TransactionListTests : BunitContext
     }
 
     [Fact]
+    public void OtherMembersEntries_CanBeFixed_WhenTheWalletAllowsIt()
+    {
+        var cut = Render<TransactionList>(p => p
+            .Add(x => x.Transactions, new List<TransactionDto>
+            {
+                new(2, 5_000, "AMD", null, null, DateTime.UtcNow, DateTime.UtcNow, "Хлеб", TransactionType.Expense,
+                    WalletId: 3, AuthorId: 8, AuthorName: "Арина")
+            })
+            .Add(x => x.Wallets, [new WalletDto(3, "Семья", "Member", 2, null, DateTime.UtcNow, MembersEditAll: true)])
+            .Add(x => x.CurrentUserId, 7));
+
+        cut.Find(".transaction-row").QuerySelectorAll("button").Should().HaveCount(2);
+        cut.Find(".transaction-row__author").TextContent.Should().Be("Арина");
+    }
+
+    [Fact]
     public void Search_AsksTheApiAfterAPauseInTyping()
     {
         var requests = new List<HistoryFilter>();

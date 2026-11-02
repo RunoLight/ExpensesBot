@@ -88,6 +88,15 @@
                         }
                     }
 
+                    @if (wallet.IsOwner)
+                    {
+                        <label class="wallet-setting">
+                            <input type="checkbox" checked="@wallet.MembersEditAll" disabled="@Saving"
+                                   @onchange="e => OnSettingsChanged.InvokeAsync(new WalletSettings(wallet.Id, e.Value is true))" />
+                            @T.MembersEditAll
+                        </label>
+                    }
+
                     @if (wallet.IsOwner && view.Details.InviteCode is { } inviteCode)
                     {
                         <h3 class="wallet-details__title">@T.Invitation</h3>
@@ -162,6 +171,9 @@
     [Parameter] public Func<long, Task<bool>> OnRegenerateInvite { get; set; } = _ => Task.FromResult(false);
     [Parameter] public Func<WalletMemberRemoval, Task<bool>> OnRemoveMember { get; set; } = _ => Task.FromResult(false);
     [Parameter] public EventCallback<long> OnLeave { get; set; }
+
+    /// <summary>The owner changed whether members may edit each other's entries.</summary>
+    [Parameter] public EventCallback<WalletSettings> OnSettingsChanged { get; set; }
     [Parameter] public EventCallback<long> OnDelete { get; set; }
 
     [Inject] private IJSRuntime JS { get; set; } = default!;

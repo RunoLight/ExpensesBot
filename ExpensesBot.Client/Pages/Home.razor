@@ -97,7 +97,8 @@
                              OnRegenerateInvite="RegenerateWalletInviteAsync"
                              OnRemoveMember="RemoveWalletMemberAsync"
                              OnLeave="LeaveWalletAsync"
-                             OnDelete="DeleteWalletAsync" />
+                             OnDelete="DeleteWalletAsync"
+                             OnSettingsChanged="ChangeWalletSettingsAsync" />
                     break;
 
                 default:
@@ -164,6 +165,7 @@
 
         case Dialog.Edit when editing is not null:
             <EditModal Form="editForm"
+                       IsAuthor="@(editing.AuthorId is null || editing.AuthorId == currentUserId)"
                        Categories="categories"
                        Tags="tags"
                        Wallets="wallets"
@@ -412,6 +414,13 @@
         if (form.WalletId == previous)
             form.WalletId = defaultWalletId;
     }
+
+    private Task ChangeWalletSettingsAsync(WalletSettings settings) =>
+        RunAsync(async () =>
+        {
+            await Api.UpdateWalletSettingsAsync(settings.WalletId, settings.MembersEditAll);
+            wallets = await Api.GetWalletsAsync();
+        }, T.ErrorWalletSettings);
 
     private Task ChangeWalletAlertsAsync(string mode) =>
         RunAsync(async () =>

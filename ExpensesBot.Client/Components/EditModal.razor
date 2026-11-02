@@ -24,7 +24,7 @@
             </div>
         </div>
 
-        @if (Wallets.Count > 0)
+        @if (Wallets.Count > 0 && IsAuthor)
         {
             <label for="edit-wallet">@T.RecordInto</label>
             <select id="edit-wallet"
@@ -42,7 +42,7 @@
         <label for="edit-note">@T.Note</label>
         <InputText id="edit-note" class="form-control" @bind-Value="Form.Note" placeholder="@T.Note" />
 
-        @if (Tags.Count > 0)
+        @if (Tags.Count > 0 && IsAuthor)
         {
             <span class="field-label">@T.Tags</span>
             <div class="tag-list">
@@ -82,6 +82,12 @@
         Form.WalletId = walletId;
     }
     [Parameter] public List<TagDto> Tags { get; set; } = [];
+
+    /// <summary>
+    /// Whether the user recorded the entry. Another member fixing it changes what it
+    /// says, not where it lives or its (personal) tags.
+    /// </summary>
+    [Parameter] public bool IsAuthor { get; set; } = true;
 
     /// <summary>The user's shared wallets: the transaction can be moved between them and personal.</summary>
     [Parameter] public List<WalletDto> Wallets { get; set; } = [];

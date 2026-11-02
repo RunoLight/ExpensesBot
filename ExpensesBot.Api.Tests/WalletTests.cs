@@ -394,6 +394,37 @@ public class WalletServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Members_FixEachOthersEntries_OnlyWhenTheOwnerAllows()
+    {
+        var owner = await _database.AddUserAsync(1);
+        var member = await _database.AddUserAsync(2);
+        await using var db = _database.CreateContext();
+        var service = CreateService(db);
+        var wallet = (await service.CreateAsync(owner.Id, new CreateWalletRequest("Семья"), default)).Value!;
+        await service.JoinAsync(member.Id, new JoinWalletRequest(wallet.InviteCode!), default);
+        wallet.MembersEditAll.Should().BeTrue("a family fixes each other's typos by default");
+
+        var transactions = new TransactionService(db, new FixedTimeProvider(Now));
+        var entry = (await transactions.CreateAsync(owner.Id, new CreateTransactionRequest(5_000, "AMD", null, null, "Кофе", WalletId: wallet.Id), default)).Value!;
+
+        var fixedByMember = await transactions.UpdateAsync(member.Id, entry.Id,
+            new UpdateTransactionRequest(4_500, "AMD", null, "Кофе с собой", WalletId: 0), default);
+        fixedByMember.Value!.Note.Should().Be("Кофе с собой");
+        fixedByMember.Value.WalletId.Should().Be(wallet.Id, "only the author moves an entry out of the wallet");
+        fixedByMember.Value.AuthorId.Should().Be(owner.Id);
+
+        (await service.UpdateSettingsAsync(member.Id, wallet.Id, new WalletSettingsRequest(false), default)).Error!.Kind
+            .Should().Be(ErrorKind.Forbidden);
+        (await service.UpdateSettingsAsync(owner.Id, wallet.Id, new WalletSettingsRequest(false), default)).Value!.MembersEditAll
+            .Should().BeFalse();
+
+        (await transactions.UpdateAsync(member.Id, entry.Id, new UpdateTransactionRequest(1, "AMD", null, "x"), default)).Error!.Kind
+            .Should().Be(ErrorKind.NotFound);
+        (await transactions.DeleteAsync(member.Id, entry.Id, default)).Error!.Kind.Should().Be(ErrorKind.NotFound);
+        (await transactions.DeleteAsync(owner.Id, entry.Id, default)).IsSuccess.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task OldWallets_GetCategoriesOnce()
     {
         var owner = await _database.AddUserAsync(1);

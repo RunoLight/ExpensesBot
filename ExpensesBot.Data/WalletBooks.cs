@@ -126,6 +126,15 @@ public static class WalletBooks
         }
     }
 
+    /// <summary>
+    /// The transactions a user may edit or delete: their own, and other members'
+    /// in wallets where the owner allowed members to edit each other's entries.
+    /// </summary>
+    public static IQueryable<Transaction> EditableTransactions(ExpensesDbContext db, long userId) =>
+        db.Transactions.Where(t =>
+            t.UserId == userId ||
+            (t.WalletId != null && t.Wallet!.MembersEditAll && db.WalletMembers.Any(m => m.WalletId == t.WalletId && m.UserId == userId)));
+
     /// <summary>Whether the user may see and edit something of a book: their own personal one, or a wallet they belong to.</summary>
     public static Task<bool> CanUseAsync(ExpensesDbContext db, long userId, long? walletId, CancellationToken ct) =>
         walletId is { } wallet

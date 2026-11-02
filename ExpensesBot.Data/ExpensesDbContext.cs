@@ -51,6 +51,8 @@ public sealed class ExpensesDbContext(
         modelBuilder.Entity<Goal>().HasOne(x => x.Wallet).WithMany().HasForeignKey(x => x.WalletId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<RecurringTransaction>().HasOne(x => x.Wallet).WithMany().HasForeignKey(x => x.WalletId).OnDelete(DeleteBehavior.Cascade);
 
+        modelBuilder.Entity<Wallet>().Property(x => x.MembersEditAll).HasDefaultValue(true);
+
         modelBuilder.Entity<Feedback>(feedback =>
         {
             feedback.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);

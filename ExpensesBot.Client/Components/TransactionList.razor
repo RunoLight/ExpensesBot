@@ -73,7 +73,7 @@
                         {
                             <span class="transaction-row__converted">~@Money.Format(converted) @SelectedCurrency</span>
                         }
-                        @if (IsMine(transaction))
+                        @if (CanEdit(transaction))
                         {
                             <button type="button" class="btn-icon-textless" title="@T.Edit" @onclick="() => OnEdit.InvokeAsync(transaction)">✏️</button>
                             <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmAndDeleteAsync(transaction.Id, name)">✕</button>
@@ -175,6 +175,11 @@
 
     private bool IsMine(TransactionDto transaction) =>
         transaction.AuthorId is null || CurrentUserId is null || transaction.AuthorId == CurrentUserId;
+
+    /// <summary>Own entries, and other members' where the wallet's owner allowed fixing each other's.</summary>
+    private bool CanEdit(TransactionDto transaction) =>
+        IsMine(transaction) ||
+        Wallets.Any(w => w.Id == transaction.WalletId && w.MembersEditAll);
 
     private string? WalletName(TransactionDto transaction) =>
         transaction.WalletId is { } walletId

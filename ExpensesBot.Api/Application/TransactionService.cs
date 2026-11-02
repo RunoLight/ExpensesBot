@@ -224,16 +224,19 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
         if (request.OccurredAtUtc?.Kind == DateTimeKind.Local)
             return Error.Validation(t => t.DateNotUtc);
 
-        var transaction = await db.Transactions
+        var transaction = await WalletBooks.EditableTransactions(db, userId)
             .Include(x => x.TransactionTags)
-            .FirstOrDefaultAsync(x => x.Id == id && x.UserId == userId, ct);
+            .FirstOrDefaultAsync(x => x.Id == id, ct);
 
         if (transaction is null)
             return Error.NotFound();
 
+        // Another member fixing an entry may change what it says, not whose it is or where it lives.
+        var isAuthor = transaction.UserId == userId;
+
         // 0 moves it out of any wallet; another id moves it into a wallet the user belongs to.
         var movedIntoWallet = false;
-        if (request.WalletId is { } requestedWallet)
+        if (request.WalletId is { } requestedWallet && isAuthor)
         {
             long? targetWallet = requestedWallet == 0 ? null : requestedWallet;
 
@@ -269,7 +272,8 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
         if (request.OccurredAtUtc is { } occurredAt)
             transaction.OccurredAtUtc = DateTime.SpecifyKind(occurredAt, DateTimeKind.Utc);
 
-        if (request.TagIds is not null)
+        // Tags are personal: only the author's own can be set.
+        if (request.TagIds is not null && isAuthor)
         {
             var tagIds = await db.Tags
                 .Where(t => t.UserId == userId && request.TagIds.Contains(t.Id))
@@ -311,8 +315,8 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
 
     public async Task<Result> DeleteAsync(long userId, long id, CancellationToken ct)
     {
-        var deleted = await db.Transactions
-            .Where(x => x.Id == id && x.UserId == userId)
+        var deleted = await WalletBooks.EditableTransactions(db, userId)
+            .Where(x => x.Id == id)
             .ExecuteDeleteAsync(ct);
 
         return deleted == 0 ? Error.NotFound() : Result.Success();

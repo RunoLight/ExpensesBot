@@ -271,6 +271,8 @@ public sealed class UiText
     public string ContextLabel => Pick("Whose entries to show", "Чьи записи показывать");
     public string Mine => Pick("Mine", "Мои");
     public string AnotherMember => Pick("Another member", "Другой участник");
+    public string MembersEditAll => Pick("Members can fix and delete each other's entries", "Участники могут исправлять и удалять записи друг друга");
+    public string ErrorWalletSettings => Pick("Couldn't change the wallet's settings", "Не удалось изменить настройки кошелька");
     public string NotePlaceholder => Pick("For example, lunch", "Например, обед");
     public string Saving => Pick("Saving…", "Сохраняем...");
     public string AddIncome => Pick("Add income", "Добавить доход");

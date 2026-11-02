@@ -29,6 +29,9 @@ public static class WalletsEndpoints
         group.MapPut("/{id:long}", async (long id, RenameWalletRequest request, ClaimsPrincipal user, WalletService service, CancellationToken ct) =>
             (await service.RenameAsync(user.GetUserId(), id, request, ct)).ToOk());
 
+        group.MapPut("/{id:long}/settings", async (long id, WalletSettingsRequest request, ClaimsPrincipal user, WalletService service, CancellationToken ct) =>
+            (await service.UpdateSettingsAsync(user.GetUserId(), id, request, ct)).ToOk());
+
         group.MapDelete("/{id:long}", async (long id, ClaimsPrincipal user, WalletService service, CancellationToken ct) =>
             (await service.DeleteAsync(user.GetUserId(), id, ct)).ToNoContent());
 

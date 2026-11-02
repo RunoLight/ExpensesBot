@@ -6,10 +6,13 @@ public sealed record WalletDto(
     string Role,
     int MemberCount,
     string? InviteCode,
-    DateTime CreatedAtUtc)
+    DateTime CreatedAtUtc,
+    bool MembersEditAll = false)
 {
     public bool IsOwner => Role == "Owner";
 }
+
+public sealed record WalletSettings(long WalletId, bool MembersEditAll);
 
 public sealed record WalletMemberDto(
     long UserId,
