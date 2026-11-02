@@ -28,7 +28,7 @@ public sealed class SummaryService(ExpensesDbContext db, ExchangeRateProvider ex
             ? requested
             : await db.Users
                 .Where(x => x.Id == userId)
-                .Select(x => x.DefaultCurrency)
+                .Select(x => x.DisplayCurrency)
                 .FirstAsync(ct);
 
         var now = clock.GetUtcNow().UtcDateTime;

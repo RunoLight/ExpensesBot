@@ -1,9 +1,19 @@
 namespace ExpensesBot.Client.Models;
 
+/// <param name="DefaultCurrency">The display currency under its pre-split name, sent by every API version.</param>
 public sealed record UserProfileDto(
     long Id,
     string? DisplayName,
-    string DefaultCurrency,
+    string? DefaultCurrency,
     long TotalTransactions,
     long TotalCategories,
-    string Language = "en");
+    string Language = "en",
+    string? DisplayCurrency = null,
+    string? EntryCurrency = null)
+{
+    /// <summary>Totals and conversions are shown in it.</summary>
+    public string ShownIn => DisplayCurrency ?? DefaultCurrency ?? "AMD";
+
+    /// <summary>New transactions default to it.</summary>
+    public string RecordedIn => EntryCurrency ?? ShownIn;
+}

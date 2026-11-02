@@ -16,7 +16,8 @@ public sealed class ProfileService(ExpensesDbContext db)
             .Select(x => new UserProfileResponse(
                 x.Id,
                 x.DisplayName,
-                x.DefaultCurrency,
+                x.DisplayCurrency,
+                x.EntryCurrency,
                 x.Transactions.Count,
                 x.Categories.Count(c => !c.IsArchived),
                 x.Language))
@@ -25,14 +26,29 @@ public sealed class ProfileService(ExpensesDbContext db)
         return profile is null ? Error.NotFound() : profile;
     }
 
-    public async Task<Result<string>> SetDefaultCurrencyAsync(long userId, SetDefaultCurrencyRequest request, CancellationToken ct)
+    /// <summary>The currency totals, conversions and notifications are shown in.</summary>
+    public Task<Result<string>> SetDisplayCurrencyAsync(long userId, SetCurrencyRequest request, CancellationToken ct) =>
+        SetCurrencyAsync(userId, request, display: true, entry: false, ct);
+
+    /// <summary>The currency new transactions get when none is named.</summary>
+    public Task<Result<string>> SetEntryCurrencyAsync(long userId, SetCurrencyRequest request, CancellationToken ct) =>
+        SetCurrencyAsync(userId, request, display: false, entry: true, ct);
+
+    /// <summary>Sets both currencies: the single "main currency" of Mini App builds from before the split.</summary>
+    public Task<Result<string>> SetBothCurrenciesAsync(long userId, SetCurrencyRequest request, CancellationToken ct) =>
+        SetCurrencyAsync(userId, request, display: true, entry: true, ct);
+
+    private async Task<Result<string>> SetCurrencyAsync(
+        long userId, SetCurrencyRequest request, bool display, bool entry, CancellationToken ct)
     {
         if (Rules.ValidateCurrency(request.Currency, out var currency) is { } error)
             return error;
 
         var updated = await db.Users
             .Where(x => x.Id == userId)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.DefaultCurrency, currency), ct);
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.DisplayCurrency, x => display ? currency : x.DisplayCurrency)
+                .SetProperty(x => x.EntryCurrency, x => entry ? currency : x.EntryCurrency), ct);
 
         return updated == 0 ? Error.NotFound() : currency;
     }

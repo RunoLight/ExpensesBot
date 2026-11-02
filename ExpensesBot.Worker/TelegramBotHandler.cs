@@ -401,7 +401,7 @@ public sealed class TelegramBotHandler(
         CancellationToken ct)
     {
         var user = await GetOrCreateUserAsync(telegramUserId, firstName, languageCode, ct);
-        var currency = entry.Currency ?? user.DefaultCurrency;
+        var currency = entry.Currency ?? user.EntryCurrency;
         var guess = await GuessCategoryAsync(user.Id, entry.Note, ct);
 
         if (entry.Type is { } knownType)
@@ -486,7 +486,7 @@ public sealed class TelegramBotHandler(
             })
             .ToArray();
 
-        var text = DescribeEntry(request.Amount, request.Currency ?? user.DefaultCurrency, note, guess) +
+        var text = DescribeEntry(request.Amount, request.Currency ?? user.EntryCurrency, note, guess) +
                    "\n\n" + t.ChooseCategory(request.Type);
         var keyboard = new { inline_keyboard = rows };
 
@@ -596,7 +596,7 @@ public sealed class TelegramBotHandler(
             UserId = user.Id,
             CategoryId = category?.Id,
             AmountMinor = amountMinor,
-            Currency = request.Currency ?? user.DefaultCurrency,
+            Currency = request.Currency ?? user.EntryCurrency,
             Type = request.Type,
             Note = note ?? t.DefaultNote(request.Type),
             OccurredAtUtc = now,
@@ -671,7 +671,7 @@ public sealed class TelegramBotHandler(
 
         var now = clock.GetUtcNow().UtcDateTime;
         var weekAgo = now.AddDays(-7);
-        var currency = user.DefaultCurrency;
+        var currency = user.DisplayCurrency;
 
         var week = await ConvertedTotals.LoadAsync(db,
             db.Transactions.Where(t => t.UserId == user.Id && t.OccurredAtUtc >= weekAgo),

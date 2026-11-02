@@ -66,7 +66,11 @@ public sealed class ExpensesDbContext(
             .IsUnique();
 
         modelBuilder.Entity<User>()
-            .Property(x => x.DefaultCurrency)
+            .Property(x => x.DisplayCurrency)
+            .HasMaxLength(3);
+
+        modelBuilder.Entity<User>()
+            .Property(x => x.EntryCurrency)
             .HasMaxLength(3);
 
         modelBuilder.Entity<User>()

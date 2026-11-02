@@ -9,7 +9,11 @@ public sealed class User
 
     public string? DisplayName { get; set; }
 
-    public string DefaultCurrency { get; set; } = "AMD";
+    /// <summary>Totals, conversions and notifications are shown in it.</summary>
+    public string DisplayCurrency { get; set; } = Currencies.Default;
+
+    /// <summary>New transactions are recorded in it when no currency is named (bot and Mini App).</summary>
+    public string EntryCurrency { get; set; } = Currencies.Default;
 
     /// <summary>"en" or "ru": the language of the Mini App, the bot and notifications.</summary>
     public string Language { get; set; } = Languages.Default;

@@ -18,7 +18,8 @@ public static class UserFactory
         {
             TelegramUserId = telegramUserId,
             DisplayName = string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim(),
-            DefaultCurrency = Currencies.Default,
+            DisplayCurrency = Currencies.Default,
+            EntryCurrency = Currencies.Default,
             Language = supported,
             CreatedAtUtc = createdAtUtc ?? DateTime.UtcNow,
             Categories = MessageText.For(supported).DefaultCategories

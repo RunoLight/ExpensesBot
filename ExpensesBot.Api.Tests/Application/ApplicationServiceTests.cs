@@ -82,7 +82,7 @@ public class SummaryServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task WithoutCurrency_UsesTheUsersDefaultCurrency()
+    public async Task WithoutCurrency_UsesTheUsersDisplayCurrency()
     {
         var user = await _database.AddUserAsync();
 

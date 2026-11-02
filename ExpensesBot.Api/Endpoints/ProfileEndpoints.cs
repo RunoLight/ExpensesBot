@@ -17,9 +17,26 @@ public static class ProfileEndpoints
         group.MapGet("/", async (ClaimsPrincipal user, ProfileService service, CancellationToken ct) =>
             (await service.GetAsync(user.GetUserId(), ct)).ToOk());
 
-        group.MapPut("/currency", async (SetDefaultCurrencyRequest request, ClaimsPrincipal user, ProfileService service, CancellationToken ct) =>
+        group.MapPut("/display-currency", async (SetCurrencyRequest request, ClaimsPrincipal user, ProfileService service, CancellationToken ct) =>
         {
-            var result = await service.SetDefaultCurrencyAsync(user.GetUserId(), request, ct);
+            var result = await service.SetDisplayCurrencyAsync(user.GetUserId(), request, ct);
+            return result.IsSuccess
+                ? Results.Ok(new { DisplayCurrency = result.Value })
+                : result.Error!.ToProblem();
+        });
+
+        group.MapPut("/entry-currency", async (SetCurrencyRequest request, ClaimsPrincipal user, ProfileService service, CancellationToken ct) =>
+        {
+            var result = await service.SetEntryCurrencyAsync(user.GetUserId(), request, ct);
+            return result.IsSuccess
+                ? Results.Ok(new { EntryCurrency = result.Value })
+                : result.Error!.ToProblem();
+        });
+
+        // Before the split there was one "main currency": older Mini App builds still set it here.
+        group.MapPut("/currency", async (SetCurrencyRequest request, ClaimsPrincipal user, ProfileService service, CancellationToken ct) =>
+        {
+            var result = await service.SetBothCurrenciesAsync(user.GetUserId(), request, ct);
             return result.IsSuccess
                 ? Results.Ok(new { DefaultCurrency = result.Value })
                 : result.Error!.ToProblem();

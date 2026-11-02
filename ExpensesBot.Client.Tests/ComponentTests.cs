@@ -476,20 +476,25 @@ public class ProfileTests : BunitContext
     public void Profile_HoldsCurrencyDataAndAccountDeletion()
     {
         Services.AddScoped<TelegramService>();
-        string? currency = null;
+        string? shownIn = null;
+        string? recordedIn = null;
         var exported = false;
         var deleteRequested = false;
         var cut = Render<ProfileModal>(p => p
-            .Add(x => x.Currency, "AMD")
-            .Add(x => x.OnCurrencyChanged, (string value) => currency = value)
+            .Add(x => x.DisplayCurrency, "AMD")
+            .Add(x => x.EntryCurrency, "AMD")
+            .Add(x => x.OnDisplayCurrencyChanged, (string value) => shownIn = value)
+            .Add(x => x.OnEntryCurrencyChanged, (string value) => recordedIn = value)
             .Add(x => x.OnExport, () => exported = true)
             .Add(x => x.OnDeleteAccount, () => deleteRequested = true));
 
-        cut.Find("select#profile-currency").Change("USD");
+        cut.Find("select#profile-display-currency").Change("USD");
+        cut.Find("select#profile-entry-currency").Change("RUB");
         cut.Find("button:contains('Export CSV')").Click();
         cut.Find("button:contains('Delete account')").Click();
 
-        currency.Should().Be("USD");
+        shownIn.Should().Be("USD");
+        recordedIn.Should().Be("RUB");
         exported.Should().BeTrue();
         deleteRequested.Should().BeTrue();
     }

@@ -214,7 +214,7 @@ public class Worker(
 
                 var spentMinor = await SumExpensesAsync(db, user, today, tomorrow, now, ct);
                 var texts = MessageText.For(user.Language);
-                var text = texts.DailyReminder(user.DisplayName ?? texts.FallbackName, spentMinor, user.DefaultCurrency);
+                var text = texts.DailyReminder(user.DisplayName ?? texts.FallbackName, spentMinor, user.DisplayCurrency);
 
                 await ledger.EnqueueOnceAsync(user.Id, NotificationKind.DailyReminder, todayKey,
                     OutboxMessage.Create(user.Id, OutboxKind.DailyReminder, text, now), ct);
@@ -234,7 +234,7 @@ public class Worker(
                                                    t.Type == TransactionType.Expense &&
                                                    t.OccurredAtUtc >= weekStart &&
                                                    t.OccurredAtUtc < tomorrow),
-                        user.DefaultCurrency, now, ct);
+                        user.DisplayCurrency, now, ct);
 
                     var spentMinor = week.Sum(e => e.AmountMinor);
                     if (spentMinor <= 0)
@@ -246,7 +246,7 @@ public class Worker(
                     var text = texts.WeeklyReport(
                         user.DisplayName ?? texts.FallbackName,
                         spentMinor,
-                        user.DefaultCurrency,
+                        user.DisplayCurrency,
                         topCategories.Select(x => (x.Name ?? texts.NoCategory, x.Total)).ToList());
 
                     await ledger.EnqueueOnceAsync(user.Id, NotificationKind.WeeklyReport, todayKey,
@@ -318,7 +318,7 @@ public class Worker(
                                        t.Type == TransactionType.Expense &&
                                        t.OccurredAtUtc >= fromUtc &&
                                        t.OccurredAtUtc < toUtc),
-            user.DefaultCurrency, nowUtc, ct);
+            user.DisplayCurrency, nowUtc, ct);
 
         return entries.Sum(e => e.AmountMinor);
     }

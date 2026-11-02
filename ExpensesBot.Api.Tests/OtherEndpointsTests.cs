@@ -404,6 +404,26 @@ public class ProfileEndpointsTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
+    public async Task DisplayAndEntryCurrencies_AreSetSeparately_AndTheOldEndpointSetsBoth()
+    {
+        SetDevUserAuthentication(777666889);
+
+        (await _client.PutAsJsonAsync("/api/v1/profile/display-currency", new { Currency = "USD" })).EnsureSuccessStatusCode();
+        (await _client.PutAsJsonAsync("/api/v1/profile/entry-currency", new { Currency = "RUB" })).EnsureSuccessStatusCode();
+
+        var profile = await _client.GetFromJsonAsync<ExpensesBot.Api.Contracts.Profile.UserProfileResponse>("/api/v1/profile");
+        profile!.DisplayCurrency.Should().Be("USD");
+        profile.EntryCurrency.Should().Be("RUB");
+        profile.DefaultCurrency.Should().Be("USD", "older Mini App builds read the display currency under this name");
+
+        (await _client.PutAsJsonAsync("/api/v1/profile/currency", new { Currency = "AMD" })).EnsureSuccessStatusCode();
+
+        profile = await _client.GetFromJsonAsync<ExpensesBot.Api.Contracts.Profile.UserProfileResponse>("/api/v1/profile");
+        profile!.DisplayCurrency.Should().Be("AMD");
+        profile.EntryCurrency.Should().Be("AMD");
+    }
+
+    [Fact]
     public async Task DeleteAccount_ReturnsNoContent()
     {
         // Arrange

@@ -249,7 +249,7 @@ public sealed class WalletService(ExpensesDbContext db, ExchangeRateProvider exc
 
         var target = Currencies.TryNormalize(currency, out var requested)
             ? requested
-            : await db.Users.Where(u => u.Id == userId).Select(u => u.DefaultCurrency).FirstAsync(ct);
+            : await db.Users.Where(u => u.Id == userId).Select(u => u.DisplayCurrency).FirstAsync(ct);
 
         var now = clock.GetUtcNow().UtcDateTime;
         var summaryMode = mode?.ToLowerInvariant() is { } m && SummaryService.Modes.Contains(m) ? m : "month";

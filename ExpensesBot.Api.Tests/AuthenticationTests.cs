@@ -46,7 +46,8 @@ public class AuthenticationTests(ProductionWebApplicationFactory factory)
         var profile = await client.GetFromJsonAsync<UserProfileResponse>("/api/v1/profile");
 
         profile!.DisplayName.Should().Be("Анна");
-        profile.DefaultCurrency.Should().Be("AMD");
+        profile.DisplayCurrency.Should().Be("AMD");
+        profile.EntryCurrency.Should().Be("AMD");
         profile.TotalCategories.Should().BeGreaterThan(0);
     }
 

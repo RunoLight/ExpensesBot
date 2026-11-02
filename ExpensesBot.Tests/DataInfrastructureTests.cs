@@ -37,7 +37,8 @@ public class UserFactoryTests
 
         user.TelegramUserId.Should().Be(42);
         user.DisplayName.Should().Be("Анна");
-        user.DefaultCurrency.Should().Be(Currencies.Default);
+        user.DisplayCurrency.Should().Be(Currencies.Default);
+        user.EntryCurrency.Should().Be(Currencies.Default);
         user.Language.Should().Be(Languages.English);
         user.Categories.Select(c => c.Name).Should().Contain(new[] { "Groceries", "Salary", "Other" });
     }

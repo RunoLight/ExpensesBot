@@ -81,9 +81,12 @@ public sealed class UiText
     // Profile
 
     public string Profile => Pick("Profile", "Профиль");
-    public string MainCurrency => Pick("Main currency", "Основная валюта");
-    public string MainCurrencyHint => Pick("Totals are shown in it, the bot records in it and notifications are sent in it.",
-        "В ней показываются итоги, бот записывает суммы и приходят уведомления.");
+    public string DisplayCurrencyLabel => Pick("Show amounts in", "Показывать суммы в");
+    public string DisplayCurrencyHint => Pick("Totals, charts, the ~ amounts in the history and notifications are converted into it.",
+        "В неё пересчитываются итоги, графики, суммы с ~ в истории и уведомления.");
+    public string EntryCurrencyLabel => Pick("Record new entries in", "Записывать новые операции в");
+    public string EntryCurrencyHint => Pick("Used when you don't name a currency: in the bot (“1500 coffee”) and in the add form.",
+        "Используется, когда валюта не указана: в боте («1500 кофе») и в форме добавления.");
     public string LanguageLabel => Pick("Language", "Язык");
     public string Theme => Pick("Theme", "Тема");
     public string YourData => Pick("Your data", "Ваши данные");

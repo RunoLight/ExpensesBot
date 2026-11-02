@@ -220,8 +220,13 @@ public sealed class ExpensesApiClient(HttpClient http)
         await GetAsync<UserProfileDto>("api/v1/profile", ct)
         ?? throw new InvalidOperationException("API returned an empty response.");
 
-    public Task SetDefaultCurrencyAsync(string currency, CancellationToken ct = default) =>
-        SendAsync(HttpMethod.Put, "api/v1/profile/currency", new { Currency = currency }, ct);
+    /// <summary>The currency totals, conversions and notifications are shown in.</summary>
+    public Task SetDisplayCurrencyAsync(string currency, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Put, "api/v1/profile/display-currency", new { Currency = currency }, ct);
+
+    /// <summary>The currency new transactions get in the bot and the add form when none is picked.</summary>
+    public Task SetEntryCurrencyAsync(string currency, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Put, "api/v1/profile/entry-currency", new { Currency = currency }, ct);
 
     /// <param name="language">"en" or "ru".</param>
     public Task SetLanguageAsync(string language, CancellationToken ct = default) =>

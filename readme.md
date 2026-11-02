@@ -12,7 +12,7 @@ Built with .NET 10, ASP.NET Core Minimal APIs and EF Core.
 
 - **Record in two taps** — send `1500 кофе`, `+50000 зарплата` or `20$ такси` to the bot; it parses amount, currency, type and note, then offers category buttons with its best guess first.
 - **Mini App dashboard** — income, expenses and balance converted into one display currency; spending by category and by month; search, filter, sort.
-- **Multi-currency** — AMD, USD and RUB with daily rates from the Central Bank of Russia; every transaction is converted at the rate of its own day.
+- **Multi-currency** — AMD, USD and RUB; one currency to show totals in and another to record new entries in by default (live on drams, think in dollars) with daily rates from the Central Bank of Russia; every transaction is converted at the rate of its own day.
 - **Budgets** per category or overall, with a Telegram alert at 90%.
 - **Savings goals** with contributions and progress.
 - **Recurring transactions** (daily / weekly / monthly / yearly), income or expense, executed automatically.
@@ -37,8 +37,8 @@ The Blazor client is plain Razor components and two stylesheets: no CSS framewor
 
 | Component | Purpose |
 |---|---|
-| `AppHeader` | Title, help and the profile button (showing the main currency) |
-| `ProfileModal` | Main currency, language, theme, CSV import and export, account deletion; at the bottom the open-source note, links to the repository and to issues for feedback, and the app and server versions |
+| `AppHeader` | Title, help and the profile button (showing the display currency) |
+| `ProfileModal` | Display and entry currencies, language, theme, CSV import and export, account deletion; at the bottom the open-source note, links to the repository and to issues for feedback, and the app and server versions |
 | `TabBar` | History / Charts / Planning / Manage sections under the add form |
 | `HelpModal` | In-app guide: bot notifications, bot commands, currencies, recurring rules, budgets, goals |
 | `Modal` | Overlay + card with title, close button and optional action buttons |

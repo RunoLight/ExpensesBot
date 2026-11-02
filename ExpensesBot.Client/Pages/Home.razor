@@ -126,10 +126,12 @@
             break;
 
         case Dialog.Profile:
-            <ProfileModal Currency="@currency"
+            <ProfileModal DisplayCurrency="@currency"
+                          EntryCurrency="@entryCurrency"
                           DarkTheme="darkTheme"
                           Saving="saving"
-                          OnCurrencyChanged="ChangeCurrencyAsync"
+                          OnDisplayCurrencyChanged="ChangeDisplayCurrencyAsync"
+                          OnEntryCurrencyChanged="ChangeEntryCurrencyAsync"
                           OnLanguageChanged="ChangeLanguageAsync"
                           OnToggleTheme="ToggleThemeAsync"
                           OnImport="() => dialog = Dialog.Import"
@@ -196,7 +198,11 @@
     private bool loading = true;
     private bool saving;
     private string? error;
+    /// <summary>Display currency: totals, conversions and the history's ~ amounts.</summary>
     private string currency = "AMD";
+
+    /// <summary>Entry currency: what the add form starts with.</summary>
+    private string entryCurrency = "AMD";
     private string summaryMode = "month";
     private DateTime summaryMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private bool summaryLoading;
@@ -225,8 +231,9 @@
         try
         {
             var profile = await Api.GetProfileAsync();
-            currency = profile.DefaultCurrency;
-            form.Currency = currency;
+            currency = profile.ShownIn;
+            entryCurrency = profile.RecordedIn;
+            form.Currency = entryCurrency;
             Language.Set(profile.Language);
         }
         catch (Exception ex)
@@ -434,14 +441,22 @@
         return ReloadSummaryAsync();
     }
 
-    /// <summary>The header currency is the profile's default: the bot records and reports in it.</summary>
-    private Task ChangeCurrencyAsync(string value) =>
+    /// <summary>The header currency: totals, charts, the history's conversions and the bot's reports use it.</summary>
+    private Task ChangeDisplayCurrencyAsync(string value) =>
         RunAsync(async () =>
         {
-            await Api.SetDefaultCurrencyAsync(value);
+            await Api.SetDisplayCurrencyAsync(value);
             currency = value;
+            await Task.WhenAll(ReloadSummaryAsync(), ReloadHistoryAsync());
+        }, T.ErrorChangeCurrency);
+
+    /// <summary>The currency new entries get here and in the bot when none is named.</summary>
+    private Task ChangeEntryCurrencyAsync(string value) =>
+        RunAsync(async () =>
+        {
+            await Api.SetEntryCurrencyAsync(value);
+            entryCurrency = value;
             form.Currency = value;
-            await ReloadSummaryAsync();
         }, T.ErrorChangeCurrency);
 
     /// <summary>The language is saved in the profile: the bot and notifications use it too.</summary>
@@ -899,7 +914,10 @@
             CloseDialog();
 
             // The next request creates a fresh account with default categories.
-            currency = (await Api.GetProfileAsync()).DefaultCurrency;
+            var profile = await Api.GetProfileAsync();
+            currency = profile.ShownIn;
+            entryCurrency = profile.RecordedIn;
+            form.Currency = entryCurrency;
             await LoadAsync();
         }, T.ErrorDeleteAccount);
 
