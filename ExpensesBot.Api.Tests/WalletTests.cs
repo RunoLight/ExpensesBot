@@ -202,6 +202,31 @@ public class WalletServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Editing_MovesATransactionBetweenPersonalAndAWallet()
+    {
+        var owner = await _database.AddUserAsync(1);
+        var member = await _database.AddUserAsync(2);
+        var stranger = await _database.AddUserAsync(3);
+        await using var db = _database.CreateContext();
+        var service = CreateService(db);
+        var wallet = (await service.CreateAsync(owner.Id, new CreateWalletRequest("Семья"), default)).Value!;
+        var strangers = (await service.CreateAsync(stranger.Id, new CreateWalletRequest("Чужой"), default)).Value!;
+        await service.JoinAsync(member.Id, new JoinWalletRequest(wallet.InviteCode!), default);
+
+        var transactions = new TransactionService(db, new FixedTimeProvider(Now));
+        var created = (await transactions.CreateAsync(owner.Id, new CreateTransactionRequest(5_000, "AMD", null, null, "Кофе"), default)).Value!;
+        UpdateTransactionRequest Edit(long? walletId) => new(5_000, "AMD", null, "Кофе", WalletId: walletId);
+
+        (await transactions.UpdateAsync(owner.Id, created.Id, Edit(wallet.Id), default)).Value!.WalletId.Should().Be(wallet.Id);
+        (await db.OutboxMessages.CountAsync(m => m.UserId == member.Id)).Should().Be(1, "moving it in tells the others");
+
+        (await transactions.UpdateAsync(owner.Id, created.Id, Edit(null), default)).Value!.WalletId.Should().Be(wallet.Id, "no wallet in the request leaves it");
+        (await transactions.UpdateAsync(owner.Id, created.Id, Edit(strangers.Id), default)).Error!.Kind.Should().Be(ErrorKind.Validation);
+        (await transactions.UpdateAsync(owner.Id, created.Id, Edit(0), default)).Value!.WalletId.Should().BeNull("0 means personal");
+        (await db.OutboxMessages.CountAsync(m => m.UserId == member.Id)).Should().Be(1);
+    }
+
+    [Fact]
     public async Task FirstWallet_BecomesTheDefault_ForTheCreatorAndForWhoeverJoins()
     {
         var owner = await _database.AddUserAsync(1);

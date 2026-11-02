@@ -24,6 +24,21 @@
             </div>
         </div>
 
+        @if (Wallets.Count > 0)
+        {
+            <label for="edit-wallet">@T.RecordInto</label>
+            <select id="edit-wallet"
+                    class="form-control"
+                    value="@(Form.WalletId?.ToString() ?? "")"
+                    @onchange="e => Form.WalletId = long.TryParse(e.Value?.ToString(), out var id) ? id : null">
+                <option value="">@T.PersonalTransaction</option>
+                @foreach (var wallet in Wallets)
+                {
+                    <option value="@wallet.Id">👥 @wallet.Name</option>
+                }
+            </select>
+        }
+
         <label for="edit-note">@T.Note</label>
         <InputText id="edit-note" class="form-control" @bind-Value="Form.Note" placeholder="@T.Note" />
 
@@ -59,6 +74,9 @@
 
     [Parameter] public List<CategoryDto> Categories { get; set; } = [];
     [Parameter] public List<TagDto> Tags { get; set; } = [];
+
+    /// <summary>The user's shared wallets: the transaction can be moved between them and personal.</summary>
+    [Parameter] public List<WalletDto> Wallets { get; set; } = [];
     [Parameter] public bool Saving { get; set; }
     [Parameter] public EventCallback OnSave { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }

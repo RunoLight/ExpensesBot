@@ -245,6 +245,22 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
                 return Error.Validation(t => t.CategoryUnavailable);
         }
 
+        // 0 moves it out of any wallet; another id moves it into a wallet the user belongs to.
+        var movedIntoWallet = false;
+        if (request.WalletId is { } requestedWallet)
+        {
+            long? targetWallet = requestedWallet == 0 ? null : requestedWallet;
+
+            if (targetWallet is { } walletId &&
+                !await db.WalletMembers.AnyAsync(m => m.WalletId == walletId && m.UserId == userId, ct))
+            {
+                return Error.Validation(t => t.NotWalletMember);
+            }
+
+            movedIntoWallet = targetWallet is not null && targetWallet != transaction.WalletId;
+            transaction.WalletId = targetWallet;
+        }
+
         transaction.AmountMinor = request.AmountMinor;
         transaction.Currency = currency;
         transaction.CategoryId = category?.Id;
@@ -268,6 +284,10 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
                 .Where(tagId => transaction.TransactionTags.All(tt => tt.TagId != tagId))
                 .Select(tagId => new TransactionTag { TagId = tagId }));
         }
+
+        // New to the wallet's other members, just like a freshly recorded entry.
+        if (movedIntoWallet)
+            await WalletNotifications.QueueTransactionAsync(db, transaction, category?.Name, clock.GetUtcNow().UtcDateTime, ct);
 
         await db.SaveChangesAsync(ct);
         return ToResponse(transaction, category?.Name);

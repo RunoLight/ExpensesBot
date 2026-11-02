@@ -28,6 +28,10 @@ public sealed record CreateTransactionRequest(
 
 /// <param name="OccurredAtUtc">New date, or null to keep it.</param>
 /// <param name="TagIds">The complete new set of tags, or null to keep them.</param>
+/// <param name="WalletId">
+/// Moves the transaction: a shared wallet's id, or 0 for personal. Null (or
+/// absent, as from older clients) leaves it where it is.
+/// </param>
 public sealed record UpdateTransactionRequest(
     long AmountMinor,
     string Currency,
@@ -35,4 +39,5 @@ public sealed record UpdateTransactionRequest(
     string? Note,
     TransactionType? Type = null,
     DateTime? OccurredAtUtc = null,
-    List<long>? TagIds = null);
+    List<long>? TagIds = null,
+    long? WalletId = null);

@@ -71,6 +71,7 @@ public sealed class ExpensesApiClient(HttpClient http)
         TransactionType? type = null,
         DateTime? occurredAtUtc = null,
         IEnumerable<long>? tagIds = null,
+        long? walletId = null,
         CancellationToken ct = default) =>
         SendAsync<TransactionDto>(HttpMethod.Put, $"api/v1/transactions/{id}", new
         {
@@ -80,7 +81,9 @@ public sealed class ExpensesApiClient(HttpClient http)
             Note = note,
             Type = type,
             OccurredAtUtc = occurredAtUtc,
-            TagIds = tagIds?.ToList()
+            TagIds = tagIds?.ToList(),
+            // The API reads 0 as "personal" and a missing value as "leave it".
+            WalletId = walletId ?? 0
         }, ct);
 
     public Task DeleteTransactionAsync(long id, CancellationToken ct = default) =>
