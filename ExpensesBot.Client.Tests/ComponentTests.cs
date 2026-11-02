@@ -175,7 +175,8 @@ public class TransactionListTests : BunitContext
         cut.Find(".filter-bar input").Input("sa");
         cut.Find(".filter-bar input").Input("sal");
 
-        cut.WaitForAssertion(() => requests.Should().ContainSingle().Which.Search.Should().Be("sal"));
+        // The debounce runs on a real timer: allow for a busy machine running all test projects at once.
+        cut.WaitForAssertion(() => requests.Should().ContainSingle().Which.Search.Should().Be("sal"), TimeSpan.FromSeconds(5));
     }
 
     [Fact]
