@@ -213,22 +213,6 @@ GitHub Actions runs build and tests on every push and pull request (`.github/wor
 
 Every route is versioned in the path (`/api/v1/…`). In Development the OpenAPI document is served per version at `/openapi/v1.json` and the [Scalar](https://scalar.com) UI at `/scalar` (choose the `DevUser` scheme and enter any id to try requests). `/health` (JSON report: database, Telegram), `/alive` and `/version` (the running build: version and commit, shown in the Mini App's profile next to the client's own) are public and unversioned.
 
-## Roadmap
-
-- [x] Docker images for both services — built for arm64 by CI and running on the Raspberry Pi
-- [x] Persist notification state so restarts never resend alerts
-- [ ] Move to PostgreSQL for multi-instance deployments
-- [x] Editing budgets, goals and tags
-- [x] Tag filters
-- [ ] Voice input — send a voice message like «потратил три тысячи на продукты»; speech-to-text, then the same parser as typed entries
-- [x] Idempotent transaction creation — an `Idempotency-Key` header so a double tap or a network retry never creates a duplicate
-- [x] Outbox for notifications — the API and the Worker write events to a table; a separate dispatcher delivers them to Telegram with retries
-- [x] Observability — OpenTelemetry traces and metrics, structured logging with Serilog, `/health` checking the database and Telegram (possibly via .NET Aspire)
-- [x] Rate limiting (`AddRateLimiter`) for the API and the bot
-- [x] API versioning and Scalar UI instead of the bare `/openapi/v1.json`
-- [ ] Public demo mode — a read-only user with generated data, so the app can be explored without Telegram
-- [ ] Screenshots / GIF of the bot and the Mini App in this README
-
 ## License
 
 [MIT](LICENSE)
