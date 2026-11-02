@@ -191,6 +191,8 @@ public class FeedbackTests
     {
         var feedback = new Feedback
         {
+            Id = 42,
+            UserId = 7,
             Kind = FeedbackKind.Problem,
             Source = "app",
             AppVersion = "1.0.0 · abc1234",
@@ -199,14 +201,31 @@ public class FeedbackTests
         };
 
         FeedbackForwarder.Format(feedback).Should().Be(
-            "🐞 Problem · app 1.0.0 · abc1234\nFrom: Анна (Telegram 42, ru)\n\nChart is empty");
+            "🐞 Problem #42 · app 1.0.0 · abc1234\nFrom: Анна (Telegram 42, ru)\n\nChart is empty\n\n↩️ Reply to this message to answer.");
     }
 
     [Fact]
     public void Format_WithoutAuthor_SaysTheAccountIsGone()
     {
-        FeedbackForwarder.Format(new Feedback { Kind = FeedbackKind.Idea, Source = "bot", Text = "x" })
-            .Should().StartWith("💡 Idea · bot\nFrom: deleted account");
+        FeedbackForwarder.Format(new Feedback { Id = 5, Kind = FeedbackKind.Idea, Source = "bot", Text = "x" })
+            .Should().Be("💡 Idea #5 · bot\nFrom: deleted account\n\nx", "there's nobody to answer");
+    }
+
+    [Fact]
+    public void ReplyToAForwardedMessage_FindsTheFeedback()
+    {
+        var forwarded = FeedbackForwarder.Format(new Feedback { Id = 42, UserId = 7, Kind = FeedbackKind.Idea, Source = "app", Text = "Add #tags to the bot" });
+
+        FeedbackForwarder.ReadFeedbackId(forwarded).Should().Be(42, "the id is read from the first line only");
+        FeedbackForwarder.ReadFeedbackId("1500 coffee").Should().BeNull();
+        FeedbackForwarder.ReadFeedbackId(null).Should().BeNull();
+    }
+
+    [Fact]
+    public void Answer_QuotesTheOriginalInTheAuthorsLanguage()
+    {
+        MessageText.Ru.FeedbackReply("Добавьте графики", "Уже в работе!")
+            .Should().Be("💬 Разработчик ответил на ваше сообщение\n«Добавьте графики»\n\nУже в работе!");
     }
 
     [Fact]

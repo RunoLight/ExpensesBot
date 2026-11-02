@@ -127,6 +127,14 @@ public sealed class MessageText
                (details.Length > 0 ? $" — {details}" : "");
     }
 
+    /// <summary>The developer's answer to an idea or problem the user sent.</summary>
+    public string FeedbackReply(string original, string answer)
+    {
+        var quoted = original.Length > 200 ? original[..200] + "…" : original;
+        return Pick($"💬 The developer answered your message\n«{quoted}»\n\n{answer}",
+                    $"💬 Разработчик ответил на ваше сообщение\n«{quoted}»\n\n{answer}");
+    }
+
     /// <summary>One line of the evening digest.</summary>
     public sealed record DigestEntry(string Author, TransactionType Type, long AmountMinor, string Currency, string? CategoryName, string? Note);
 

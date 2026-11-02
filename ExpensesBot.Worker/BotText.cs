@@ -148,6 +148,9 @@ public sealed class BotText
         "Много идей за один день — спасибо! Остальные, пожалуйста, пришлите завтра.");
     public string FeedbackTooLong(int max) => Pick($"Please keep it under {max} characters.", $"Пожалуйста, уложитесь в {max} символов.");
 
+    public string FeedbackAnswerSent(long feedbackId) => Pick($"✅ Answer to #{feedbackId} sent.", $"✅ Ответ на #{feedbackId} отправлен.");
+    public string FeedbackAnswerNoAuthor(long feedbackId) => Pick($"#{feedbackId}: the author deleted their account.", $"#{feedbackId}: автор удалил аккаунт.");
+
     /// <summary>Whether a message is the bot's idea prompt, in either language: the reply to it is the idea.</summary>
     public static bool IsIdeaPrompt(string? text) => text is not null && (text == En.IdeaPrompt || text == Ru.IdeaPrompt);
 

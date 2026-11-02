@@ -20,9 +20,22 @@ public sealed class FeedbackForwarder(
 {
     private const int BatchSize = 20;
 
-    // Read as text: docker-compose passes an empty string when the variable isn't set.
-    private long? AdminChatId =>
+    private long? AdminChatId => ReadAdminChatId(configuration);
+
+    /// <summary>Read as text: docker-compose passes an empty string when the variable isn't set.</summary>
+    public static long? ReadAdminChatId(IConfiguration configuration) =>
         long.TryParse(configuration["Telegram:AdminChatId"], System.Globalization.CultureInfo.InvariantCulture, out var id) ? id : null;
+
+    /// <summary>
+    /// The feedback a forwarded message is about: its first line carries "#42".
+    /// Replying to that message in the admin chat answers the author.
+    /// </summary>
+    public static long? ReadFeedbackId(string? forwardedText)
+    {
+        var firstLine = forwardedText?.Split('\n', 2)[0];
+        var match = firstLine is null ? null : System.Text.RegularExpressions.Regex.Match(firstLine, @"#(\d+)");
+        return match is { Success: true } && long.TryParse(match.Groups[1].Value, out var id) ? id : null;
+    }
 
     public async Task ForwardAsync(string botToken, CancellationToken ct)
     {
@@ -57,7 +70,7 @@ public sealed class FeedbackForwarder(
         }
     }
 
-    /// <summary>"💡 Idea · app 1.0.0 · bot\nFrom: Анна (Telegram 123, ru)\n\ntext".</summary>
+    /// <summary>"💡 Idea #42 · app 1.0.0\nFrom: Анна (Telegram 123, ru)\n\ntext". Reply to it to answer.</summary>
     public static string Format(Feedback feedback)
     {
         var title = feedback.Kind switch
@@ -67,7 +80,7 @@ public sealed class FeedbackForwarder(
             _ => "💡 Idea"
         };
 
-        var text = new StringBuilder(title).Append(" · ").Append(feedback.Source);
+        var text = new StringBuilder(title).Append(" #").Append(feedback.Id).Append(" · ").Append(feedback.Source);
         if (feedback.AppVersion is { } version)
             text.Append(' ').Append(version);
 
@@ -76,6 +89,7 @@ public sealed class FeedbackForwarder(
             ? $"{user.DisplayName ?? "—"} (Telegram {user.TelegramUserId}, {user.Language})"
             : "deleted account");
 
-        return text.Append("\n\n").Append(feedback.Text).ToString();
+        return text.Append("\n\n").Append(feedback.Text)
+            .Append(feedback.UserId is null ? "" : "\n\n↩️ Reply to this message to answer.").ToString();
     }
 }

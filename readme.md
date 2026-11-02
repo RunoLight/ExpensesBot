@@ -114,7 +114,7 @@ flowchart LR
 | `Telegram:BotToken` (or env `TELEGRAM_BOT_TOKEN`) | API, Worker | — | Keep it out of git: use user-secrets or environment variables. |
 | `Telegram:WebAppUrl` | Worker | GitHub Pages URL | URL the bot's "Open app" buttons point to. |
 | `Telegram:DailyReminderHourUtc` | Worker | `17` | Hour (UTC) of the evening reminder. |
-| `Telegram:AdminChatId` (env `ADMIN_CHAT_ID` in compose) | Worker | — | Chat that receives ideas and problem reports from “💡 Suggest an idea” and `/idea` — usually your own Telegram user id. Without it feedback only stays in the `Feedback` table. |
+| `Telegram:AdminChatId` (env `ADMIN_CHAT_ID` in compose) | Worker | — | Chat that receives ideas and problem reports from “💡 Suggest an idea” and `/idea` — usually your own Telegram user id. Reply to a forwarded message there to answer its author. Without it feedback only stays in the `Feedback` table. |
 | `Telegram:InitDataMaxAgeHours` | API | `24` | How long a Mini App session stays valid. |
 | `Cors:AllowedOrigins` | API | GitHub Pages origin | Add the origin the client is served from. |
 | `ApiBaseUrl` (`Client/wwwroot/appsettings*.json`) | Client | `http://localhost:5069/` in Development | Public URL of the API for the deployed client. |

@@ -110,6 +110,14 @@ public sealed class TelegramBotHandler(
 
         var t = await TextForAsync(telegramUserId, languageCode, ct);
 
+        // The developer answering forwarded feedback: a reply to "💡 Idea #42 …" in the admin chat.
+        if (chatId == FeedbackForwarder.ReadAdminChatId(configuration) &&
+            FeedbackForwarder.ReadFeedbackId(message["reply_to_message"]?["text"]?.Value<string>()) is { } feedbackId)
+        {
+            await AnswerFeedbackAsync(botToken, t, chatId.Value, feedbackId, text, ct);
+            return true;
+        }
+
         // A reply to "/idea"'s prompt is the idea itself, whatever it says.
         if (telegramUserId.HasValue && BotText.IsIdeaPrompt(message["reply_to_message"]?["text"]?.Value<string>()))
         {
@@ -667,6 +675,31 @@ public sealed class TelegramBotHandler(
             new KeyValuePair<string, object?>("type", transaction.Type.ToString()));
 
         return new RecordedEntry(transaction, category);
+    }
+
+    /// <summary>Sends the developer's answer to the feedback's author, in their language, through the outbox.</summary>
+    private async Task AnswerFeedbackAsync(string botToken, BotText t, long chatId, long feedbackId, string answer, CancellationToken ct)
+    {
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+
+        var feedback = await db.Feedback
+            .AsNoTracking()
+            .Where(f => f.Id == feedbackId)
+            .Select(f => new { f.UserId, f.Text, Language = f.User != null ? f.User.Language : null })
+            .FirstOrDefaultAsync(ct);
+
+        if (feedback?.UserId is not { } authorId)
+        {
+            await SendMessageAsync(botToken, chatId, t.FeedbackAnswerNoAuthor(feedbackId), null, ct);
+            return;
+        }
+
+        var reply = MessageText.For(feedback.Language).FeedbackReply(feedback.Text, answer.Trim());
+        db.OutboxMessages.Add(OutboxMessage.Create(authorId, OutboxKind.FeedbackReply, reply, clock.GetUtcNow().UtcDateTime));
+        await db.SaveChangesAsync(ct);
+
+        await SendMessageAsync(botToken, chatId, t.FeedbackAnswerSent(feedbackId), null, ct);
     }
 
     /// <summary>Saves an idea or problem from the chat; the Worker forwards it to the developer.</summary>
