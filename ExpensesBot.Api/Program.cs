@@ -100,6 +100,7 @@ api.MapExchangeEndpoints();
 api.MapProfileEndpoints();
 api.MapTagEndpoints();
 api.MapWalletsEndpoints();
+api.MapFeedbackEndpoints();
 
 app.MapDefaultEndpoints();
 

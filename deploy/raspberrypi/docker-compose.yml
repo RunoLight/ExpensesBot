@@ -34,6 +34,7 @@ services:
       DOTNET_ENVIRONMENT: Production
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:?Set TELEGRAM_BOT_TOKEN in .env}
       Telegram__WebAppUrl: ${WEBAPP_URL:-https://runolight.github.io/ExpensesBot/}
+      Telegram__AdminChatId: ${ADMIN_CHAT_ID:-}
     volumes:
       - expenses-data:/data
     depends_on:

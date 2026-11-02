@@ -82,7 +82,10 @@ public class Worker(
             .UpdateRatesAsync(ct);
 
         if (!string.IsNullOrWhiteSpace(botToken))
+        {
             await QueueScheduledNotificationsAsync(ct);
+            await serviceProvider.GetRequiredService<FeedbackForwarder>().ForwardAsync(botToken, ct);
+        }
     }
 
     /// <summary>

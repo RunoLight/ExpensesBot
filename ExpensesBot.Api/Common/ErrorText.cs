@@ -28,6 +28,17 @@ public sealed class ErrorText
     public string TooManyRequests => Pick("Too many requests. Wait a little and try again.",
         "Слишком много запросов. Подождите немного и попробуйте снова.");
 
+    // Feedback
+
+    public string FeedbackEmpty => Pick("Write a few words about your idea or the problem.",
+        "Напишите пару слов об идее или проблеме.");
+
+    public string FeedbackTooLong(int max) => Pick($"Please keep it under {max} characters.",
+        $"Пожалуйста, уложитесь в {max} символов.");
+
+    public string FeedbackTooMany => Pick("That's a lot of ideas for one day — thank you! Please send the rest tomorrow.",
+        "Много идей за один день — спасибо! Остальные, пожалуйста, пришлите завтра.");
+
     // Amounts, currencies, notes, names
 
     public string AmountInvalid => Pick("The amount must be positive and within the allowed limit.",

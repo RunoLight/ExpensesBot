@@ -95,9 +95,23 @@ public sealed class UiText
     public string OpenSource => Pick("ExpensesBot is open source under the MIT license.",
         "ExpensesBot — проект с открытым исходным кодом под лицензией MIT.");
     public string SourceCode => Pick("Source code", "Исходный код");
-    public string LeaveFeedback => Pick("Leave feedback", "Оставить отзыв");
-    public string FeedbackHint => Pick("Found a bug or have an idea? Open an issue on GitHub.",
-        "Нашли ошибку или есть идея? Создайте issue на GitHub.");
+    public string LeaveFeedback => Pick("Issues on GitHub", "Issues на GitHub");
+    public string FeedbackHint => Pick("Developers are welcome to open issues and pull requests on GitHub.",
+        "Разработчикам — issues и pull requests на GitHub.");
+
+    // Feedback
+
+    public string SuggestIdea => Pick("💡 Suggest an idea", "💡 Предложить идею");
+    public string SuggestIdeaHint => Pick("Missing something, or something's broken? Write — it goes straight to the developer.",
+        "Чего-то не хватает или что-то сломалось? Напишите — сообщение придёт прямо разработчику.");
+    public string FeedbackTitle => Pick("Suggest an idea", "Предложить идею");
+    public string FeedbackKindIdea => Pick("💡 Idea", "💡 Идея");
+    public string FeedbackKindProblem => Pick("🐞 Problem", "🐞 Проблема");
+    public string FeedbackKindOther => Pick("💬 Other", "💬 Другое");
+    public string FeedbackPlaceholder => Pick("What would make the app better for you?", "Что сделало бы приложение удобнее для вас?");
+    public string Send => Pick("Send", "Отправить");
+    public string FeedbackSent => Pick("🙏 Thank you! The developer will read it.", "🙏 Спасибо! Разработчик прочитает.");
+    public string ErrorSendFeedback => Pick("Couldn't send", "Не удалось отправить");
     public string AppVersion => Pick("App", "Приложение");
     public string ServerVersion => Pick("Server", "Сервер");
     public string DeleteAccountHint => Pick("Deletes every transaction, category, budget, goal and tag. This can't be undone.",

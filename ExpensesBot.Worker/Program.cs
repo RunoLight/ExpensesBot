@@ -19,6 +19,7 @@ builder.Services.AddSingleton<BotRateLimiter>();
 builder.Services.AddSingleton<TelegramSender>();
 builder.Services.AddSingleton<TelegramBotHandler>();
 builder.Services.AddSingleton<ExchangeRateService>();
+builder.Services.AddSingleton<FeedbackForwarder>();
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<OutboxDispatcher>();
 

@@ -110,6 +110,13 @@ public sealed class TelegramBotHandler(
 
         var t = await TextForAsync(telegramUserId, languageCode, ct);
 
+        // A reply to "/idea"'s prompt is the idea itself, whatever it says.
+        if (telegramUserId.HasValue && BotText.IsIdeaPrompt(message["reply_to_message"]?["text"]?.Value<string>()))
+        {
+            await SubmitIdeaAsync(botToken, t, chatId.Value, telegramUserId.Value, firstName, languageCode, text, ct);
+            return true;
+        }
+
         var command = text.Trim().Split(' ', '@')[0].ToLowerInvariant();
 
         switch (command)
@@ -152,6 +159,24 @@ public sealed class TelegramBotHandler(
             case "/wallet":
                 if (telegramUserId.HasValue)
                     await ShowWalletChoiceAsync(botToken, t, chatId.Value, telegramUserId.Value, firstName, languageCode, ct);
+                return true;
+
+            case "/idea":
+                var idea = text.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries).ElementAtOrDefault(1);
+                if (!telegramUserId.HasValue)
+                    return true;
+
+                if (string.IsNullOrWhiteSpace(idea))
+                {
+                    // Telegram opens a reply to the prompt; the reply arrives as the idea.
+                    await SendMessageAsync(botToken, chatId.Value, t.IdeaPrompt,
+                        new { force_reply = true, input_field_placeholder = t.IdeaPlaceholder }, ct);
+                }
+                else
+                {
+                    await SubmitIdeaAsync(botToken, t, chatId.Value, telegramUserId.Value, firstName, languageCode, idea, ct);
+                }
+
                 return true;
         }
 
@@ -636,6 +661,30 @@ public sealed class TelegramBotHandler(
             new KeyValuePair<string, object?>("type", transaction.Type.ToString()));
 
         return new RecordedEntry(transaction, category);
+    }
+
+    /// <summary>Saves an idea or problem from the chat; the Worker forwards it to the developer.</summary>
+    private async Task SubmitIdeaAsync(
+        string botToken, BotText t, long chatId, long telegramUserId, string? firstName, string? languageCode, string text,
+        CancellationToken ct)
+    {
+        var user = await GetOrCreateUserAsync(telegramUserId, firstName, languageCode, ct);
+
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+
+        var status = await FeedbackInbox.SubmitAsync(db, user.Id, FeedbackKind.Idea, text, "bot", null,
+            clock.GetUtcNow().UtcDateTime, ct);
+
+        var reply = status switch
+        {
+            FeedbackStatus.Saved => t.FeedbackThanks,
+            FeedbackStatus.TooLong => t.FeedbackTooLong(Feedback.MaxTextLength),
+            FeedbackStatus.TooMany => t.FeedbackTooMany,
+            _ => t.IdeaPrompt
+        };
+
+        await SendMessageAsync(botToken, chatId, reply, null, ct);
     }
 
     public const string MovePrefix = "mv:";

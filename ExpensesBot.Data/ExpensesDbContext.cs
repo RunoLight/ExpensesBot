@@ -20,6 +20,7 @@ public sealed class ExpensesDbContext(
     public DbSet<Wallet> Wallets => Set<Wallet>();
     public DbSet<WalletMember> WalletMembers => Set<WalletMember>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<Feedback> Feedback => Set<Feedback>();
 
     /// <summary>
     /// Lower-cases text in SQL for any script (SQLite's own lower() only folds ASCII);
@@ -35,6 +36,17 @@ public sealed class ExpensesDbContext(
     {
         modelBuilder.HasDbFunction(typeof(ExpensesDbContext).GetMethod(nameof(Fold))!)
             .HasName(TextFoldingInterceptor.FunctionName);
+
+        modelBuilder.Entity<Feedback>(feedback =>
+        {
+            feedback.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
+            feedback.Property(x => x.Kind).HasMaxLength(16);
+            feedback.Property(x => x.Source).HasMaxLength(8);
+            feedback.Property(x => x.AppVersion).HasMaxLength(64);
+            feedback.Property(x => x.Text).HasMaxLength(Entities.Feedback.MaxTextLength);
+            feedback.HasIndex(x => x.ForwardedAtUtc);
+            feedback.HasIndex(x => new { x.UserId, x.CreatedAtUtc });
+        });
 
         // One rate per pair and day; Worker refreshes upsert into it.
         modelBuilder.Entity<ExchangeRate>()

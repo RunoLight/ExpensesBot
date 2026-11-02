@@ -183,3 +183,38 @@ public class TelegramBotHandlerParsingTests
         TelegramBotHandler.TryParseRecordCallback(data, out _, out _).Should().BeFalse();
     }
 }
+
+public class FeedbackTests
+{
+    [Fact]
+    public void Format_SaysWhatWhoAndWhere()
+    {
+        var feedback = new Feedback
+        {
+            Kind = FeedbackKind.Problem,
+            Source = "app",
+            AppVersion = "1.0.0 · abc1234",
+            Text = "Chart is empty",
+            User = new User { DisplayName = "Анна", TelegramUserId = 42, Language = "ru" }
+        };
+
+        FeedbackForwarder.Format(feedback).Should().Be(
+            "🐞 Problem · app 1.0.0 · abc1234\nFrom: Анна (Telegram 42, ru)\n\nChart is empty");
+    }
+
+    [Fact]
+    public void Format_WithoutAuthor_SaysTheAccountIsGone()
+    {
+        FeedbackForwarder.Format(new Feedback { Kind = FeedbackKind.Idea, Source = "bot", Text = "x" })
+            .Should().StartWith("💡 Idea · bot\nFrom: deleted account");
+    }
+
+    [Fact]
+    public void IdeaPrompt_IsRecognisedInBothLanguages()
+    {
+        BotText.IsIdeaPrompt(BotText.En.IdeaPrompt).Should().BeTrue();
+        BotText.IsIdeaPrompt(BotText.Ru.IdeaPrompt).Should().BeTrue();
+        BotText.IsIdeaPrompt("1500 кофе").Should().BeFalse();
+        BotText.IsIdeaPrompt(null).Should().BeFalse();
+    }
+}

@@ -134,6 +134,27 @@ a {
     gap: 8px;
 }
 
+.profile-section__wide {
+    width: 100%;
+}
+
+/* Feedback dialog */
+
+.feedback__kinds {
+    margin-bottom: 10px;
+}
+
+.feedback__text {
+    min-height: 7.5rem;
+    resize: vertical;
+    font: inherit;
+}
+
+.feedback__thanks {
+    margin: 0;
+    font-size: var(--fs-lg);
+}
+
 .about {
     display: flex;
     flex-direction: column;

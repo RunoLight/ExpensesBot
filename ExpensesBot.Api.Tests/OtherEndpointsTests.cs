@@ -4,6 +4,7 @@ using ExpensesBot.Data;
 using ExpensesBot.Data.Entities;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using System.Net.Http.Json;
 
@@ -421,6 +422,38 @@ public class ProfileEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         profile = await _client.GetFromJsonAsync<ExpensesBot.Api.Contracts.Profile.UserProfileResponse>("/api/v1/profile");
         profile!.DisplayCurrency.Should().Be("AMD");
         profile.EntryCurrency.Should().Be("AMD");
+    }
+
+    [Fact]
+    public async Task Feedback_IsSavedForForwarding_AndValidated()
+    {
+        SetDevUserAuthentication(777666890);
+
+        var sent = await _client.PostAsJsonAsync("/api/v1/feedback", new { Kind = "problem", Text = "  Chart is empty  ", AppVersion = "1.0.0 · abc1234" });
+        var empty = await _client.PostAsJsonAsync("/api/v1/feedback", new { Kind = "idea", Text = "   " });
+
+        sent.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        empty.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+        var saved = await db.Feedback.SingleAsync(f => f.User!.TelegramUserId == 777666890);
+        saved.Kind.Should().Be("problem");
+        saved.Text.Should().Be("Chart is empty");
+        saved.Source.Should().Be("app");
+        saved.ForwardedAtUtc.Should().BeNull("the Worker forwards it");
+    }
+
+    [Fact]
+    public async Task Feedback_IsLimitedPerDay()
+    {
+        SetDevUserAuthentication(777666891);
+
+        for (var i = 0; i < FeedbackInbox.MaxPerDay; i++)
+            (await _client.PostAsJsonAsync("/api/v1/feedback", new { Kind = "idea", Text = $"idea {i}" })).EnsureSuccessStatusCode();
+
+        var extra = await _client.PostAsJsonAsync("/api/v1/feedback", new { Kind = "idea", Text = "one more" });
+        extra.StatusCode.Should().Be(HttpStatusCode.Conflict);
     }
 
     [Fact]

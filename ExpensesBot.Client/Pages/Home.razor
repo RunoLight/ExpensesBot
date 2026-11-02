@@ -138,6 +138,7 @@
                           OnLanguageChanged="ChangeLanguageAsync"
                           OnToggleTheme="ToggleThemeAsync"
                           OnImport="() => dialog = Dialog.Import"
+                          OnSuggestIdea="() => dialog = Dialog.Feedback"
                           OnExport="ExportCsvAsync"
                           OnDeleteAccount="() => dialog = Dialog.DeleteAccount"
                           LoadServerVersion="LoadServerVersionAsync"
@@ -146,6 +147,10 @@
 
         case Dialog.Import:
             <ImportModal Categories="categories" OnClose="CloseDialog" OnImported="ReloadTransactionDataAsync" />
+            break;
+
+        case Dialog.Feedback:
+            <FeedbackModal OnSend="SendFeedbackAsync" OnClose="CloseDialog" />
             break;
 
         case Dialog.DeleteAccount:
@@ -172,7 +177,7 @@
     private const string TabPlanning = "planning";
     private const string TabManage = "manage";
 
-    private enum Dialog { None, Help, Profile, Import, DeleteAccount, Edit }
+    private enum Dialog { None, Help, Profile, Import, DeleteAccount, Edit, Feedback }
 
     [CascadingParameter] public UiText T { get; set; } = UiText.En;
 
@@ -935,6 +940,20 @@
     }
 
     // Account
+
+    /// <summary>Returns the error to show in the dialog, or null when the feedback was sent.</summary>
+    private async Task<string?> SendFeedbackAsync(string kind, string text)
+    {
+        try
+        {
+            await Api.SendFeedbackAsync(kind, text);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return T.WithReason(T.ErrorSendFeedback, ex);
+        }
+    }
 
     private async Task<VersionDto?> LoadServerVersionAsync()
     {

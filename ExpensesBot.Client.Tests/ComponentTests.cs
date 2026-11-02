@@ -521,7 +521,7 @@ public class AboutTests : BunitContext
         cut.Find(".about__version a[href$='228c06695e20da1fb4f2883aca9ddac739c9c478']").Should().NotBeNull();
         cut.Markup.Should().Contain("open source");
 
-        cut.Find("a:contains('Leave feedback')").Click();
+        cut.Find("a:contains('Issues on GitHub')").Click();
         opened.Should().Equal("https://github.com/RunoLight/ExpensesBot/issues");
     }
 
@@ -531,6 +531,43 @@ public class AboutTests : BunitContext
         var cut = Render<ProfileModal>();
 
         cut.Find(".about__version").TextContent.Should().NotContain("Server");
+    }
+}
+
+public class FeedbackTests : BunitContext
+{
+    [Fact]
+    public void SendsKindAndText_ThenThanks()
+    {
+        (string Kind, string Text)? sent = null;
+        var cut = Render<FeedbackModal>(p => p
+            .Add(x => x.OnSend, (kind, text) =>
+            {
+                sent = (kind, text);
+                return Task.FromResult<string?>(null);
+            }));
+
+        cut.Find("button:contains('Send')").HasAttribute("disabled").Should().BeTrue("nothing written yet");
+
+        cut.Find("button:contains('Problem')").Click();
+        cut.Find("textarea#feedback-text").Input("  The chart is empty  ");
+        cut.Find("button:contains('Send')").Click();
+
+        sent.Should().Be(("problem", "The chart is empty"));
+        cut.Find(".feedback__thanks").TextContent.Should().Contain("Thank you");
+    }
+
+    [Fact]
+    public void Error_StaysInTheDialog()
+    {
+        var cut = Render<FeedbackModal>(p => p
+            .Add(x => x.OnSend, (_, _) => Task.FromResult<string?>("Couldn't send: offline")));
+
+        cut.Find("textarea#feedback-text").Input("idea");
+        cut.Find("button:contains('Send')").Click();
+
+        cut.Find(".warning-text").TextContent.Should().Be("Couldn't send: offline");
+        cut.FindAll(".feedback__thanks").Should().BeEmpty();
     }
 }
 

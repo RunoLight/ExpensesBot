@@ -20,6 +20,7 @@ Built with .NET 10, ASP.NET Core Minimal APIs and EF Core.
 - **Tags**, **CSV export and import** (the export can be re-imported).
 - **Undo** — a ↩️ button under every entry recorded from the chat, and `/undo` for the latest one.
 - **English and Russian** — a new account starts in the language of the user's Telegram app; the language switch in the Mini App's profile or `/language` in the bot switches the app, the bot and notifications together.
+- **💡 Suggest an idea** — a form in the profile and `/idea` in the bot; the Worker forwards each one to the developer's Telegram chat.
 - **Notifications** — evening reminder, weekly report, budget alerts, shared-wallet entries; `/report` in chat.
 
 ## Frontend
@@ -38,7 +39,7 @@ The Blazor client is plain Razor components and two stylesheets: no CSS framewor
 | Component | Purpose |
 |---|---|
 | `AppHeader` | Title, help and the profile button (showing the display currency) |
-| `ProfileModal` | Display and entry currencies, language, theme, CSV import and export, account deletion; at the bottom the open-source note, links to the repository and to issues for feedback, and the app and server versions |
+| `ProfileModal` | Display and entry currencies, where new entries go, “💡 Suggest an idea” (opens `FeedbackModal`), language, theme, CSV import and export, account deletion; at the bottom the open-source note, links to the repository and to issues for feedback, and the app and server versions |
 | `TabBar` | History / Charts / Planning / Manage sections under the add form |
 | `HelpModal` | In-app guide: bot notifications, bot commands, currencies, recurring rules, budgets, goals |
 | `Modal` | Overlay + card with title, close button and optional action buttons |
@@ -112,6 +113,7 @@ flowchart LR
 | `Telegram:BotToken` (or env `TELEGRAM_BOT_TOKEN`) | API, Worker | — | Keep it out of git: use user-secrets or environment variables. |
 | `Telegram:WebAppUrl` | Worker | GitHub Pages URL | URL the bot's "Open app" buttons point to. |
 | `Telegram:DailyReminderHourUtc` | Worker | `17` | Hour (UTC) of the evening reminder. |
+| `Telegram:AdminChatId` (env `ADMIN_CHAT_ID` in compose) | Worker | — | Chat that receives ideas and problem reports from “💡 Suggest an idea” and `/idea` — usually your own Telegram user id. Without it feedback only stays in the `Feedback` table. |
 | `Telegram:InitDataMaxAgeHours` | API | `24` | How long a Mini App session stays valid. |
 | `Cors:AllowedOrigins` | API | GitHub Pages origin | Add the origin the client is served from. |
 | `ApiBaseUrl` (`Client/wwwroot/appsettings*.json`) | Client | `http://localhost:5069/` in Development | Public URL of the API for the deployed client. |
@@ -198,7 +200,7 @@ GitHub Actions runs build and tests on every push and pull request (`.github/wor
 
 | Method | Route | Purpose |
 |---|---|---|
-| GET/POST/PUT/DELETE | `/api/v1/transactions[/{id}]` | Transactions (paged list with optional `tagId` filter, create with optional `Idempotency-Key`, update, delete) |
+| GET/POST/PUT/DELETE | `/api/v1/transactions[/{id}]` | Transactions (paged list with optional `tagId` filter and `currency` to convert into at each day's rate, create with optional `Idempotency-Key`, update, delete) |
 | POST | `/api/v1/transactions/bulk` | Create up to 100 transactions, with per-row errors |
 | GET | `/api/v1/transactions/summary?mode=all\|30days\|month&currency=AMD` | Totals, breakdowns, average and projection |
 | GET | `/api/v1/transactions/export` | CSV export |
@@ -207,7 +209,8 @@ GitHub Actions runs build and tests on every push and pull request (`.github/wor
 | GET/POST/PUT/DELETE | `/api/v1/goals[/{id}]`, `POST /{id}/contribute` | Savings goals |
 | GET/POST/PUT/DELETE | `/api/v1/recurring[/{id}]`, `POST /{id}/execute` | Recurring rules |
 | GET/POST/PUT/DELETE | `/api/v1/tags[/{id}]` | Tags |
-| GET/PUT/DELETE | `/api/v1/profile`, `/api/v1/profile/currency`, `/api/v1/profile/language` | Profile, default currency, language (`en`/`ru`), account deletion |
+| GET/PUT/DELETE | `/api/v1/profile`, `/display-currency`, `/entry-currency`, `/default-wallet`, `/language` | Profile, display and entry currencies (`/currency` sets both, for older clients), where new entries go, language (`en`/`ru`), account deletion |
+| POST | `/api/v1/feedback` | An idea or problem report (10 per user per day); the Worker forwards it to `Telegram:AdminChatId` |
 | GET/POST | `/api/v1/exchange/rates`, `/api/v1/exchange/convert` | Exchange rates |
 | GET/POST/PUT/DELETE | `/api/v1/wallets[/{id}]`, `POST /join`, `POST /{id}/invite`, `POST /{id}/leave`, `DELETE /{id}/members/{userId}` | Shared wallets and membership |
 | GET | `/api/v1/wallets/{id}/transactions`, `/api/v1/wallets/{id}/summary` | Wallet transactions with authors; totals per member and category |

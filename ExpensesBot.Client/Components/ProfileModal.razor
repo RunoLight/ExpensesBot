@@ -50,6 +50,11 @@
     </section>
 
     <section class="profile-section">
+        <button type="button" class="btn btn--secondary profile-section__wide" @onclick="OnSuggestIdea">@T.SuggestIdea</button>
+        <p class="muted profile-section__hint">@T.SuggestIdeaHint</p>
+    </section>
+
+    <section class="profile-section">
         <span class="profile-section__title">@T.YourData</span>
         <div class="profile-section__buttons">
             <button type="button" class="btn btn--secondary" @onclick="OnImport">📥 @T.ImportCsv</button>
@@ -107,6 +112,7 @@
     [Parameter] public EventCallback<string> OnLanguageChanged { get; set; }
     [Parameter] public EventCallback OnToggleTheme { get; set; }
     [Parameter] public EventCallback OnImport { get; set; }
+    [Parameter] public EventCallback OnSuggestIdea { get; set; }
     [Parameter] public EventCallback OnExport { get; set; }
     [Parameter] public EventCallback OnDeleteAccount { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }

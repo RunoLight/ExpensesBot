@@ -137,6 +137,20 @@ public sealed class BotText
         $"All currencies converted into {currency} at the rate of each day. Full statistics — /expenses",
         $"Все валюты пересчитаны в {currency} по курсу на день операции. Полная статистика — /expenses");
 
+    // Feedback
+
+    public string IdeaPrompt => Pick(
+        "💡 What should the app do better? Describe your idea or the problem in one message as a reply — it goes straight to the developer.",
+        "💡 Что стоит улучшить? Опишите идею или проблему одним сообщением в ответ — оно попадёт прямо к разработчику.");
+    public string IdeaPlaceholder => Pick("Your idea or problem", "Ваша идея или проблема");
+    public string FeedbackThanks => Pick("🙏 Thank you! The developer will read it.", "🙏 Спасибо! Разработчик прочитает.");
+    public string FeedbackTooMany => Pick("That's a lot of ideas for one day — thank you! Please send the rest tomorrow.",
+        "Много идей за один день — спасибо! Остальные, пожалуйста, пришлите завтра.");
+    public string FeedbackTooLong(int max) => Pick($"Please keep it under {max} characters.", $"Пожалуйста, уложитесь в {max} символов.");
+
+    /// <summary>Whether a message is the bot's idea prompt, in either language: the reply to it is the idea.</summary>
+    public static bool IsIdeaPrompt(string? text) => text is not null && (text == En.IdeaPrompt || text == Ru.IdeaPrompt);
+
     // Shared wallets
 
     public string WalletsButton => Pick("👥 Open wallets", "👥 Открыть кошельки");
