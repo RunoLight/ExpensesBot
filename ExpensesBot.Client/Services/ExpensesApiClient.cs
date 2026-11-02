@@ -33,10 +33,11 @@ public sealed class ExpensesApiClient(HttpClient http)
     /// amounts into <paramref name="currency"/> at the rate of each transaction's day.
     /// </summary>
     public async Task<List<TransactionDto>> GetTransactionsAsync(HistoryFilter filter, int offset = 0,
-        int limit = HistoryFilter.PageSize, string? currency = null, CancellationToken ct = default) =>
+        int limit = HistoryFilter.PageSize, string? currency = null, long? walletId = null, CancellationToken ct = default) =>
         await GetAsync<List<TransactionDto>>(
             $"api/v1/transactions?{filter.ToQueryString()}&limit={limit}&offset={offset}" +
-            (currency is null ? "" : $"&currency={Uri.EscapeDataString(currency)}"), ct) ?? [];
+            (currency is null ? "" : $"&currency={Uri.EscapeDataString(currency)}") +
+            (walletId is { } id ? $"&walletId={id}" : ""), ct) ?? [];
 
     public Task<TransactionDto> CreateTransactionAsync(
         long amountMinor,
@@ -100,9 +101,13 @@ public sealed class ExpensesApiClient(HttpClient http)
         string mode,
         string currency,
         DateTime? month = null,
+        long? walletId = null,
         CancellationToken ct = default)
     {
         var url = $"api/v1/transactions/summary?mode={Uri.EscapeDataString(mode)}&currency={Uri.EscapeDataString(currency)}";
+
+        if (walletId is { } id)
+            url += $"&walletId={id}";
 
         if (mode == "month" && month is { } first)
         {

@@ -174,6 +174,34 @@ public class WalletServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task WalletView_ShowsEveryMembersEntries_OnlyToMembers()
+    {
+        var owner = await _database.AddUserAsync(1);
+        var member = await _database.AddUserAsync(2);
+        var stranger = await _database.AddUserAsync(3);
+        await using var db = _database.CreateContext();
+        var service = CreateService(db);
+        var wallet = (await service.CreateAsync(owner.Id, new CreateWalletRequest("Семья"), default)).Value!;
+        await service.JoinAsync(member.Id, new JoinWalletRequest(wallet.InviteCode!), default);
+
+        var transactions = new TransactionService(db, new FixedTimeProvider(Now));
+        await transactions.CreateAsync(owner.Id, new CreateTransactionRequest(100_000, "AMD", null, null, "Продукты", WalletId: wallet.Id), default);
+        await transactions.CreateAsync(member.Id, new CreateTransactionRequest(50_000, "AMD", null, null, "Хлеб", WalletId: wallet.Id), default);
+        await transactions.CreateAsync(member.Id, new CreateTransactionRequest(7_000, "AMD", null, null, "Личное"), default);
+
+        var page = (await transactions.GetPageAsync(owner.Id, new TransactionQuery(), 50, 0, default, walletId: wallet.Id))!;
+        page.Select(t => t.Note).Should().BeEquivalentTo(["Продукты", "Хлеб"], "a member's personal entry stays private");
+        page.Single(t => t.Note == "Хлеб").AuthorId.Should().Be(member.Id);
+
+        var summaries = new SummaryService(db, new ExchangeRateProvider(db, new FixedTimeProvider(Now)), new FixedTimeProvider(Now));
+        var summary = await summaries.GetAsync(owner.Id, "all", "AMD", null, null, default, wallet.Id);
+        summary!.TotalExpenseMinor.Should().Be(150_000);
+
+        (await transactions.GetPageAsync(stranger.Id, new TransactionQuery(), 50, 0, default, walletId: wallet.Id)).Should().BeNull();
+        (await summaries.GetAsync(stranger.Id, "all", "AMD", null, null, default, wallet.Id)).Should().BeNull();
+    }
+
+    [Fact]
     public async Task FirstWallet_BecomesTheDefault_ForTheCreatorAndForWhoeverJoins()
     {
         var owner = await _database.AddUserAsync(1);

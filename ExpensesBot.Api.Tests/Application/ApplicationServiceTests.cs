@@ -39,7 +39,7 @@ public class SummaryServiceTests : IDisposable
             Expense(user.Id, 150_000, new DateTime(2026, 10, 10, 0, 0, 0, DateTimeKind.Utc)),
             Expense(user.Id, 999_999, new DateTime(2026, 9, 30, 0, 0, 0, DateTimeKind.Utc))); // last month
 
-        var summary = await CreateService().GetAsync(user.Id, "month", "AMD", null, null, default);
+        var summary = (await CreateService().GetAsync(user.Id, "month", "AMD", null, null, default))!;
 
         // 3 000 AMD in 15.5 days → ~193.55 AMD/day → ~6 000 AMD over 31 days.
         summary.TotalExpenseMinor.Should().Be(300_000);
@@ -59,7 +59,7 @@ public class SummaryServiceTests : IDisposable
         // September in UTC+4, as the Mini App sends it.
         var from = new DateTime(2026, 8, 31, 20, 0, 0, DateTimeKind.Utc);
         var to = new DateTime(2026, 9, 30, 20, 0, 0, DateTimeKind.Utc).AddTicks(-1);
-        var summary = await CreateService().GetAsync(user.Id, "month", "AMD", from, to, default);
+        var summary = (await CreateService().GetAsync(user.Id, "month", "AMD", from, to, default))!;
 
         summary.TotalExpenseMinor.Should().Be(300_000);
         summary.ProjectedMonthly.Should().BeApproximately(300_000, 1);
@@ -75,7 +75,7 @@ public class SummaryServiceTests : IDisposable
             Expense(user.Id, 10_000, Now.AddDays(-1)),
             Expense(other.Id, 90_000, Now.AddDays(-1)));
 
-        var summary = await CreateService().GetAsync(user.Id, "all", "AMD", null, null, default);
+        var summary = (await CreateService().GetAsync(user.Id, "all", "AMD", null, null, default))!;
 
         summary.TotalExpenseMinor.Should().Be(10_000);
         summary.TotalTransactions.Should().Be(1);
@@ -86,7 +86,7 @@ public class SummaryServiceTests : IDisposable
     {
         var user = await _database.AddUserAsync();
 
-        var summary = await CreateService().GetAsync(user.Id, null, null, null, null, default);
+        var summary = (await CreateService().GetAsync(user.Id, null, null, null, null, default))!;
 
         summary.Currency.Should().Be("AMD");
         summary.Mode.Should().Be("all");
@@ -101,7 +101,7 @@ public class SummaryServiceTests : IDisposable
             Expense(user.Id, 10_000, new DateTime(2026, 1, 10, 9, 0, 0, DateTimeKind.Utc), "USD"),  // $100 on a Saturday in January
             Expense(user.Id, 10_000, new DateTime(2026, 10, 16, 9, 0, 0, DateTimeKind.Utc), "USD")); // $100 today
 
-        var summary = await CreateService().GetAsync(user.Id, "all", "AMD", null, null, default);
+        var summary = (await CreateService().GetAsync(user.Id, "all", "AMD", null, null, default))!;
 
         summary.TotalExpenseMinor.Should().Be(4_000_000 + 3_800_000, "January's $100 keeps January's rate");
         summary.UsesFallbackRates.Should().BeFalse();
@@ -113,7 +113,7 @@ public class SummaryServiceTests : IDisposable
         var user = await _database.AddUserAsync();
         await _database.AddAsync(Expense(user.Id, 10_000, Now.AddDays(-1), "USD"));
 
-        var summary = await CreateService().GetAsync(user.Id, "all", "AMD", null, null, default);
+        var summary = (await CreateService().GetAsync(user.Id, "all", "AMD", null, null, default))!;
 
         summary.UsesFallbackRates.Should().BeTrue();
         summary.TotalExpenseMinor.Should().BeGreaterThan(0);
@@ -213,7 +213,7 @@ public class TransactionServiceTests : IDisposable
         (await service.GetPageAsync(user.Id, new TransactionQuery(TagIds: [vacation.Id]), 50, 0, default))
             .Should().ContainSingle().Which.Note.Should().Be("Hotel");
 
-        (await service.GetPageAsync(user.Id, new TransactionQuery(), 50, 0, default)).Should().HaveCount(2);
+        (await service.GetPageAsync(user.Id, new TransactionQuery(), 50, 0, default))!.Should().HaveCount(2);
     }
 
     [Fact]
@@ -252,8 +252,8 @@ public class TransactionServiceTests : IDisposable
         var service = new TransactionService(db, TimeProvider.System);
         var filter = new TransactionQuery(CategoryId: food.Id, Sort: "amount-asc");
 
-        (await service.GetPageAsync(user.Id, filter, 2, 0, default)).Select(t => t.Note).Should().Equal("a", "b");
-        (await service.GetPageAsync(user.Id, filter, 2, 2, default)).Select(t => t.Note).Should().Equal("c");
+        (await service.GetPageAsync(user.Id, filter, 2, 0, default))!.Select(t => t.Note).Should().Equal("a", "b");
+        (await service.GetPageAsync(user.Id, filter, 2, 2, default))!.Select(t => t.Note).Should().Equal("c");
     }
 
     public void Dispose() => _database.Dispose();

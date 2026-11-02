@@ -36,13 +36,17 @@
             var name = transaction.CategoryName ?? T.NoCategory;
             var occurredAt = T.DateTime(transaction.OccurredAtUtc.ToLocalTime());
             <article class="transaction-row" @key="transaction.Id">
-                <div class="transaction-row__icon">@Categories.IconFor(transaction.CategoryId)</div>
+                <div class="transaction-row__icon">@(transaction.CategoryIcon ?? Categories.IconFor(transaction.CategoryId))</div>
                 <div class="transaction-row__info">
                     <strong>@name</strong>
                     <div class="transaction-row__note">
                         @if (WalletName(transaction) is { } walletName)
                         {
                             <span class="badge badge--pill">👥 @walletName</span>
+                        }
+                        @if (!IsMine(transaction))
+                        {
+                            <span class="badge badge--pill transaction-row__author">@(transaction.AuthorName ?? T.AnotherMember)</span>
                         }
                         @if (!string.IsNullOrWhiteSpace(transaction.Note))
                         {
@@ -69,8 +73,11 @@
                         {
                             <span class="transaction-row__converted">~@Money.Format(converted) @SelectedCurrency</span>
                         }
-                        <button type="button" class="btn-icon-textless" title="@T.Edit" @onclick="() => OnEdit.InvokeAsync(transaction)">✏️</button>
-                        <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmAndDeleteAsync(transaction.Id, name)">✕</button>
+                        @if (IsMine(transaction))
+                        {
+                            <button type="button" class="btn-icon-textless" title="@T.Edit" @onclick="() => OnEdit.InvokeAsync(transaction)">✏️</button>
+                            <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmAndDeleteAsync(transaction.Id, name)">✕</button>
+                        }
                     </div>
                 </div>
             </article>
@@ -102,6 +109,9 @@
 
     /// <summary>The user's shared wallets, to label transactions recorded into one.</summary>
     [Parameter] public List<WalletDto> Wallets { get; set; } = [];
+
+    /// <summary>The signed-in user. In a wallet's history other members' entries are shown with their name and can't be edited here.</summary>
+    [Parameter] public long? CurrentUserId { get; set; }
     [Parameter] public IReadOnlyList<ExchangeRateDto> Rates { get; set; } = [];
     [Parameter] public string SelectedCurrency { get; set; } = "AMD";
     [Parameter] public bool Saving { get; set; }
@@ -162,6 +172,9 @@
     }
 
     private Task ApplyAsync(HistoryFilter filter) => OnFilterChanged.InvokeAsync(filter);
+
+    private bool IsMine(TransactionDto transaction) =>
+        transaction.AuthorId is null || CurrentUserId is null || transaction.AuthorId == CurrentUserId;
 
     private string? WalletName(TransactionDto transaction) =>
         transaction.WalletId is { } walletId

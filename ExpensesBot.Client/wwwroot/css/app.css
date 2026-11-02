@@ -138,6 +138,21 @@ a {
     width: 100%;
 }
 
+/* Whose entries are shown: Mine / a wallet */
+
+.context-switch {
+    margin-bottom: 12px;
+    overflow-x: auto;
+}
+
+.context-switch button {
+    white-space: nowrap;
+}
+
+.transaction-row__author {
+    margin-right: 4px;
+}
+
 /* Feedback dialog */
 
 .feedback__kinds {

@@ -20,6 +20,8 @@
         }
         else
         {
+            <ContextSwitch Wallets="wallets" Selected="viewWalletId" OnSelected="ChangeViewAsync" />
+
             <SummaryCard Summary="summary"
                          SummaryMode="@summaryMode"
                          Month="summaryMonth"
@@ -108,6 +110,7 @@
                                      Categories="categories"
                                      Tags="tags"
                                      Wallets="wallets"
+                                     CurrentUserId="currentUserId"
                                      Rates="rates"
                                      SelectedCurrency="@currency"
                                      Saving="saving"
@@ -214,6 +217,12 @@
 
     /// <summary>The shared wallet the add form starts with; null for personal.</summary>
     private long? defaultWalletId;
+
+    /// <summary>Whose entries the summary, charts and history show: a wallet's (every member's) or, when null, the user's own.</summary>
+    private long? viewWalletId;
+
+    /// <summary>The signed-in user, to tell their entries from other wallet members'.</summary>
+    private long? currentUserId;
     private string summaryMode = "month";
     private DateTime summaryMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private bool summaryLoading;
@@ -247,6 +256,8 @@
             form.Currency = entryCurrency;
             defaultWalletId = profile.DefaultWalletId;
             form.WalletId = defaultWalletId;
+            viewWalletId = defaultWalletId;
+            currentUserId = profile.Id;
             Language.Set(profile.Language);
         }
         catch (Exception ex)
@@ -277,9 +288,9 @@
             // Requests are independent, so run them in parallel.
             var categoriesTask = Api.GetCategoriesAsync();
             var historyVersion = ++historyRequest;
-            var transactionsTask = Api.GetTransactionsAsync(historyFilter, currency: currency);
+            var transactionsTask = Api.GetTransactionsAsync(historyFilter, currency: currency, walletId: viewWalletId);
             var summaryVersion = ++summaryRequest;
-            var summaryTask = Api.GetSummaryAsync(summaryMode, currency, summaryMonth);
+            var summaryTask = Api.GetSummaryAsync(summaryMode, currency, summaryMonth, viewWalletId);
             var recurringTask = Api.GetRecurringTransactionsAsync();
             var budgetsTask = Api.GetBudgetsAsync();
             var goalsTask = Api.GetGoalsAsync();
@@ -347,13 +358,12 @@
     private async Task ReloadRecurringAsync() =>
         recurringTransactions = await Api.GetRecurringTransactionsAsync();
 
+    /// <summary>After leaving or deleting a wallet: its entries became personal, and it may have been the one shown.</summary>
     private async Task ReloadWalletsAndHistoryAsync()
     {
-        var walletsTask = Api.GetWalletsAsync();
-        await Task.WhenAll(walletsTask, ReloadHistoryAsync());
-
-        wallets = walletsTask.Result;
+        wallets = await Api.GetWalletsAsync();
         ForgetMissingWallets();
+        await ReloadViewAsync();
     }
 
     /// <summary>A wallet that was left or deleted can't stay picked in the form or as the default.</summary>
@@ -364,7 +374,23 @@
 
         if (defaultWalletId is { } defaultId && wallets.All(w => w.Id != defaultId))
             defaultWalletId = null;
+
+        if (viewWalletId is { } viewId && wallets.All(w => w.Id != viewId))
+            viewWalletId = null;
     }
+
+    /// <summary>
+    /// "👤 Mine" or "👥 Family": the summary, charts and history switch to it,
+    /// and the add form records there unless another wallet is picked in it.
+    /// </summary>
+    private Task ChangeViewAsync(long? walletId)
+    {
+        viewWalletId = walletId;
+        form.WalletId = walletId;
+        return ReloadViewAsync();
+    }
+
+    private Task ReloadViewAsync() => Task.WhenAll(ReloadSummaryAsync(), ReloadHistoryAsync());
 
     /// <summary>
     /// The first wallet a user creates or joins becomes their default on the server;
@@ -398,7 +424,7 @@
 
         try
         {
-            var result = await Api.GetSummaryAsync(summaryMode, currency, summaryMonth);
+            var result = await Api.GetSummaryAsync(summaryMode, currency, summaryMonth, viewWalletId);
             if (request == summaryRequest)
                 summary = result;
         }
@@ -429,7 +455,7 @@
 
         try
         {
-            var page = await Api.GetTransactionsAsync(historyFilter, currency: currency);
+            var page = await Api.GetTransactionsAsync(historyFilter, currency: currency, walletId: viewWalletId);
             if (request == historyRequest)
                 SetFirstPage(page);
         }
@@ -453,7 +479,7 @@
 
         try
         {
-            var page = await Api.GetTransactionsAsync(historyFilter, offset: transactions.Count, currency: currency);
+            var page = await Api.GetTransactionsAsync(historyFilter, offset: transactions.Count, currency: currency, walletId: viewWalletId);
             if (request != historyRequest)
                 return;
 

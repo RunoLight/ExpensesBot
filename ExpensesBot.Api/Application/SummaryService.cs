@@ -16,14 +16,22 @@ public sealed class SummaryService(ExpensesDbContext db, ExchangeRateProvider ex
 {
     public static readonly IReadOnlyList<string> Modes = ["all", "30days", "month"];
 
-    public async Task<UserSummaryResponse> GetAsync(
+    /// <summary>
+    /// The user's own transactions, or with <paramref name="walletId"/> every member's
+    /// transactions in that wallet; null when the user isn't a member of it.
+    /// </summary>
+    public async Task<UserSummaryResponse?> GetAsync(
         long userId,
         string? mode,
         string? currency,
         DateTime? from,
         DateTime? to,
-        CancellationToken ct)
+        CancellationToken ct,
+        long? walletId = null)
     {
+        if (walletId is { } id && !await db.WalletMembers.AnyAsync(m => m.WalletId == id && m.UserId == userId, ct))
+            return null;
+
         var target = Currencies.TryNormalize(currency, out var requested)
             ? requested
             : await db.Users
@@ -49,7 +57,9 @@ public sealed class SummaryService(ExpensesDbContext db, ExchangeRateProvider ex
             toUtc = now;
         }
 
-        var query = db.Transactions.AsNoTracking().Where(x => x.UserId == userId);
+        var query = walletId is { } wallet
+            ? db.Transactions.AsNoTracking().Where(x => x.WalletId == wallet)
+            : db.Transactions.AsNoTracking().Where(x => x.UserId == userId);
 
         if (fromUtc.HasValue)
             query = query.Where(x => x.OccurredAtUtc >= fromUtc.Value);

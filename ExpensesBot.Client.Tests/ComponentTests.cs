@@ -167,6 +167,26 @@ public class TransactionListTests : BunitContext
     }
 
     [Fact]
+    public void OtherMembersEntries_ShowTheirNameAndCantBeEdited()
+    {
+        var cut = Render<TransactionList>(p => p
+            .Add(x => x.Transactions, new List<TransactionDto>
+            {
+                new(1, 10_000, "AMD", 5, "Food", DateTime.UtcNow, DateTime.UtcNow, "Lunch", TransactionType.Expense, AuthorId: 7),
+                new(2, 5_000, "AMD", 99, "Еда", DateTime.UtcNow, DateTime.UtcNow, "Хлеб", TransactionType.Expense,
+                    AuthorId: 8, AuthorName: "Арина", CategoryIcon: "🥖")
+            })
+            .Add(x => x.Categories, Categories)
+            .Add(x => x.CurrentUserId, 7));
+
+        var rows = cut.FindAll(".transaction-row");
+        rows[0].QuerySelectorAll("button[title='Edit']").Should().HaveCount(1);
+        rows[1].QuerySelectorAll("button").Should().BeEmpty("only the author edits or deletes an entry");
+        rows[1].QuerySelector(".transaction-row__author")!.TextContent.Should().Be("Арина");
+        rows[1].QuerySelector(".transaction-row__icon")!.TextContent.Should().Be("🥖", "the author's category icon");
+    }
+
+    [Fact]
     public void Search_AsksTheApiAfterAPauseInTyping()
     {
         var requests = new List<HistoryFilter>();
@@ -532,6 +552,33 @@ public class AboutTests : BunitContext
         var cut = Render<ProfileModal>();
 
         cut.Find(".about__version").TextContent.Should().NotContain("Server");
+    }
+}
+
+public class ContextSwitchTests : BunitContext
+{
+    private static readonly List<WalletDto> Wallets = [new(3, "Семья", "Owner", 2, "ABCD2345", DateTime.UtcNow)];
+
+    [Fact]
+    public void WithoutWallets_IsHidden()
+    {
+        Render<ContextSwitch>().Markup.Trim().Should().BeEmpty();
+    }
+
+    [Fact]
+    public void PicksAWalletOrMine()
+    {
+        var picks = new List<long?>();
+        var cut = Render<ContextSwitch>(p => p
+            .Add(x => x.Wallets, Wallets)
+            .Add(x => x.Selected, 3)
+            .Add(x => x.OnSelected, (long? id) => picks.Add(id)));
+
+        cut.Find("button.active").TextContent.Should().Contain("Семья");
+        cut.Find("button.active").Click();
+        cut.Find("button:contains('Mine')").Click();
+
+        picks.Should().Equal([null], "picking the shown one again does nothing");
     }
 }
 

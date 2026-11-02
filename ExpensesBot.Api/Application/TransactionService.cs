@@ -18,16 +18,23 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
     public const int MaxPageSize = 100;
 
     /// <summary>
-    /// One page of the history, filtered and sorted in the database. With a
+    /// One page of the history, filtered and sorted in the database: the user's
+    /// own transactions, or with <paramref name="walletId"/> every member's
+    /// transactions in that wallet (null when the user isn't a member). With a
     /// <paramref name="currency"/>, foreign amounts also come converted into it
     /// at the rate of the transaction's day.
     /// </summary>
-    public async Task<List<TransactionResponse>> GetPageAsync(
-        long userId, TransactionQuery filter, int limit, int offset, CancellationToken ct, string? currency = null)
+    public async Task<List<TransactionResponse>?> GetPageAsync(
+        long userId, TransactionQuery filter, int limit, int offset, CancellationToken ct,
+        string? currency = null, long? walletId = null)
     {
-        var query = db.Transactions
-            .AsNoTracking()
-            .Where(x => x.UserId == userId);
+        if (walletId is { } id && !await db.WalletMembers.AnyAsync(m => m.WalletId == id && m.UserId == userId, ct))
+            return null;
+
+        var query = db.Transactions.AsNoTracking();
+        query = walletId is { } wallet
+            ? query.Where(x => x.WalletId == wallet)
+            : query.Where(x => x.UserId == userId);
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
@@ -400,7 +407,12 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
             x.TransactionTags
                 .Select(tt => new TransactionTagResponse(tt.TransactionId, tt.TagId))
                 .ToList(),
-            x.WalletId));
+            x.WalletId,
+            null,
+            null,
+            x.UserId,
+            x.User.DisplayName,
+            x.Category != null ? x.Category.Icon : null));
 
     private static TransactionResponse ToResponse(Transaction transaction, string? categoryName) =>
         new(
@@ -416,7 +428,8 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
             transaction.TransactionTags
                 .Select(tt => new TransactionTagResponse(transaction.Id, tt.TagId))
                 .ToList(),
-            transaction.WalletId);
+            transaction.WalletId,
+            AuthorId: transaction.UserId);
 
     /// <summary>
     /// Quotes a CSV field and neutralises spreadsheet formulas

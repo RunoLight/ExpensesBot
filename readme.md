@@ -39,6 +39,7 @@ The Blazor client is plain Razor components and two stylesheets: no CSS framewor
 | Component | Purpose |
 |---|---|
 | `AppHeader` | Title, help and the profile button (showing the display currency) |
+| `ContextSwitch` | “👤 Mine · 👥 Family”: whose entries the summary, charts and history show (and where new ones go); hidden without wallets |
 | `ProfileModal` | Display and entry currencies, where new entries go, “💡 Suggest an idea” (opens `FeedbackModal`), language, theme, CSV import and export, account deletion; at the bottom the open-source note, links to the repository and to issues for feedback, and the app and server versions |
 | `TabBar` | History / Charts / Planning / Manage sections under the add form |
 | `HelpModal` | In-app guide: bot notifications, bot commands, currencies, recurring rules, budgets, goals |
@@ -202,7 +203,7 @@ GitHub Actions runs build and tests on every push and pull request (`.github/wor
 |---|---|---|
 | GET/POST/PUT/DELETE | `/api/v1/transactions[/{id}]` | Transactions (paged list with optional `tagId` filter and `currency` to convert into at each day's rate, create with optional `Idempotency-Key`, update, delete) |
 | POST | `/api/v1/transactions/bulk` | Create up to 100 transactions, with per-row errors |
-| GET | `/api/v1/transactions/summary?mode=all\|30days\|month&currency=AMD` | Totals, breakdowns, average and projection |
+| GET | `/api/v1/transactions/summary?mode=all\|30days\|month&currency=AMD[&walletId=3]` | Totals, breakdowns, average and projection — of your own entries or, with `walletId`, of every member's in that wallet |
 | GET | `/api/v1/transactions/export` | CSV export |
 | GET/POST/PUT/DELETE | `/api/v1/categories[/{id}]`, `POST /{id}/archive` | Categories |
 | GET/POST/PUT/DELETE | `/api/v1/budgets[/{id}]` | Budgets with spent amount and progress |

@@ -15,11 +15,14 @@ public static class TransactionsEndpoints
             .WithTags("Transactions")
             .RequireAuthorization();
 
-        // ?search=&categoryId=&tagId=1&tagId=2&sort=amount-desc&limit=50&offset=0&currency=AMD
-        group.MapGet("/", (ClaimsPrincipal user, TransactionService service, CancellationToken ct,
+        // ?search=&categoryId=&tagId=1&tagId=2&sort=amount-desc&limit=50&offset=0&currency=AMD&walletId=3
+        group.MapGet("/", async (ClaimsPrincipal user, TransactionService service, CancellationToken ct,
                 int limit = 50, int offset = 0, string? search = null, long? categoryId = null,
-                long[]? tagId = null, string? sort = null, string? currency = null) =>
-            service.GetPageAsync(user.GetUserId(), new TransactionQuery(search, categoryId, tagId, sort), limit, offset, ct, currency));
+                long[]? tagId = null, string? sort = null, string? currency = null, long? walletId = null) =>
+            await service.GetPageAsync(user.GetUserId(), new TransactionQuery(search, categoryId, tagId, sort), limit, offset, ct,
+                    currency, walletId) is { } page
+                ? Results.Ok(page)
+                : Error.NotFound().ToProblem());
 
         group.MapGet("/{id:long}", async (long id, ClaimsPrincipal user, TransactionService service, CancellationToken ct) =>
             (await service.GetAsync(user.GetUserId(), id, ct)).ToOk());
@@ -38,9 +41,12 @@ public static class TransactionsEndpoints
         group.MapDelete("/{id:long}", async (long id, ClaimsPrincipal user, TransactionService service, CancellationToken ct) =>
             (await service.DeleteAsync(user.GetUserId(), id, ct)).ToNoContent());
 
-        group.MapGet("/summary", (ClaimsPrincipal user, SummaryService service, CancellationToken ct,
-                string? mode = null, string? currency = null, DateTime? from = null, DateTime? to = null) =>
-            service.GetAsync(user.GetUserId(), mode, currency, from, to, ct));
+        // With walletId: every member's transactions in that wallet, in the same shape.
+        group.MapGet("/summary", async (ClaimsPrincipal user, SummaryService service, CancellationToken ct,
+                string? mode = null, string? currency = null, DateTime? from = null, DateTime? to = null, long? walletId = null) =>
+            await service.GetAsync(user.GetUserId(), mode, currency, from, to, ct, walletId) is { } summary
+                ? Results.Ok(summary)
+                : Error.NotFound().ToProblem());
 
         group.MapGet("/export", async (ClaimsPrincipal user, TransactionService service, TimeProvider clock, CancellationToken ct,
                 DateTime? from = null, DateTime? to = null) =>

@@ -17,7 +17,10 @@ public sealed record TransactionResponse(
     List<TransactionTagResponse> TransactionTags,
     long? WalletId = null,
     long? ConvertedAmountMinor = null,
-    string? ConvertedCurrency = null);
+    string? ConvertedCurrency = null,
+    long? AuthorId = null,
+    string? AuthorName = null,
+    string? CategoryIcon = null);
 
 public sealed record BulkError(
     int Index,
