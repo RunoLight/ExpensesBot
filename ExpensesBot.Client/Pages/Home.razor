@@ -56,23 +56,23 @@
                     break;
 
                 case TabPlanning:
-                    <Budgets Items="budgets"
-                             Categories="categories.InBook(null)"
+                    <Budgets Items="budgets.Where(b => b.WalletId == viewWalletId).ToList()"
+                             Categories="categories.InBook(viewWalletId)"
                              Saving="saving"
                              OnCreate="AddBudgetAsync"
                              OnUpdate="UpdateBudgetAsync"
                              OnDelete="DeleteBudgetAsync" />
 
-                    <Goals Items="goals"
-                           Categories="categories.InBook(null)"
+                    <Goals Items="goals.Where(g => g.WalletId == viewWalletId).ToList()"
+                           Categories="categories.InBook(viewWalletId)"
                            Saving="saving"
                            OnCreate="AddGoalAsync"
                            OnUpdate="UpdateGoalAsync"
                            OnContribute="ContributeToGoalAsync"
                            OnDelete="DeleteGoalAsync" />
 
-                    <RecurringTransactions Items="recurringTransactions"
-                                           Categories="categories.InBook(null)"
+                    <RecurringTransactions Items="recurringTransactions.Where(r => r.WalletId == viewWalletId).ToList()"
+                                           Categories="categories.InBook(viewWalletId)"
                                            Saving="saving"
                                            OnCreate="AddRecurringAsync"
                                            OnUpdate="UpdateRecurringAsync"
@@ -639,7 +639,7 @@
         return await RunAsync(async () =>
         {
             await Api.CreateRecurringTransactionAsync(
-                amountMinor, rule.Currency, rule.CategoryId, rule.Note, rule.Pattern, rule.Type);
+                amountMinor, rule.Currency, rule.CategoryId, rule.Note, rule.Pattern, rule.Type, viewWalletId);
             recurringTransactions = await Api.GetRecurringTransactionsAsync();
         }, T.ErrorCreateRecurring);
     }
@@ -738,7 +738,7 @@
         {
             await Api.CreateBudgetAsync(
                 amountMinor, budget.Currency, budget.CategoryId,
-                BudgetStartUtc(budget), BudgetEndUtc(budget));
+                BudgetStartUtc(budget), BudgetEndUtc(budget), viewWalletId);
             budgets = await Api.GetBudgetsAsync();
         }, T.ErrorCreateBudget);
     }
@@ -798,7 +798,7 @@
 
         return await RunAsync(async () =>
         {
-            await Api.CreateGoalAsync(goal.Name, amountMinor, goal.Currency, goal.CategoryId, goal.TargetDate);
+            await Api.CreateGoalAsync(goal.Name, amountMinor, goal.Currency, goal.CategoryId, goal.TargetDate, viewWalletId);
 
             // A goal without a category gets its own one, so refresh both.
             goals = await Api.GetGoalsAsync();

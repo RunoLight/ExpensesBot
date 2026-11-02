@@ -15,7 +15,8 @@ public sealed record RecurringTransactionResponse(
     DateTime LastExecutedAtUtc,
     bool IsActive,
     DateTime CreatedAtUtc,
-    TransactionType Type);
+    TransactionType Type,
+    long? WalletId = null);
 
 public sealed record CreateRecurringTransactionRequest(
     long AmountMinor,
@@ -24,7 +25,8 @@ public sealed record CreateRecurringTransactionRequest(
     string? Note,
     string Pattern,
     DateTime? EndsAfter,
-    TransactionType Type = TransactionType.Expense);
+    TransactionType Type = TransactionType.Expense,
+    long? WalletId = null);
 
 /// <param name="Pattern">New schedule, or null to keep it.</param>
 /// <param name="Type">Expense or income, or null to keep it.</param>

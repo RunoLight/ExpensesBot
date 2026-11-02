@@ -17,6 +17,11 @@ public sealed class RecurringTransaction
 
     public User User { get; set; } = null!;
 
+    /// <summary>A shared wallet's (every member sees and edits it, <see cref="UserId"/> created it); null for personal.</summary>
+    public long? WalletId { get; set; }
+
+    public Wallet? Wallet { get; set; }
+
     public long? CategoryId { get; set; }
 
     public Category? Category { get; set; }

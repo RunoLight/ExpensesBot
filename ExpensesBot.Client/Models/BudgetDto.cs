@@ -11,4 +11,5 @@ public sealed record BudgetDto(
     DateTime EndDateUtc,
     bool IsActive,
     long SpentAmountMinor,
-    double ProgressPercent);
+    double ProgressPercent,
+    long? WalletId = null);

@@ -139,6 +139,7 @@ public sealed class ExpensesApiClient(HttpClient http)
         string? note,
         string pattern,
         TransactionType type,
+        long? walletId = null,
         CancellationToken ct = default) =>
         SendAsync<RecurringTransactionDto>(HttpMethod.Post, "api/v1/recurring", new
         {
@@ -147,7 +148,8 @@ public sealed class ExpensesApiClient(HttpClient http)
             CategoryId = categoryId,
             Note = note,
             Pattern = pattern,
-            Type = type
+            Type = type,
+            WalletId = walletId
         }, ct);
 
     public Task<RecurringTransactionDto> UpdateRecurringTransactionAsync(
@@ -188,6 +190,7 @@ public sealed class ExpensesApiClient(HttpClient http)
         long? categoryId,
         DateTime startDateUtc,
         DateTime endDateUtc,
+        long? walletId = null,
         CancellationToken ct = default) =>
         SendAsync<BudgetDto>(HttpMethod.Post, "api/v1/budgets", new
         {
@@ -195,7 +198,8 @@ public sealed class ExpensesApiClient(HttpClient http)
             Currency = currency,
             CategoryId = categoryId,
             StartDateUtc = startDateUtc,
-            EndDateUtc = endDateUtc
+            EndDateUtc = endDateUtc,
+            WalletId = walletId
         }, ct);
 
     public Task<BudgetDto> UpdateBudgetAsync(
@@ -268,6 +272,7 @@ public sealed class ExpensesApiClient(HttpClient http)
         string currency,
         long? categoryId,
         DateTime? targetDateUtc,
+        long? walletId = null,
         CancellationToken ct = default) =>
         SendAsync<GoalDto>(HttpMethod.Post, "api/v1/goals", new
         {
@@ -275,7 +280,8 @@ public sealed class ExpensesApiClient(HttpClient http)
             TargetAmountMinor = targetAmountMinor,
             Currency = currency,
             CategoryId = categoryId,
-            TargetDateUtc = targetDateUtc
+            TargetDateUtc = targetDateUtc,
+            WalletId = walletId
         }, ct);
 
     public Task<GoalDto> UpdateGoalAsync(

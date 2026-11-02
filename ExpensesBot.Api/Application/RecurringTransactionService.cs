@@ -9,12 +9,15 @@ using TransactionType = ExpensesBot.Data.Entities.TransactionType;
 
 namespace ExpensesBot.Api.Application;
 
+/// <summary>
+/// Personal rules and those of the user's wallets: a wallet's rule records into
+/// the wallet, and any member may change, run or delete it.
+/// </summary>
 public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvider clock)
 {
     public Task<List<RecurringTransactionResponse>> GetAllAsync(long userId, CancellationToken ct) =>
-        db.RecurringTransactions
+        WalletBooks.VisibleRecurring(db, userId)
             .AsNoTracking()
-            .Where(x => x.UserId == userId)
             .OrderByDescending(x => x.IsActive)
             .ThenByDescending(x => x.CreatedAtUtc)
             .Select(x => new RecurringTransactionResponse(
@@ -30,7 +33,8 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
                 x.LastExecutedAtUtc,
                 x.IsActive,
                 x.CreatedAtUtc,
-                (ContractTransactionType)x.Type))
+                (ContractTransactionType)x.Type,
+                x.WalletId))
             .ToListAsync(ct);
 
     public async Task<Result<RecurringTransactionResponse>> CreateAsync(
@@ -53,13 +57,17 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
         if (Rules.ValidateNote(request.Note, out var note) is { } noteError)
             return noteError;
 
-        var category = await FindCategoryAsync(userId, request.CategoryId, ct);
+        if (!await WalletBooks.CanUseAsync(db, userId, request.WalletId, ct))
+            return Error.NotFound();
+
+        var category = await FindCategoryAsync(userId, request.WalletId, request.CategoryId, ct);
         if (request.CategoryId.HasValue && category is null)
             return Error.Validation(t => t.CategoryNotFound);
 
         var recurring = new RecurringTransaction
         {
             UserId = userId,
+            WalletId = request.WalletId,
             CategoryId = category?.Id,
             AmountMinor = request.AmountMinor,
             Currency = currency,
@@ -85,9 +93,9 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
         UpdateRecurringTransactionRequest request,
         CancellationToken ct)
     {
-        var recurring = await db.RecurringTransactions
+        var recurring = await WalletBooks.VisibleRecurring(db, userId)
             .Include(x => x.Category)
-            .FirstOrDefaultAsync(x => x.Id == id && x.UserId == userId, ct);
+            .FirstOrDefaultAsync(x => x.Id == id, ct);
 
         if (recurring is null)
             return Error.NotFound();
@@ -122,7 +130,7 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
 
         if (request.CategoryId.HasValue)
         {
-            var category = await FindCategoryAsync(userId, request.CategoryId, ct);
+            var category = await FindCategoryAsync(recurring.UserId, recurring.WalletId, request.CategoryId, ct);
             if (category is null)
                 return Error.Validation(t => t.CategoryNotFound);
 
@@ -151,8 +159,8 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
 
     public async Task<Result> DeleteAsync(long userId, long id, CancellationToken ct)
     {
-        var deleted = await db.RecurringTransactions
-            .Where(x => x.Id == id && x.UserId == userId)
+        var deleted = await WalletBooks.VisibleRecurring(db, userId)
+            .Where(x => x.Id == id)
             .ExecuteDeleteAsync(ct);
 
         return deleted == 0 ? Error.NotFound() : Result.Success();
@@ -161,9 +169,9 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
     /// <summary>Creates the transaction now, outside the schedule.</summary>
     public async Task<Result<TransactionResponse>> ExecuteNowAsync(long userId, long id, CancellationToken ct)
     {
-        var recurring = await db.RecurringTransactions
+        var recurring = await WalletBooks.VisibleRecurring(db, userId)
             .Include(x => x.Category)
-            .FirstOrDefaultAsync(x => x.Id == id && x.UserId == userId, ct);
+            .FirstOrDefaultAsync(x => x.Id == id, ct);
 
         if (recurring is null)
             return Error.NotFound();
@@ -189,10 +197,12 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
             Type = recurring.Type,
             Note = (await db.TextForAsync(userId, ct)).AutoNote(recurring.Note, recurring.Type),
             OccurredAtUtc = now,
-            CreatedAtUtc = now
+            CreatedAtUtc = now,
+            WalletId = recurring.WalletId
         };
 
         db.Transactions.Add(transaction);
+        await WalletNotifications.QueueTransactionAsync(db, transaction, recurring.Category?.Name, now, ct);
         recurring.TimesExecuted++;
         recurring.LastExecutedAtUtc = now;
         await db.SaveChangesAsync(ct);
@@ -207,14 +217,17 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
             transaction.CreatedAtUtc,
             transaction.Note,
             (ContractTransactionType)transaction.Type,
-            []);
+            [],
+            transaction.WalletId,
+            AuthorId: transaction.UserId);
     }
 
-    private async Task<Category?> FindCategoryAsync(long userId, long? categoryId, CancellationToken ct) =>
+    /// <summary>An active category of the rule's book.</summary>
+    private async Task<Category?> FindCategoryAsync(long userId, long? walletId, long? categoryId, CancellationToken ct) =>
         categoryId is null
             ? null
-            : await db.Categories.FirstOrDefaultAsync(
-                x => x.Id == categoryId.Value && x.UserId == userId && !x.IsArchived, ct);
+            : await WalletBooks.CategoriesOf(db, userId, walletId).FirstOrDefaultAsync(
+                x => x.Id == categoryId.Value && !x.IsArchived, ct);
 
     private static RecurringTransactionResponse ToResponse(RecurringTransaction recurring, string? categoryName) =>
         new(
@@ -230,5 +243,6 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
             recurring.LastExecutedAtUtc,
             recurring.IsActive,
             recurring.CreatedAtUtc,
-            (ContractTransactionType)recurring.Type);
+            (ContractTransactionType)recurring.Type,
+            recurring.WalletId);
 }

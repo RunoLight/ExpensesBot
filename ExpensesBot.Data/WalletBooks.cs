@@ -108,7 +108,53 @@ public static class WalletBooks
         await db.Transactions
             .Where(t => t.WalletId == walletId && t.UserId == memberUserId)
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.WalletId, (long?)null), ct);
+
+        // Their recurring rules would keep recording into a wallet they're no longer in: they become personal too.
+        var rules = await db.RecurringTransactions
+            .Where(r => r.WalletId == walletId && r.UserId == memberUserId)
+            .Select(r => new { r.Id, r.CategoryId })
+            .ToListAsync(ct);
+
+        foreach (var rule in rules)
+        {
+            var personal = await MapCategoryAsync(db, rule.CategoryId, memberUserId, null, ct);
+            await db.RecurringTransactions
+                .Where(r => r.Id == rule.Id)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(r => r.WalletId, (long?)null)
+                    .SetProperty(r => r.CategoryId, personal), ct);
+        }
     }
+
+    /// <summary>Whether the user may see and edit something of a book: their own personal one, or a wallet they belong to.</summary>
+    public static Task<bool> CanUseAsync(ExpensesDbContext db, long userId, long? walletId, CancellationToken ct) =>
+        walletId is { } wallet
+            ? db.WalletMembers.AnyAsync(m => m.WalletId == wallet && m.UserId == userId, ct)
+            : Task.FromResult(true);
+
+    public static IQueryable<Budget> VisibleBudgets(ExpensesDbContext db, long userId) =>
+        db.Budgets.Where(x =>
+            (x.WalletId == null && x.UserId == userId) ||
+            (x.WalletId != null && db.WalletMembers.Any(m => m.WalletId == x.WalletId && m.UserId == userId)));
+
+    public static IQueryable<Goal> VisibleGoals(ExpensesDbContext db, long userId) =>
+        db.Goals.Where(x =>
+            (x.WalletId == null && x.UserId == userId) ||
+            (x.WalletId != null && db.WalletMembers.Any(m => m.WalletId == x.WalletId && m.UserId == userId)));
+
+    public static IQueryable<RecurringTransaction> VisibleRecurring(ExpensesDbContext db, long userId) =>
+        db.RecurringTransactions.Where(x =>
+            (x.WalletId == null && x.UserId == userId) ||
+            (x.WalletId != null && db.WalletMembers.Any(m => m.WalletId == x.WalletId && m.UserId == userId)));
+
+    /// <summary>
+    /// The entries a budget or goal of this book counts: every member's in a wallet,
+    /// or for a personal one all of the user's own.
+    /// </summary>
+    public static IQueryable<Transaction> CountedBy(ExpensesDbContext db, long userId, long? walletId) =>
+        walletId is { } wallet
+            ? db.Transactions.Where(t => t.WalletId == wallet)
+            : db.Transactions.Where(t => t.UserId == userId);
 
     /// <summary>
     /// One-time upgrade of wallets created before wallets had categories: seeds

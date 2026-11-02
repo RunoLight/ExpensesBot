@@ -45,6 +45,12 @@ public sealed class ExpensesDbContext(
             .HasForeignKey(x => x.WalletId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        // A wallet's budgets and goals go with it. Its recurring rules are handed
+        // back to their creators first (WalletBooks.MoveToPersonalAsync).
+        modelBuilder.Entity<Budget>().HasOne(x => x.Wallet).WithMany().HasForeignKey(x => x.WalletId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<Goal>().HasOne(x => x.Wallet).WithMany().HasForeignKey(x => x.WalletId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<RecurringTransaction>().HasOne(x => x.Wallet).WithMany().HasForeignKey(x => x.WalletId).OnDelete(DeleteBehavior.Cascade);
+
         modelBuilder.Entity<Feedback>(feedback =>
         {
             feedback.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);

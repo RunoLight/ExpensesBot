@@ -17,9 +17,8 @@ public sealed class GoalService(ExpensesDbContext db, TimeProvider clock)
 
     public async Task<List<GoalResponse>> GetAllAsync(long userId, CancellationToken ct)
     {
-        var goals = await db.Goals
+        var goals = await WalletBooks.VisibleGoals(db, userId)
             .AsNoTracking()
-            .Where(x => x.UserId == userId)
             .OrderByDescending(x => x.IsActive)
             .ThenByDescending(x => x.CreatedAtUtc)
             .Select(x => new
@@ -33,18 +32,20 @@ public sealed class GoalService(ExpensesDbContext db, TimeProvider clock)
                 CategoryIcon = x.Category != null ? x.Category.Icon : null,
                 x.TargetDateUtc,
                 x.IsActive,
-                x.CreatedAtUtc
+                x.CreatedAtUtc,
+                x.WalletId
             })
             .ToListAsync(ct);
 
         if (goals.Count == 0)
             return [];
 
-        // Savings per goal category, in one query.
+        // Savings per goal category, in one query. A goal's category is only used in its
+        // own book, so this is the user's income for a personal goal and every member's
+        // for a wallet's.
         var categoryIds = goals.Where(g => g.CategoryId.HasValue).Select(g => g.CategoryId!.Value).ToList();
         var savedByCategory = await db.Transactions
-            .Where(t => t.UserId == userId &&
-                        t.Type == TransactionType.Income &&
+            .Where(t => t.Type == TransactionType.Income &&
                         t.CategoryId != null &&
                         categoryIds.Contains(t.CategoryId.Value))
             .Select(t => new { t.CategoryId, t.Currency, t.OccurredAtUtc, t.AmountMinor })
@@ -74,7 +75,8 @@ public sealed class GoalService(ExpensesDbContext db, TimeProvider clock)
                     saved,
                     ProgressMath.Percent(saved, g.TargetAmountMinor),
                     g.IsActive,
-                    g.CreatedAtUtc);
+                    g.CreatedAtUtc,
+                    g.WalletId);
             })
             .ToList();
     }
@@ -91,23 +93,27 @@ public sealed class GoalService(ExpensesDbContext db, TimeProvider clock)
         if (Rules.ValidateCurrency(request.Currency, out var currency) is { } currencyError)
             return currencyError;
 
+        if (!await WalletBooks.CanUseAsync(db, userId, request.WalletId, ct))
+            return Error.NotFound();
+
         Category? category;
         if (request.CategoryId.HasValue)
         {
-            category = await db.Categories.FirstOrDefaultAsync(
-                x => x.Id == request.CategoryId.Value && x.UserId == userId && !x.IsArchived, ct);
+            category = await WalletBooks.CategoriesOf(db, userId, request.WalletId).FirstOrDefaultAsync(
+                x => x.Id == request.CategoryId.Value && !x.IsArchived, ct);
 
             if (category is null)
                 return Error.Validation(t => t.CategoryNotFound);
         }
         else
         {
-            category = NewGoalCategory(userId, name);
+            category = NewGoalCategory(userId, name, request.WalletId);
         }
 
         var goal = new Goal
         {
             UserId = userId,
+            WalletId = request.WalletId,
             Name = name,
             TargetAmountMinor = request.TargetAmountMinor,
             Currency = currency,
@@ -122,13 +128,13 @@ public sealed class GoalService(ExpensesDbContext db, TimeProvider clock)
 
         return new GoalResponse(
             goal.Id, goal.Name, goal.TargetAmountMinor, goal.Currency, goal.CategoryId,
-            category.Name, category.Icon, goal.TargetDateUtc, 0, 0, goal.IsActive, goal.CreatedAtUtc);
+            category.Name, category.Icon, goal.TargetDateUtc, 0, 0, goal.IsActive, goal.CreatedAtUtc, goal.WalletId);
     }
 
     /// <summary>Renames the goal or changes its target. Currency and category stay as they are.</summary>
     public async Task<Result<GoalResponse>> UpdateAsync(long userId, long id, UpdateGoalRequest request, CancellationToken ct)
     {
-        var goal = await db.Goals.FirstOrDefaultAsync(x => x.Id == id && x.UserId == userId, ct);
+        var goal = await WalletBooks.VisibleGoals(db, userId).FirstOrDefaultAsync(x => x.Id == id, ct);
         if (goal is null)
             return Error.NotFound();
 
@@ -151,8 +157,8 @@ public sealed class GoalService(ExpensesDbContext db, TimeProvider clock)
 
     public async Task<Result> DeleteAsync(long userId, long id, CancellationToken ct)
     {
-        var deleted = await db.Goals
-            .Where(x => x.Id == id && x.UserId == userId)
+        var deleted = await WalletBooks.VisibleGoals(db, userId)
+            .Where(x => x.Id == id)
             .ExecuteDeleteAsync(ct);
 
         return deleted == 0 ? Error.NotFound() : Result.Success();
@@ -168,8 +174,9 @@ public sealed class GoalService(ExpensesDbContext db, TimeProvider clock)
         ContributeToGoalRequest request,
         CancellationToken ct)
     {
-        var goal = await db.Goals
-            .FirstOrDefaultAsync(x => x.Id == goalId && x.UserId == userId, ct);
+        var goal = await WalletBooks.VisibleGoals(db, userId)
+            .Include(x => x.Category)
+            .FirstOrDefaultAsync(x => x.Id == goalId, ct);
 
         if (goal is null)
             return Error.NotFound();
@@ -183,7 +190,7 @@ public sealed class GoalService(ExpensesDbContext db, TimeProvider clock)
         var now = clock.GetUtcNow().UtcDateTime;
 
         if (goal.CategoryId is null)
-            goal.Category = NewGoalCategory(userId, goal.Name);
+            goal.Category = NewGoalCategory(userId, goal.Name, goal.WalletId);
 
         var transaction = new Transaction
         {
@@ -195,18 +202,20 @@ public sealed class GoalService(ExpensesDbContext db, TimeProvider clock)
             Type = TransactionType.Income,
             Note = (await db.TextForAsync(userId, ct)).GoalContributionNote(goal.Name),
             OccurredAtUtc = now,
-            CreatedAtUtc = now
+            CreatedAtUtc = now,
+            WalletId = goal.WalletId
         };
 
         db.Transactions.Add(transaction);
+        await WalletNotifications.QueueTransactionAsync(db, transaction, goal.Category?.Name, now, ct);
         await db.SaveChangesAsync(ct);
 
         return new ContributionResponse(transaction.Id, request.AmountMinor);
     }
 
-    private Category NewGoalCategory(long userId, string goalName)
+    private Category NewGoalCategory(long userId, string goalName, long? walletId)
     {
-        var category = new Category { UserId = userId, Name = goalName, Icon = "🎯" };
+        var category = new Category { UserId = userId, WalletId = walletId, Name = goalName, Icon = "🎯" };
         db.Categories.Add(category);
         return category;
     }

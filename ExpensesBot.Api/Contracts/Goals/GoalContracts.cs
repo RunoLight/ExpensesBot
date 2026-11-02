@@ -1,11 +1,13 @@
 namespace ExpensesBot.Api.Contracts.Goals;
 
+/// <param name="WalletId">A shared wallet's goal that every member saves towards; null for personal.</param>
 public sealed record CreateGoalRequest(
     string? Name,
     long TargetAmountMinor,
     string Currency,
     long? CategoryId,
-    DateTime? TargetDateUtc);
+    DateTime? TargetDateUtc,
+    long? WalletId = null);
 
 /// <summary>
 /// The currency and category of a goal are fixed: contributions already
@@ -32,7 +34,8 @@ public sealed record GoalResponse(
     long SavedAmountMinor,
     double ProgressPercent,
     bool IsActive,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    long? WalletId = null);
 
 public sealed record ContributionResponse(
     long TransactionId,

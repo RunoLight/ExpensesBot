@@ -8,16 +8,18 @@ namespace ExpensesBot.Api.Application;
 
 /// <summary>
 /// Budgets count expenses in every currency, each converted into the budget's
-/// currency at the rate of the day it happened.
+/// currency at the rate of the day it happened. A personal budget counts the
+/// user's own expenses; a wallet's budget counts every member's in that wallet,
+/// and any member may change it.
 /// </summary>
 public sealed class BudgetService(ExpensesDbContext db, TimeProvider clock)
 {
     /// <summary>Active budgets with spent amount. Uses two queries regardless of the number of budgets.</summary>
     public async Task<List<BudgetResponse>> GetActiveAsync(long userId, CancellationToken ct)
     {
-        var budgets = await db.Budgets
+        var budgets = await WalletBooks.VisibleBudgets(db, userId)
             .AsNoTracking()
-            .Where(x => x.UserId == userId && x.IsActive)
+            .Where(x => x.IsActive)
             .OrderByDescending(x => x.EndDateUtc)
             .Select(x => new
             {
@@ -29,7 +31,8 @@ public sealed class BudgetService(ExpensesDbContext db, TimeProvider clock)
                 CategoryIcon = x.Category != null ? x.Category.Icon : null,
                 x.StartDateUtc,
                 x.EndDateUtc,
-                x.IsActive
+                x.IsActive,
+                x.WalletId
             })
             .ToListAsync(ct);
 
@@ -38,14 +41,15 @@ public sealed class BudgetService(ExpensesDbContext db, TimeProvider clock)
 
         var from = budgets.Min(x => x.StartDateUtc);
         var to = budgets.Max(x => x.EndDateUtc);
+        var walletIds = budgets.Where(b => b.WalletId != null).Select(b => b.WalletId).Distinct().ToList();
 
         var expenses = await db.Transactions
             .AsNoTracking()
-            .Where(t => t.UserId == userId &&
+            .Where(t => (t.UserId == userId || walletIds.Contains(t.WalletId)) &&
                         t.Type == TransactionType.Expense &&
                         t.OccurredAtUtc >= from &&
                         t.OccurredAtUtc <= to)
-            .Select(t => new { t.CategoryId, t.Currency, t.OccurredAtUtc, t.AmountMinor })
+            .Select(t => new { t.UserId, t.WalletId, t.CategoryId, t.Currency, t.OccurredAtUtc, t.AmountMinor })
             .ToListAsync(ct);
 
         var rates = await RateHistory.LoadForAsync(db, expenses.Select(t => t.OccurredAtUtc), clock.GetUtcNow().UtcDateTime, ct);
@@ -54,7 +58,8 @@ public sealed class BudgetService(ExpensesDbContext db, TimeProvider clock)
             .Select(b =>
             {
                 var spent = expenses
-                    .Where(t => t.OccurredAtUtc >= b.StartDateUtc &&
+                    .Where(t => (b.WalletId is null ? t.UserId == userId : t.WalletId == b.WalletId) &&
+                                t.OccurredAtUtc >= b.StartDateUtc &&
                                 t.OccurredAtUtc <= b.EndDateUtc &&
                                 (b.CategoryId == null || t.CategoryId == b.CategoryId))
                     .Sum(t => rates.ConvertOrZero(t.AmountMinor, t.Currency, b.Currency, t.OccurredAtUtc));
@@ -70,7 +75,8 @@ public sealed class BudgetService(ExpensesDbContext db, TimeProvider clock)
                     b.EndDateUtc,
                     b.IsActive,
                     spent,
-                    ProgressMath.Percent(spent, b.AmountMinor));
+                    ProgressMath.Percent(spent, b.AmountMinor),
+                    b.WalletId);
             })
             .ToList();
     }
@@ -86,11 +92,14 @@ public sealed class BudgetService(ExpensesDbContext db, TimeProvider clock)
         if (Rules.ValidateCurrency(request.Currency, out var currency) is { } currencyError)
             return currencyError;
 
+        if (!await WalletBooks.CanUseAsync(db, userId, request.WalletId, ct))
+            return Error.NotFound();
+
         Category? category = null;
         if (request.CategoryId.HasValue)
         {
-            category = await db.Categories.AsNoTracking().FirstOrDefaultAsync(
-                x => x.Id == request.CategoryId.Value && x.UserId == userId && !x.IsArchived, ct);
+            category = await WalletBooks.CategoriesOf(db, userId, request.WalletId).AsNoTracking().FirstOrDefaultAsync(
+                x => x.Id == request.CategoryId.Value && !x.IsArchived, ct);
 
             if (category is null)
                 return Error.Validation(t => t.CategoryNotFound);
@@ -99,6 +108,7 @@ public sealed class BudgetService(ExpensesDbContext db, TimeProvider clock)
         var budget = new Budget
         {
             UserId = userId,
+            WalletId = request.WalletId,
             CategoryId = category?.Id,
             AmountMinor = request.AmountMinor,
             Currency = currency,
@@ -113,12 +123,12 @@ public sealed class BudgetService(ExpensesDbContext db, TimeProvider clock)
         return new BudgetResponse(
             budget.Id, budget.AmountMinor, budget.Currency, budget.CategoryId,
             category?.Name, category?.Icon, budget.StartDateUtc, budget.EndDateUtc,
-            budget.IsActive, 0, 0);
+            budget.IsActive, 0, 0, budget.WalletId);
     }
 
     public async Task<Result<BudgetResponse>> UpdateAsync(long userId, long id, UpdateBudgetRequest request, CancellationToken ct)
     {
-        var budget = await db.Budgets.FirstOrDefaultAsync(x => x.Id == id && x.UserId == userId, ct);
+        var budget = await WalletBooks.VisibleBudgets(db, userId).FirstOrDefaultAsync(x => x.Id == id, ct);
         if (budget is null)
             return Error.NotFound();
 
@@ -135,9 +145,8 @@ public sealed class BudgetService(ExpensesDbContext db, TimeProvider clock)
         if (request.CategoryId.HasValue)
         {
             // An archived category may stay if the budget already uses it.
-            category = await db.Categories.AsNoTracking().FirstOrDefaultAsync(
+            category = await WalletBooks.CategoriesOf(db, budget.UserId, budget.WalletId).AsNoTracking().FirstOrDefaultAsync(
                 x => x.Id == request.CategoryId.Value &&
-                     x.UserId == userId &&
                      (!x.IsArchived || x.Id == budget.CategoryId),
                 ct);
 
@@ -168,25 +177,25 @@ public sealed class BudgetService(ExpensesDbContext db, TimeProvider clock)
             // The 90% alert is sent once per budget. A new limit or period is
             // effectively a new budget, so let the Worker alert about it again.
             var alertKey = NotificationLog.BudgetKey(budget.Id);
+            // A wallet's budget alerted every member: all of them may hear about the new limit.
             await db.NotificationLogs
-                .Where(x => x.UserId == userId && x.Kind == NotificationKind.BudgetAlert && x.Key == alertKey)
+                .Where(x => x.Kind == NotificationKind.BudgetAlert && x.Key == alertKey)
                 .ExecuteDeleteAsync(ct);
         }
 
-        var spent = await SpentAsync(userId, budget, ct);
+        var spent = await SpentAsync(budget.UserId, budget, ct);
 
         return new BudgetResponse(
             budget.Id, budget.AmountMinor, budget.Currency, budget.CategoryId,
             category?.Name, category?.Icon, budget.StartDateUtc, budget.EndDateUtc,
-            budget.IsActive, spent, ProgressMath.Percent(spent, budget.AmountMinor));
+            budget.IsActive, spent, ProgressMath.Percent(spent, budget.AmountMinor), budget.WalletId);
     }
 
     private async Task<long> SpentAsync(long userId, Budget budget, CancellationToken ct)
     {
-        var expenses = await db.Transactions
+        var expenses = await WalletBooks.CountedBy(db, userId, budget.WalletId)
             .AsNoTracking()
-            .Where(t => t.UserId == userId &&
-                        t.Type == TransactionType.Expense &&
+            .Where(t => t.Type == TransactionType.Expense &&
                         t.OccurredAtUtc >= budget.StartDateUtc &&
                         t.OccurredAtUtc <= budget.EndDateUtc &&
                         (budget.CategoryId == null || t.CategoryId == budget.CategoryId))
@@ -199,8 +208,8 @@ public sealed class BudgetService(ExpensesDbContext db, TimeProvider clock)
 
     public async Task<Result> DeleteAsync(long userId, long id, CancellationToken ct)
     {
-        var deleted = await db.Budgets
-            .Where(x => x.Id == id && x.UserId == userId)
+        var deleted = await WalletBooks.VisibleBudgets(db, userId)
+            .Where(x => x.Id == id)
             .ExecuteDeleteAsync(ct);
 
         return deleted == 0 ? Error.NotFound() : Result.Success();

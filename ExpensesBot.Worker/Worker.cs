@@ -139,6 +139,7 @@ public class Worker(
 
         var recurring = await db.RecurringTransactions
             .Include(x => x.User)
+            .Include(x => x.Category)
             .Where(x => x.IsActive && x.LastExecutedAtUtc < now)
             .ToListAsync(ct);
 
@@ -155,7 +156,7 @@ public class Worker(
             if (!RecurrenceSchedule.IsDue(rt.Pattern, rt.LastExecutedAtUtc, now))
                 continue;
 
-            db.Transactions.Add(new Transaction
+            var transaction = new Transaction
             {
                 UserId = rt.UserId,
                 CategoryId = rt.CategoryId,
@@ -164,8 +165,14 @@ public class Worker(
                 Type = rt.Type,
                 Note = MessageText.For(rt.User.Language).AutoNote(rt.Note, rt.Type),
                 OccurredAtUtc = now,
-                CreatedAtUtc = now
-            });
+                CreatedAtUtc = now,
+                WalletId = rt.WalletId
+            };
+
+            db.Transactions.Add(transaction);
+
+            // A wallet's rule records into the wallet, and its members hear about it like any entry.
+            await WalletNotifications.QueueTransactionAsync(db, transaction, rt.Category?.Name, now, ct);
 
             rt.TimesExecuted++;
             rt.LastExecutedAtUtc = now;
@@ -344,31 +351,48 @@ public class Worker(
         foreach (var budget in activeBudgets)
         {
             var key = NotificationLedger.BudgetKey(budget.Id);
-            if (await ledger.WasSentAsync(budget.UserId, NotificationKind.BudgetAlert, key, ct))
+
+            // A personal budget alerts its owner; a wallet's alerts every member.
+            var recipients = budget.WalletId is { } walletId
+                ? await db.WalletMembers.Where(m => m.WalletId == walletId)
+                    .Select(m => new { m.UserId, m.User.Language }).ToListAsync(ct)
+                : [new { budget.UserId, budget.User.Language }];
+
+            var pending = new List<(long UserId, string Language)>();
+            foreach (var recipient in recipients)
+            {
+                if (!await ledger.WasSentAsync(recipient.UserId, NotificationKind.BudgetAlert, key, ct))
+                    pending.Add((recipient.UserId, recipient.Language));
+            }
+
+            if (pending.Count == 0)
                 continue;
 
             // Expenses in every currency count, converted at the rate of their day.
             var spent = await ConvertedTotals.LoadAsync(db,
-                db.Transactions.Where(t => t.UserId == budget.UserId &&
-                                           t.Type == TransactionType.Expense &&
-                                           t.OccurredAtUtc >= budget.StartDateUtc &&
-                                           t.OccurredAtUtc <= budget.EndDateUtc &&
-                                           (!budget.CategoryId.HasValue || t.CategoryId == budget.CategoryId)),
+                WalletBooks.CountedBy(db, budget.UserId, budget.WalletId)
+                    .Where(t => t.Type == TransactionType.Expense &&
+                                t.OccurredAtUtc >= budget.StartDateUtc &&
+                                t.OccurredAtUtc <= budget.EndDateUtc &&
+                                (!budget.CategoryId.HasValue || t.CategoryId == budget.CategoryId)),
                 budget.Currency, now, ct);
             var spentMinor = spent.Sum(e => e.AmountMinor);
 
             if (budget.AmountMinor <= 0 || spentMinor < budget.AmountMinor * 0.9m)
                 continue;
 
-            var texts = MessageText.For(budget.User.Language);
-            var text = texts.BudgetAlert(
-                budget.Category?.Name ?? texts.OverallBudget,
-                spentMinor,
-                budget.AmountMinor,
-                budget.Currency);
+            foreach (var (userId, language) in pending)
+            {
+                var texts = MessageText.For(language);
+                var text = texts.BudgetAlert(
+                    budget.Category?.Name ?? texts.OverallBudget,
+                    spentMinor,
+                    budget.AmountMinor,
+                    budget.Currency);
 
-            await ledger.EnqueueOnceAsync(budget.UserId, NotificationKind.BudgetAlert, key,
-                OutboxMessage.Create(budget.UserId, OutboxKind.BudgetAlert, text, now), ct);
+                await ledger.EnqueueOnceAsync(userId, NotificationKind.BudgetAlert, key,
+                    OutboxMessage.Create(userId, OutboxKind.BudgetAlert, text, now), ct);
+            }
         }
     }
 

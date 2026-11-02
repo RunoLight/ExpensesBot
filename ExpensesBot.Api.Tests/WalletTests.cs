@@ -2,7 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using ExpensesBot.Api.Application;
 using ExpensesBot.Api.Common;
+using ExpensesBot.Api.Contracts.Budgets;
+using ExpensesBot.Api.Contracts.Goals;
 using ExpensesBot.Api.Contracts.Profile;
+using ExpensesBot.Api.Contracts.RecurringTransactions;
 using ExpensesBot.Api.Contracts.Transactions;
 using ExpensesBot.Api.Contracts.Wallets;
 using ExpensesBot.Api.Services;
@@ -339,6 +342,55 @@ public class WalletServiceTests : IDisposable
         var entries = await db.Transactions.Include(t => t.Category).AsNoTracking().ToListAsync();
         entries.Should().HaveCount(2).And.OnlyContain(t => t.WalletId == null && t.Category != null && t.Category.UserId == t.UserId);
         (await db.Categories.AnyAsync(c => c.WalletId != null)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task WalletBudgetsGoalsAndRules_AreTheFamilys()
+    {
+        var owner = await _database.AddUserAsync(1);
+        var member = await _database.AddUserAsync(2);
+        var stranger = await _database.AddUserAsync(3);
+        await using var db = _database.CreateContext();
+        await CategoryAsync(db, owner.Id, "Продукты");
+        var service = CreateService(db);
+        var wallet = (await service.CreateAsync(owner.Id, new CreateWalletRequest("Семья"), default)).Value!;
+        await service.JoinAsync(member.Id, new JoinWalletRequest(wallet.InviteCode!), default);
+        var food = await db.Categories.Where(c => c.WalletId == wallet.Id && c.Name == "Продукты").Select(c => c.Id).SingleAsync();
+
+        var clock = new FixedTimeProvider(Now);
+        var budgets = new BudgetService(db, clock);
+        var budget = (await budgets.CreateAsync(owner.Id,
+            new CreateBudgetRequest(200_000, "AMD", food, Now.AddDays(-10), Now.AddDays(10), wallet.Id), default)).Value!;
+
+        var transactions = new TransactionService(db, clock);
+        await transactions.CreateAsync(owner.Id, new CreateTransactionRequest(100_000, "AMD", food, null, null, WalletId: wallet.Id), default);
+        await transactions.CreateAsync(member.Id, new CreateTransactionRequest(60_000, "AMD", food, null, null, WalletId: wallet.Id), default);
+
+        var seenByMember = (await budgets.GetActiveAsync(member.Id, default)).Single(b => b.Id == budget.Id);
+        seenByMember.WalletId.Should().Be(wallet.Id);
+        seenByMember.SpentAmountMinor.Should().Be(160_000, "everyone's expenses in the wallet count");
+        (await budgets.UpdateAsync(member.Id, budget.Id, new UpdateBudgetRequest(300_000, "AMD", food, Now.AddDays(-10), Now.AddDays(10)), default))
+            .IsSuccess.Should().BeTrue("any member may change it");
+        (await budgets.GetActiveAsync(stranger.Id, default)).Should().BeEmpty();
+
+        var goals = new GoalService(db, clock);
+        var goal = (await goals.CreateAsync(owner.Id, new CreateGoalRequest("Отпуск", 1_000_000, "AMD", null, null, wallet.Id), default)).Value!;
+        await goals.ContributeAsync(owner.Id, goal.Id, new(100_000), default);
+        await goals.ContributeAsync(member.Id, goal.Id, new(50_000), default);
+        (await goals.GetAllAsync(member.Id, default)).Single(g => g.Id == goal.Id).SavedAmountMinor.Should().Be(150_000);
+        (await db.Transactions.CountAsync(t => t.WalletId == wallet.Id && t.Type == ExpensesBot.Data.Entities.TransactionType.Income)).Should().Be(2);
+
+        var rules = new RecurringTransactionService(db, clock);
+        var rule = (await rules.CreateAsync(member.Id,
+            new CreateRecurringTransactionRequest(25_000, "AMD", food, "Доставка", "Monthly", null, WalletId: wallet.Id), default)).Value!;
+        (await rules.ExecuteNowAsync(owner.Id, rule.Id, default)).Value!.WalletId.Should().Be(wallet.Id);
+
+        await service.LeaveAsync(member.Id, wallet.Id, default);
+
+        var personalRule = await db.RecurringTransactions.Include(r => r.Category).AsNoTracking().SingleAsync(r => r.Id == rule.Id);
+        personalRule.WalletId.Should().BeNull("a rule of someone who left records for them alone");
+        personalRule.Category!.WalletId.Should().BeNull();
+        personalRule.Category.Name.Should().Be("Продукты");
     }
 
     [Fact]

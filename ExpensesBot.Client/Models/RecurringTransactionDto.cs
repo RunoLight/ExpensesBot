@@ -13,4 +13,5 @@ public sealed record RecurringTransactionDto(
     DateTime LastExecutedAtUtc,
     bool IsActive,
     DateTime CreatedAtUtc,
-    TransactionType Type = TransactionType.Expense);
+    TransactionType Type = TransactionType.Expense,
+    long? WalletId = null);

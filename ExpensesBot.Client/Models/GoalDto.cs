@@ -12,6 +12,7 @@ public sealed record GoalDto(
     long SavedAmountMinor,
     double ProgressPercent,
     bool IsActive,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    long? WalletId = null);
 
 public sealed record GoalContribution(long GoalId, long AmountMinor);

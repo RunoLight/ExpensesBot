@@ -11,14 +11,17 @@ public sealed record BudgetResponse(
     DateTime EndDateUtc,
     bool IsActive,
     long SpentAmountMinor,
-    double ProgressPercent);
+    double ProgressPercent,
+    long? WalletId = null);
 
+/// <param name="WalletId">A shared wallet's budget, counting every member's entries; null for personal.</param>
 public sealed record CreateBudgetRequest(
     long AmountMinor,
     string Currency,
     long? CategoryId,
     DateTime StartDateUtc,
-    DateTime EndDateUtc);
+    DateTime EndDateUtc,
+    long? WalletId = null);
 
 public sealed record UpdateBudgetRequest(
     long AmountMinor,
