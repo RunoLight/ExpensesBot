@@ -27,8 +27,9 @@ public static class WalletNotifications
             .Select(w => new
             {
                 w.Name,
+                // Members who chose the evening digest or no messages get none per entry.
                 Recipients = w.Members
-                    .Where(m => m.UserId != transaction.UserId)
+                    .Where(m => m.UserId != transaction.UserId && m.User.WalletAlerts == WalletAlertMode.Each)
                     .Select(m => new { m.UserId, m.User.Language })
                     .ToList()
             })

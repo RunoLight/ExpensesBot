@@ -263,6 +263,11 @@ public sealed class UiText
         "The bot and the add form use it. In the bot, start a message with “personal” or “shared” to choose for one entry.",
         "Его используют бот и форма добавления. В боте для одной записи начните сообщение со слова «лично» или «общее».");
     public string PersonalPlace => Pick("👤 Personal", "👤 Лично");
+    public string WalletAlertsLabel => Pick("Other members' entries", "Записи других участников");
+    public string WalletAlertsEach => Pick("🔔 A message for each", "🔔 Сообщение о каждой");
+    public string WalletAlertsDigest => Pick("🌆 One summary in the evening", "🌆 Одна сводка вечером");
+    public string WalletAlertsOff => Pick("🔕 No messages", "🔕 Без сообщений");
+    public string ErrorChangeWalletAlerts => Pick("Couldn't change the notifications", "Не удалось изменить уведомления");
     public string ContextLabel => Pick("Whose entries to show", "Чьи записи показывать");
     public string Mine => Pick("Mine", "Мои");
     public string AnotherMember => Pick("Another member", "Другой участник");

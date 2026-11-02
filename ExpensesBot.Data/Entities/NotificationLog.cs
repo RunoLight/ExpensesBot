@@ -6,7 +6,8 @@ public enum NotificationKind
 {
     DailyReminder = 1,
     WeeklyReport = 2,
-    BudgetAlert = 3
+    BudgetAlert = 3,
+    WalletDigest = 4
 }
 
 /// <summary>
@@ -38,4 +39,8 @@ public sealed class NotificationLog
 
     public static string BudgetKey(long budgetId) =>
         budgetId.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>One wallet's evening digest: "2026-11-02:3".</summary>
+    public static string WalletDigestKey(DateTime dateUtc, long walletId) =>
+        string.Create(CultureInfo.InvariantCulture, $"{DateKey(dateUtc)}:{walletId}");
 }

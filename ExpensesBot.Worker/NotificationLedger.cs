@@ -19,6 +19,8 @@ public sealed class NotificationLedger(ExpensesDbContext db)
 
     public static string BudgetKey(long budgetId) => NotificationLog.BudgetKey(budgetId);
 
+    public static string WalletDigestKey(DateTime dateUtc, long walletId) => NotificationLog.WalletDigestKey(dateUtc, walletId);
+
     public Task<bool> WasSentAsync(long userId, NotificationKind kind, string key, CancellationToken ct) =>
         db.NotificationLogs.AnyAsync(x => x.UserId == userId && x.Kind == kind && x.Key == key, ct);
 

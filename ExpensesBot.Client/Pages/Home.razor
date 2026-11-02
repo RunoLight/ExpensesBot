@@ -138,6 +138,8 @@
                           Wallets="wallets"
                           DefaultWalletId="defaultWalletId"
                           OnDefaultWalletChanged="ChangeDefaultWalletAsync"
+                          WalletAlerts="@walletAlerts"
+                          OnWalletAlertsChanged="ChangeWalletAlertsAsync"
                           OnLanguageChanged="ChangeLanguageAsync"
                           OnToggleTheme="ToggleThemeAsync"
                           OnImport="() => dialog = Dialog.Import"
@@ -224,6 +226,9 @@
 
     /// <summary>The signed-in user, to tell their entries from other wallet members'.</summary>
     private long? currentUserId;
+
+    /// <summary>"each", "digest" or "off": messages about other members' entries.</summary>
+    private string walletAlerts = "each";
     private string summaryMode = "month";
     private DateTime summaryMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private bool summaryLoading;
@@ -259,6 +264,7 @@
             form.WalletId = defaultWalletId;
             viewWalletId = defaultWalletId;
             currentUserId = profile.Id;
+            walletAlerts = profile.WalletAlerts ?? "each";
             Language.Set(profile.Language);
         }
         catch (Exception ex)
@@ -405,6 +411,13 @@
         if (form.WalletId == previous)
             form.WalletId = defaultWalletId;
     }
+
+    private Task ChangeWalletAlertsAsync(string mode) =>
+        RunAsync(async () =>
+        {
+            await Api.SetWalletAlertsAsync(mode);
+            walletAlerts = mode;
+        }, T.ErrorChangeWalletAlerts);
 
     private Task ChangeDefaultWalletAsync(long? walletId) =>
         RunAsync(async () =>

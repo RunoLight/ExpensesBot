@@ -332,6 +332,12 @@ public sealed class TelegramBotHandler(
                 return true;
             }
 
+            if (telegramUserId is not null && TryParseWalletAlertsCallback(data, out var alerts))
+            {
+                await SetWalletAlertsAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, firstName, languageCode, alerts, ct);
+                return true;
+            }
+
             if (telegramUserId is not null && TryParseDefaultWalletCallback(data, out var defaultWallet))
             {
                 await SetDefaultWalletAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, firstName, languageCode, defaultWallet, ct);
@@ -714,6 +720,40 @@ public sealed class TelegramBotHandler(
         return transactionId > 0;
     }
 
+    public const string WalletAlertsPrefix = "wa:";
+
+    /// <summary>"wa:{0|1|2}" sets how the user hears about other members' entries.</summary>
+    public static string BuildWalletAlertsCallback(WalletAlertMode mode) =>
+        string.Create(CultureInfo.InvariantCulture, $"{WalletAlertsPrefix}{(int)mode}");
+
+    public static bool TryParseWalletAlertsCallback(string data, out WalletAlertMode mode)
+    {
+        mode = WalletAlertMode.Each;
+
+        if (!data.StartsWith(WalletAlertsPrefix, StringComparison.Ordinal) ||
+            !int.TryParse(data[WalletAlertsPrefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var value) ||
+            !Enum.IsDefined((WalletAlertMode)value))
+        {
+            return false;
+        }
+
+        mode = (WalletAlertMode)value;
+        return true;
+    }
+
+    private async Task SetWalletAlertsAsync(
+        string botToken, BotText t, long chatId, long? messageId, long telegramUserId, string? firstName, string? languageCode,
+        WalletAlertMode mode, CancellationToken ct)
+    {
+        var user = await GetOrCreateUserAsync(telegramUserId, firstName, languageCode, ct);
+
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+        await db.Users.Where(u => u.Id == user.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.WalletAlerts, mode), ct);
+
+        await EditOrSendAsync(botToken, chatId, messageId, t.WalletAlertsSet(mode), ct);
+    }
+
     /// <summary>"dw:{walletId}" sets where new entries go; 0 means personal.</summary>
     public static string BuildDefaultWalletCallback(long? walletId) =>
         string.Create(CultureInfo.InvariantCulture, $"{DefaultWalletPrefix}{walletId ?? 0}");
@@ -856,7 +896,16 @@ public sealed class TelegramBotHandler(
             ? t.WalletPlace(selected.Name)
             : t.PersonalPlace;
 
-        await SendMessageAsync(botToken, chatId, t.DefaultWalletPrompt(currentName), new { inline_keyboard = rows }, ct);
+        // How the user hears about the other members' entries, on one row.
+        rows.Add(new object[]
+        {
+            new { text = Mark(user.WalletAlerts == WalletAlertMode.Each) + t.AlertEachButton, callback_data = BuildWalletAlertsCallback(WalletAlertMode.Each) },
+            new { text = Mark(user.WalletAlerts == WalletAlertMode.Digest) + t.AlertDigestButton, callback_data = BuildWalletAlertsCallback(WalletAlertMode.Digest) },
+            new { text = Mark(user.WalletAlerts == WalletAlertMode.Off) + t.AlertOffButton, callback_data = BuildWalletAlertsCallback(WalletAlertMode.Off) }
+        });
+
+        await SendMessageAsync(botToken, chatId, t.DefaultWalletPrompt(currentName) + "\n\n" + t.WalletAlertsTitle,
+            new { inline_keyboard = rows }, ct);
     }
 
     private async Task SetDefaultWalletAsync(

@@ -28,6 +28,8 @@ public sealed class ErrorText
     public string TooManyRequests => Pick("Too many requests. Wait a little and try again.",
         "Слишком много запросов. Подождите немного и попробуйте снова.");
 
+    public string UnknownWalletAlertMode => Pick("Choose “each”, “digest” or “off”.", "Выберите «each», «digest» или «off».");
+
     // Feedback
 
     public string FeedbackEmpty => Pick("Write a few words about your idea or the problem.",

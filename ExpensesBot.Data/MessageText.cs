@@ -126,4 +126,29 @@ public sealed class MessageText
                $"{sign} {Money(amountMinor, currency)}" +
                (details.Length > 0 ? $" — {details}" : "");
     }
+
+    /// <summary>One line of the evening digest.</summary>
+    public sealed record DigestEntry(string Author, TransactionType Type, long AmountMinor, string Currency, string? CategoryName, string? Note);
+
+    public const int MaxDigestLines = 15;
+
+    /// <summary>Other members' entries in one wallet today, and today's expenses converted into the reader's currency.</summary>
+    public string WalletDigest(string walletName, IReadOnlyList<DigestEntry> entries, long expensesMinor, string currency)
+    {
+        var lines = entries.Take(MaxDigestLines).Select(e =>
+        {
+            var sign = e.Type == TransactionType.Income ? "➕" : "➖";
+            var details = string.Join(" · ", new[] { e.CategoryName, e.Note }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            return $"{sign} {e.Author}: {Money(e.AmountMinor, e.Currency)}" + (details.Length > 0 ? $" — {details}" : "");
+        });
+
+        var more = entries.Count - MaxDigestLines;
+
+        return Pick($"🌆 Today in “{walletName}”:\n", $"🌆 Сегодня в «{walletName}»:\n") +
+               string.Join("\n", lines) +
+               (more > 0 ? Pick($"\n…and {more} more", $"\n…и ещё {more}") : "") +
+               (expensesMinor > 0
+                   ? Pick($"\n\nTheir expenses today: {Money(expensesMinor, currency)}", $"\n\nИх расходы за день: {Money(expensesMinor, currency)}")
+                   : "");
+    }
 }

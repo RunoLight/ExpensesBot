@@ -21,7 +21,8 @@ public sealed class ProfileService(ExpensesDbContext db)
                 x.Transactions.Count,
                 x.Categories.Count(c => !c.IsArchived),
                 x.Language,
-                x.DefaultWalletId))
+                x.DefaultWalletId,
+                x.WalletAlerts == WalletAlertMode.Digest ? "digest" : x.WalletAlerts == WalletAlertMode.Off ? "off" : "each"))
             .FirstOrDefaultAsync(ct);
 
         return profile is null ? Error.NotFound() : profile;
@@ -59,6 +60,27 @@ public sealed class ProfileService(ExpensesDbContext db)
         await DefaultWallet.SetAsync(db, userId, request.WalletId, ct)
             ? request.WalletId
             : Error.NotFound();
+
+    /// <summary>How the user hears about other members' entries in shared wallets.</summary>
+    public async Task<Result<string>> SetWalletAlertsAsync(long userId, SetWalletAlertsRequest request, CancellationToken ct)
+    {
+        WalletAlertMode? mode = request.Mode?.Trim().ToLowerInvariant() switch
+        {
+            "each" => WalletAlertMode.Each,
+            "digest" => WalletAlertMode.Digest,
+            "off" => WalletAlertMode.Off,
+            _ => null
+        };
+
+        if (mode is not { } value)
+            return Error.Validation(t => t.UnknownWalletAlertMode);
+
+        var updated = await db.Users
+            .Where(x => x.Id == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.WalletAlerts, value), ct);
+
+        return updated == 0 ? Error.NotFound() : request.Mode!.Trim().ToLowerInvariant();
+    }
 
     /// <summary>Sets the language of the Mini App, the bot and notifications.</summary>
     public async Task<Result<string>> SetLanguageAsync(long userId, SetLanguageRequest request, CancellationToken ct)

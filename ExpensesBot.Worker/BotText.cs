@@ -179,6 +179,21 @@ public sealed class BotText
         "Всё записывается лично: общих кошельков пока нет. Создайте кошелёк в приложении и отправьте приглашение партнёру.");
 
     public string DefaultWalletSet(string place) => Pick($"✅ New entries go to: {place}.", $"✅ Новые записи идут в: {place}.");
+
+    public string WalletAlertsTitle => Pick("Other members' entries:", "Записи других участников:");
+    public string AlertEachButton => Pick("🔔 Each", "🔔 Каждая");
+    public string AlertDigestButton => Pick("🌆 Evening", "🌆 Вечером");
+    public string AlertOffButton => Pick("🔕 Off", "🔕 Выкл");
+
+    public string WalletAlertsSet(WalletAlertMode mode) => mode switch
+    {
+        WalletAlertMode.Digest => Pick("🌆 Other members' entries now come as one summary in the evening.",
+            "🌆 Записи других участников теперь приходят одной сводкой вечером."),
+        WalletAlertMode.Off => Pick("🔕 No more messages about other members' entries. They're still in the app.",
+            "🔕 Сообщений о записях других участников больше не будет. В приложении они по-прежнему видны."),
+        _ => Pick("🔔 You'll get a message about each entry other members record.",
+            "🔔 Будет приходить сообщение о каждой записи других участников.")
+    };
     public string AlreadyWalletMember(string wallet) => Pick($"You're already a member of “{wallet}”.", $"Вы уже участник кошелька «{wallet}».");
     public string WalletFull(string wallet, int max) => Pick(
         $"“{wallet}” already has {max} members — no more can be added.",

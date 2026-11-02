@@ -240,6 +240,10 @@ public sealed class ExpensesApiClient(HttpClient http)
     public Task SetDefaultWalletAsync(long? walletId, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Put, "api/v1/profile/default-wallet", new { WalletId = walletId }, ct);
 
+    /// <summary>How the user hears about other members' entries: "each", "digest" or "off".</summary>
+    public Task SetWalletAlertsAsync(string mode, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Put, "api/v1/profile/wallet-alerts", new { Mode = mode }, ct);
+
     /// <summary>An idea or problem report; the server forwards it to the developer.</summary>
     /// <param name="kind">"idea", "problem" or "other".</param>
     public Task SendFeedbackAsync(string kind, string text, CancellationToken ct = default) =>

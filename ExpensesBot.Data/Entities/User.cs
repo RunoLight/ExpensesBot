@@ -1,5 +1,17 @@
 namespace ExpensesBot.Data.Entities;
 
+/// <summary>How a wallet member hears about the other members' entries.</summary>
+public enum WalletAlertMode
+{
+    /// <summary>A message for every entry.</summary>
+    Each = 0,
+
+    /// <summary>One evening summary per wallet, at the daily reminder hour.</summary>
+    Digest = 1,
+
+    Off = 2
+}
+
 public sealed class User
 {
     public long Id { get; set; }
@@ -27,6 +39,9 @@ public sealed class User
     public long? DefaultWalletId { get; set; }
 
     public Wallet? DefaultWallet { get; set; }
+
+    /// <summary>Messages about other members' entries in shared wallets.</summary>
+    public WalletAlertMode WalletAlerts { get; set; } = WalletAlertMode.Each;
 
     public List<Category> Categories { get; set; } = [];
 

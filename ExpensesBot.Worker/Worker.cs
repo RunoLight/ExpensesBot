@@ -257,10 +257,75 @@ public class Worker(
                 }
             }
 
+            await QueueWalletDigestsAsync(db, ledger, today, tomorrow, now, ct);
+
             await ledger.PruneAsync(now, ct);
         }
 
         await QueueBudgetAlertsAsync(db, ledger, now, ct);
+    }
+
+    /// <summary>
+    /// For members who chose the evening digest: one message per wallet listing
+    /// what the other members recorded into it today, if anything.
+    /// </summary>
+    public static async Task QueueWalletDigestsAsync(
+        ExpensesDbContext db,
+        NotificationLedger ledger,
+        DateTime today,
+        DateTime tomorrow,
+        DateTime now,
+        CancellationToken ct)
+    {
+        var readers = await db.WalletMembers
+            .AsNoTracking()
+            .Where(m => m.User.WalletAlerts == WalletAlertMode.Digest)
+            .Select(m => new { m.UserId, m.WalletId, WalletName = m.Wallet.Name, m.User.Language, m.User.DisplayCurrency })
+            .ToListAsync(ct);
+
+        foreach (var reader in readers)
+        {
+            var key = NotificationLedger.WalletDigestKey(today, reader.WalletId);
+            if (await ledger.WasSentAsync(reader.UserId, NotificationKind.WalletDigest, key, ct))
+                continue;
+
+            var othersToday = db.Transactions.Where(t => t.WalletId == reader.WalletId &&
+                                                         t.UserId != reader.UserId &&
+                                                         t.CreatedAtUtc >= today &&
+                                                         t.CreatedAtUtc < tomorrow);
+
+            var entries = await othersToday
+                .AsNoTracking()
+                .OrderBy(t => t.CreatedAtUtc)
+                .Select(t => new
+                {
+                    t.UserId,
+                    t.User.DisplayName,
+                    t.Type,
+                    t.AmountMinor,
+                    t.Currency,
+                    Category = t.Category != null ? t.Category.Name : null,
+                    t.Note
+                })
+                .ToListAsync(ct);
+
+            if (entries.Count == 0)
+                continue;
+
+            var expenses = await ConvertedTotals.LoadAsync(db,
+                othersToday.Where(t => t.Type == TransactionType.Expense), reader.DisplayCurrency, now, ct);
+
+            var texts = MessageText.For(reader.Language);
+            var text = texts.WalletDigest(
+                reader.WalletName,
+                entries.Select(e => new MessageText.DigestEntry(
+                    e.DisplayName ?? texts.MemberFallbackName(e.UserId), e.Type, e.AmountMinor, e.Currency, e.Category, e.Note)).ToList(),
+                expenses.Sum(e => e.AmountMinor),
+                reader.DisplayCurrency);
+
+            await ledger.EnqueueOnceAsync(reader.UserId, NotificationKind.WalletDigest, key,
+                OutboxMessage.Create(reader.UserId, OutboxKind.WalletDigest, text, now), ct);
+        }
     }
 
     private static async Task QueueBudgetAlertsAsync(

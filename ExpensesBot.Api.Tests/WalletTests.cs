@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using ExpensesBot.Api.Application;
 using ExpensesBot.Api.Common;
+using ExpensesBot.Api.Contracts.Profile;
 using ExpensesBot.Api.Contracts.Transactions;
 using ExpensesBot.Api.Contracts.Wallets;
 using ExpensesBot.Api.Services;
@@ -199,6 +200,30 @@ public class WalletServiceTests : IDisposable
 
         (await transactions.GetPageAsync(stranger.Id, new TransactionQuery(), 50, 0, default, walletId: wallet.Id)).Should().BeNull();
         (await summaries.GetAsync(stranger.Id, "all", "AMD", null, null, default, wallet.Id)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task MembersWhoChoseTheDigestOrSilence_GetNoMessagePerEntry()
+    {
+        var owner = await _database.AddUserAsync(1);
+        var digest = await _database.AddUserAsync(2);
+        var off = await _database.AddUserAsync(3);
+        await using var db = _database.CreateContext();
+        var service = CreateService(db);
+        var wallet = (await service.CreateAsync(owner.Id, new CreateWalletRequest("Семья"), default)).Value!;
+        await service.JoinAsync(digest.Id, new JoinWalletRequest(wallet.InviteCode!), default);
+        await service.JoinAsync(off.Id, new JoinWalletRequest(wallet.InviteCode!), default);
+
+        var profiles = new ProfileService(db);
+        (await profiles.SetWalletAlertsAsync(digest.Id, new("digest"), default)).IsSuccess.Should().BeTrue();
+        (await profiles.SetWalletAlertsAsync(off.Id, new("OFF"), default)).IsSuccess.Should().BeTrue();
+        (await profiles.SetWalletAlertsAsync(off.Id, new("sometimes"), default)).Error!.Kind.Should().Be(ErrorKind.Validation);
+
+        await new TransactionService(db, TimeProvider.System).CreateAsync(owner.Id,
+            new CreateTransactionRequest(150_000, "AMD", null, null, "Продукты", WalletId: wallet.Id), default);
+
+        (await db.OutboxMessages.CountAsync()).Should().Be(0);
+        (await profiles.GetAsync(digest.Id, default)).Value!.WalletAlerts.Should().Be("digest");
     }
 
     [Fact]

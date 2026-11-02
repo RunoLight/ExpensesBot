@@ -115,4 +115,46 @@ public sealed class NotificationLedgerTests : IDisposable
     }
 
     public void Dispose() => _connection.Dispose();
+
+    [Fact]
+    public async Task WalletDigest_ListsOtherMembersEntriesOnce_ForThoseWhoChoseIt()
+    {
+        var readerId = await AddUserAsync(1);
+        var authorId = await AddUserAsync(2);
+        var eachId = await AddUserAsync(3);
+        var today = Now.Date;
+
+        await using (var db = CreateContext())
+        {
+            var wallet = new Wallet { Name = "Семья", InviteCode = "ABCD2345", CreatedAtUtc = Now };
+            wallet.Members.AddRange([
+                new WalletMember { UserId = readerId, Role = WalletRole.Owner, JoinedAtUtc = Now },
+                new WalletMember { UserId = authorId, JoinedAtUtc = Now },
+                new WalletMember { UserId = eachId, JoinedAtUtc = Now }]);
+            db.Wallets.Add(wallet);
+            await db.SaveChangesAsync();
+
+            await db.Users.Where(u => u.Id == readerId).ExecuteUpdateAsync(s => s.SetProperty(u => u.WalletAlerts, WalletAlertMode.Digest));
+            db.Transactions.AddRange(
+                new Transaction { UserId = authorId, WalletId = wallet.Id, AmountMinor = 150_000, Currency = "AMD", Note = "Продукты", CreatedAtUtc = Now.AddHours(-2), OccurredAtUtc = Now.AddHours(-2) },
+                new Transaction { UserId = readerId, WalletId = wallet.Id, AmountMinor = 9_900, Currency = "AMD", Note = "Своё", CreatedAtUtc = Now.AddHours(-1), OccurredAtUtc = Now.AddHours(-1) },
+                new Transaction { UserId = authorId, WalletId = wallet.Id, AmountMinor = 7_000, Currency = "AMD", Note = "Вчера", CreatedAtUtc = Now.AddDays(-1), OccurredAtUtc = Now.AddDays(-1) });
+            await db.SaveChangesAsync();
+        }
+
+        for (var run = 0; run < 2; run++)
+        {
+            await using var db = CreateContext();
+            await ExpensesBot.Worker.Worker.QueueWalletDigestsAsync(db, new NotificationLedger(db), today, today.AddDays(1), Now, default);
+        }
+
+        await using (var db = CreateContext())
+        {
+            var digest = await db.OutboxMessages.SingleAsync();
+            digest.UserId.Should().Be(readerId, "only the member who chose the digest gets one, once");
+            digest.Kind.Should().Be(OutboxKind.WalletDigest);
+            digest.Text.Should().Contain("Семья").And.Contain("Продукты").And.Contain("1,500.00 AMD")
+                .And.NotContain("Своё", "the reader's own entries aren't news").And.NotContain("Вчера");
+        }
+    }
 }

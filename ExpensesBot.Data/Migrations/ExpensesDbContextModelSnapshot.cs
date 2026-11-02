@@ -462,6 +462,9 @@ namespace ExpensesBot.Data.Migrations
                     b.Property<long>("TelegramUserId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("WalletAlerts")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("Id");
 
                     b.HasIndex("DefaultWalletId");

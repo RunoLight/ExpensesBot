@@ -21,7 +21,7 @@ Built with .NET 10, ASP.NET Core Minimal APIs and EF Core.
 - **Undo** — a ↩️ button under every entry recorded from the chat, and `/undo` for the latest one.
 - **English and Russian** — a new account starts in the language of the user's Telegram app; the language switch in the Mini App's profile or `/language` in the bot switches the app, the bot and notifications together.
 - **💡 Suggest an idea** — a form in the profile and `/idea` in the bot; the Worker forwards each one to the developer's Telegram chat.
-- **Notifications** — evening reminder, weekly report, budget alerts, shared-wallet entries; `/report` in chat.
+- **Notifications** — evening reminder, weekly report, budget alerts, shared-wallet entries (each one, an evening digest per wallet, or none — the member's choice); `/report` in chat.
 
 ## Frontend
 
@@ -210,7 +210,7 @@ GitHub Actions runs build and tests on every push and pull request (`.github/wor
 | GET/POST/PUT/DELETE | `/api/v1/goals[/{id}]`, `POST /{id}/contribute` | Savings goals |
 | GET/POST/PUT/DELETE | `/api/v1/recurring[/{id}]`, `POST /{id}/execute` | Recurring rules |
 | GET/POST/PUT/DELETE | `/api/v1/tags[/{id}]` | Tags |
-| GET/PUT/DELETE | `/api/v1/profile`, `/display-currency`, `/entry-currency`, `/default-wallet`, `/language` | Profile, display and entry currencies (`/currency` sets both, for older clients), where new entries go, language (`en`/`ru`), account deletion |
+| GET/PUT/DELETE | `/api/v1/profile`, `/display-currency`, `/entry-currency`, `/default-wallet`, `/wallet-alerts`, `/language` | Profile, display and entry currencies (`/currency` sets both, for older clients), where new entries go, messages about other members' entries (`each`/`digest`/`off`), language (`en`/`ru`), account deletion |
 | POST | `/api/v1/feedback` | An idea or problem report (10 per user per day); the Worker forwards it to `Telegram:AdminChatId` |
 | GET/POST | `/api/v1/exchange/rates`, `/api/v1/exchange/convert` | Exchange rates |
 | GET/POST/PUT/DELETE | `/api/v1/wallets[/{id}]`, `POST /join`, `POST /{id}/invite`, `POST /{id}/leave`, `DELETE /{id}/members/{userId}` | Shared wallets and membership |

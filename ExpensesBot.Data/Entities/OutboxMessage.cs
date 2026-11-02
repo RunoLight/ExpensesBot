@@ -20,6 +20,7 @@ public static class OutboxKind
     public const string WeeklyReport = "weekly-report";
     public const string BudgetAlert = "budget-alert";
     public const string WalletTransaction = "wallet-transaction";
+    public const string WalletDigest = "wallet-digest";
 }
 
 public sealed class OutboxMessage
