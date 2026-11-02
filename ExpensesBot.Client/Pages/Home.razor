@@ -132,6 +132,9 @@
                           Saving="saving"
                           OnDisplayCurrencyChanged="ChangeDisplayCurrencyAsync"
                           OnEntryCurrencyChanged="ChangeEntryCurrencyAsync"
+                          Wallets="wallets"
+                          DefaultWalletId="defaultWalletId"
+                          OnDefaultWalletChanged="ChangeDefaultWalletAsync"
                           OnLanguageChanged="ChangeLanguageAsync"
                           OnToggleTheme="ToggleThemeAsync"
                           OnImport="() => dialog = Dialog.Import"
@@ -203,6 +206,9 @@
 
     /// <summary>Entry currency: what the add form starts with.</summary>
     private string entryCurrency = "AMD";
+
+    /// <summary>The shared wallet the add form starts with; null for personal.</summary>
+    private long? defaultWalletId;
     private string summaryMode = "month";
     private DateTime summaryMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private bool summaryLoading;
@@ -234,6 +240,8 @@
             currency = profile.ShownIn;
             entryCurrency = profile.RecordedIn;
             form.Currency = entryCurrency;
+            defaultWalletId = profile.DefaultWalletId;
+            form.WalletId = defaultWalletId;
             Language.Set(profile.Language);
         }
         catch (Exception ex)
@@ -245,7 +253,10 @@
 
         // After the first load, which clears the error banner, so a failed join stays visible.
         if (await JoinWalletFromStartParameterAsync())
+        {
             wallets = await Api.GetWalletsAsync();
+            await RefreshDefaultWalletAsync();
+        }
     }
 
     /// <summary>
@@ -287,8 +298,7 @@
             wallets = walletsTask.Result;
 
             // The wallet picked in the form may have been left or deleted.
-            if (form.WalletId is { } walletId && wallets.All(w => w.Id != walletId))
-                form.WalletId = null;
+            ForgetMissingWallets();
         }
         catch (Exception ex)
         {
@@ -338,9 +348,39 @@
         await Task.WhenAll(walletsTask, ReloadHistoryAsync());
 
         wallets = walletsTask.Result;
+        ForgetMissingWallets();
+    }
+
+    /// <summary>A wallet that was left or deleted can't stay picked in the form or as the default.</summary>
+    private void ForgetMissingWallets()
+    {
         if (form.WalletId is { } walletId && wallets.All(w => w.Id != walletId))
             form.WalletId = null;
+
+        if (defaultWalletId is { } defaultId && wallets.All(w => w.Id != defaultId))
+            defaultWalletId = null;
     }
+
+    /// <summary>
+    /// The first wallet a user creates or joins becomes their default on the server;
+    /// pick it up so the add form starts there too.
+    /// </summary>
+    private async Task RefreshDefaultWalletAsync()
+    {
+        var previous = defaultWalletId;
+        defaultWalletId = (await Api.GetProfileAsync()).DefaultWalletId;
+
+        if (form.WalletId == previous)
+            form.WalletId = defaultWalletId;
+    }
+
+    private Task ChangeDefaultWalletAsync(long? walletId) =>
+        RunAsync(async () =>
+        {
+            await Api.SetDefaultWalletAsync(walletId);
+            defaultWalletId = walletId;
+            form.WalletId = walletId;
+        }, T.ErrorChangeDefaultWallet);
 
     /// <summary>
     /// Reloads only the summary. Responses for a period the user has already
@@ -811,6 +851,7 @@
         {
             await Api.CreateWalletAsync(name);
             wallets = await Api.GetWalletsAsync();
+            await RefreshDefaultWalletAsync();
         }, T.ErrorCreateWallet);
     }
 
@@ -826,6 +867,7 @@
         {
             await Api.JoinWalletAsync(code);
             wallets = await Api.GetWalletsAsync();
+            await RefreshDefaultWalletAsync();
         }, T.ErrorJoin);
     }
 
@@ -918,6 +960,8 @@
             currency = profile.ShownIn;
             entryCurrency = profile.RecordedIn;
             form.Currency = entryCurrency;
+            defaultWalletId = profile.DefaultWalletId;
+            form.WalletId = defaultWalletId;
             await LoadAsync();
         }, T.ErrorDeleteAccount);
 

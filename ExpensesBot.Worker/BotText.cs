@@ -52,6 +52,8 @@ public sealed class BotText
         "/expenses — open the app\n" +
         "/report — summary for 7 days\n" +
         "/undo — delete the latest entry\n" +
+        "/wallet — personal or shared: where new entries go\n" +
+        "/idea — suggest an idea or report a problem\n" +
         "/language — Русский язык\n\n" +
         "Or just send an amount with a description, like “1500 coffee” or “+50000 salary”, and I'll pick a category and record it.",
         $"Привет, {firstName ?? "друг"}! 👋\n\n" +
@@ -60,6 +62,8 @@ public sealed class BotText
         "/expenses — открыть приложение\n" +
         "/report — сводка за 7 дней\n" +
         "/undo — удалить последнюю запись\n" +
+        "/wallet — лично или в общий кошелёк: куда записывать\n" +
+        "/idea — предложить идею или сообщить о проблеме\n" +
         "/language — English\n\n" +
         "Или просто отправьте сумму с описанием, например «1500 кофе» или «+50000 зарплата», — я подберу категорию и запишу.");
 
@@ -98,13 +102,14 @@ public sealed class BotText
     public string RecordFailed => Pick("Couldn't record it. Open the app with /expenses and try again.",
         "Не удалось записать. Откройте приложение /expenses и попробуйте снова.");
 
-    /// <summary>"✅ Expense 1500 AMD recorded · 🛒 Groceries · coffee."</summary>
-    public string Recorded(TransactionType type, string amount, string? category, string? note) =>
+    /// <summary>"✅ Expense 1500 AMD recorded · 🛒 Groceries · coffee.", then where it went ("👥 Family").</summary>
+    public string Recorded(TransactionType type, string amount, string? category, string? note, string? place = null) =>
         Pick(type == TransactionType.Income ? "✅ Income " : "✅ Expense ", type == TransactionType.Income ? "✅ Доход " : "✅ Расход ") +
         amount + Pick(" recorded", " записан") +
         (category is not null ? $" · {category}" : "") +
         (note is not null ? $" · {note}" : "") +
-        Pick(".\n\nDetailed statistics are in the app: /expenses", ".\n\nПодробная статистика — в приложении: /expenses");
+        "." + (place is not null ? $"\n{place}" : "") +
+        Pick("\n\nDetailed statistics are in the app: /expenses", "\n\nПодробная статистика — в приложении: /expenses");
 
     /// <summary>Note of an entry recorded without a description.</summary>
     public string DefaultNote(TransactionType type) =>
@@ -136,8 +141,30 @@ public sealed class BotText
 
     public string WalletsButton => Pick("👥 Open wallets", "👥 Открыть кошельки");
     public string JoinedWallet(string wallet) => Pick(
-        $"👥 You joined the shared wallet “{wallet}”.\n\nEvery member sees the transactions recorded into it. Pick the wallet when recording and see the shared summary in the app.",
-        $"👥 Вы присоединились к общему кошельку «{wallet}».\n\nОперации, записанные в него, видят все участники. Выбрать кошелёк при записи и посмотреть общую сводку можно в приложении.");
+        $"👥 You joined the shared wallet “{wallet}”.\n\nEvery member sees the transactions recorded into it. The shared summary is in the app.",
+        $"👥 Вы присоединились к общему кошельку «{wallet}».\n\nОперации, записанные в него, видят все участники. Общая сводка — в приложении.");
+
+    public string NowRecordingInto(string wallet) => Pick(
+        $"New entries from the chat and the app now go to “{wallet}”. For a personal one, start the message with “personal”: «personal 500 coffee». Change the default: /wallet",
+        $"Новые записи из чата и приложения теперь идут в «{wallet}». Чтобы записать лично, начните сообщение со слова «лично»: «лично 500 кофе». Поменять: /wallet");
+
+    // Where entries go
+
+    public string PersonalPlace => Pick("👤 Personal", "👤 Лично");
+    public string WalletPlace(string wallet) => $"👥 {wallet}";
+    public string MoveToPersonalButton => Pick("→ 👤 Personal", "→ 👤 Лично");
+    public string MoveToWalletButton(string wallet) => $"→ 👥 {wallet}";
+    public string WalletUnavailable => Pick("You're no longer a member of that wallet.", "Вы больше не участник этого кошелька.");
+
+    public string DefaultWalletPrompt(string current) => Pick(
+        $"Where should new entries go? Now: {current}.\n\nFor one entry, start or end the message with “personal” or “shared”: «personal 500 coffee».",
+        $"Куда записывать новые операции? Сейчас: {current}.\n\nДля одной записи начните или закончите сообщение словом «лично» или «общее»: «лично 500 кофе».");
+
+    public string NoWalletsYet => Pick(
+        "Everything you record is personal: you have no shared wallets yet. Create one in the app and send the invite to your partner.",
+        "Всё записывается лично: общих кошельков пока нет. Создайте кошелёк в приложении и отправьте приглашение партнёру.");
+
+    public string DefaultWalletSet(string place) => Pick($"✅ New entries go to: {place}.", $"✅ Новые записи идут в: {place}.");
     public string AlreadyWalletMember(string wallet) => Pick($"You're already a member of “{wallet}”.", $"Вы уже участник кошелька «{wallet}».");
     public string WalletFull(string wallet, int max) => Pick(
         $"“{wallet}” already has {max} members — no more can be added.",

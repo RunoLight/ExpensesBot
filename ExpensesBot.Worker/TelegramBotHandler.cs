@@ -148,6 +148,11 @@ public sealed class TelegramBotHandler(
                 if (telegramUserId.HasValue)
                     await SwitchLanguageAsync(botToken, chatId.Value, telegramUserId.Value, firstName, languageCode, text, ct);
                 return true;
+
+            case "/wallet":
+                if (telegramUserId.HasValue)
+                    await ShowWalletChoiceAsync(botToken, t, chatId.Value, telegramUserId.Value, firstName, languageCode, ct);
+                return true;
         }
 
         if (telegramUserId.HasValue && TryParseEntry(text, out var entry))
@@ -190,6 +195,8 @@ public sealed class TelegramBotHandler(
 
         var text = result.Status switch
         {
+            JoinWalletStatus.Joined when result.BecameDefault =>
+                t.JoinedWallet(result.Wallet!.Name) + "\n\n" + t.NowRecordingInto(result.Wallet.Name),
             JoinWalletStatus.Joined => t.JoinedWallet(result.Wallet!.Name),
             JoinWalletStatus.AlreadyMember => t.AlreadyWalletMember(result.Wallet!.Name),
             JoinWalletStatus.Full => t.WalletFull(result.Wallet!.Name, WalletInvites.MaxMembers),
@@ -221,16 +228,25 @@ public sealed class TelegramBotHandler(
         await SendMessageAsync(botToken, chatId, BotText.For(language).LanguageChanged, null, ct);
     }
 
-    /// <summary>A bare amount ("1 500,50") or a free-form entry ("1500 coffee", "+20$ refund").</summary>
+    /// <summary>
+    /// A bare amount ("1 500,50") or a free-form entry ("1500 coffee", "+20$ refund"),
+    /// optionally starting or ending with a wallet word ("лично 500 кофе").
+    /// </summary>
     public static bool TryParseEntry(string text, out BotEntry entry)
     {
-        if (TryParseAmount(text, out var amount))
+        var rest = WalletWords.Strip(text, out var wallet);
+
+        if (TryParseAmount(rest, out var amount))
         {
-            entry = new BotEntry(amount, null, null, null);
+            entry = new BotEntry(amount, null, null, null, wallet);
             return true;
         }
 
-        return BotEntryParser.TryParse(text, out entry);
+        if (!BotEntryParser.TryParse(rest, out entry))
+            return false;
+
+        entry = entry with { Wallet = wallet };
+        return true;
     }
 
     private async Task<bool> HandleCallbackQueryAsync(
@@ -285,6 +301,18 @@ public sealed class TelegramBotHandler(
                     return true;
             }
 
+            if (telegramUserId is not null && TryParseMoveCallback(data, out var moveId, out var moveTo))
+            {
+                await MoveTransactionAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, moveId, moveTo, ct);
+                return true;
+            }
+
+            if (telegramUserId is not null && TryParseDefaultWalletCallback(data, out var defaultWallet))
+            {
+                await SetDefaultWalletAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, firstName, languageCode, defaultWallet, ct);
+                return true;
+            }
+
             if (telegramUserId is not null && BotUndo.TryParseCallback(data, out var undoId))
             {
                 await UndoAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, undoId, ct);
@@ -303,8 +331,8 @@ public sealed class TelegramBotHandler(
                 return false;
 
             var user = await GetOrCreateUserAsync(telegramUserId.Value, firstName, languageCode, ct);
-            var note = ReadNoteFromQuestion(callbackQuery);
-            var recorded = await RecordTransactionAsync(t, user, request, note, ct);
+            var question = ReadEntryFromQuestion(callbackQuery);
+            var recorded = await RecordTransactionAsync(t, user, request, question?.Note, question?.Wallet ?? WalletChoice.Default, ct);
 
             if (recorded is not { } entry)
             {
@@ -312,26 +340,15 @@ public sealed class TelegramBotHandler(
                 return true;
             }
 
-            var result = t.Recorded(
-                request.Type,
-                $"{FormatAmount(request.Amount)} {entry.Transaction.Currency}",
-                entry.Category is { } category ? $"{category.Icon} {category.Name}" : null,
-                note);
-
-            // The record buttons are replaced with a single "undo", so the same
+            // The record buttons are replaced with "undo" and "move", so the same
             // transaction can't be recorded twice by tapping again.
-            var undoKeyboard = new
-            {
-                inline_keyboard = new[]
-                {
-                    new[] { new { text = t.UndoButton, callback_data = BotUndo.BuildCallback(entry.Transaction.Id) } }
-                }
-            };
+            var (result, keyboard) = await DescribeRecordedAsync(t, user.Id, entry.Transaction,
+                entry.Category is { } category ? $"{category.Icon} {category.Name}" : null, ct);
 
             if (messageId is { } recordedMessageId)
-                await EditMessageAsync(botToken, chatId.Value, recordedMessageId, result, undoKeyboard, ct);
+                await EditMessageAsync(botToken, chatId.Value, recordedMessageId, result, keyboard, ct);
             else
-                await SendMessageAsync(botToken, chatId.Value, result, undoKeyboard, ct);
+                await SendMessageAsync(botToken, chatId.Value, result, keyboard, ct);
 
             return true;
         }
@@ -379,10 +396,13 @@ public sealed class TelegramBotHandler(
     }
 
     /// <summary>The note from the user's message the bot's question was a reply to.</summary>
-    private static string? ReadNoteFromQuestion(JObject callbackQuery)
+    private static string? ReadNoteFromQuestion(JObject callbackQuery) => ReadEntryFromQuestion(callbackQuery)?.Note;
+
+    /// <summary>The user's message the bot's question was a reply to: its note and wallet word.</summary>
+    private static BotEntry? ReadEntryFromQuestion(JObject callbackQuery)
     {
         var original = callbackQuery["message"]?["reply_to_message"]?["text"]?.Value<string>();
-        return original is not null && TryParseEntry(original, out var entry) ? entry.Note : null;
+        return original is not null && TryParseEntry(original, out var entry) ? entry : null;
     }
 
     /// <summary>
@@ -572,7 +592,8 @@ public sealed class TelegramBotHandler(
 
     private sealed record RecordedEntry(Transaction Transaction, CategoryOption? Category);
 
-    private async Task<RecordedEntry?> RecordTransactionAsync(BotText t, User user, RecordCallback request, string? note, CancellationToken ct)
+    private async Task<RecordedEntry?> RecordTransactionAsync(
+        BotText t, User user, RecordCallback request, string? note, WalletChoice wallet, CancellationToken ct)
     {
         var amountMinor = decimal.ToInt64(decimal.Round(request.Amount * 100m, 0, MidpointRounding.AwayFromZero));
         if (amountMinor <= 0)
@@ -600,10 +621,14 @@ public sealed class TelegramBotHandler(
             Type = request.Type,
             Note = note ?? t.DefaultNote(request.Type),
             OccurredAtUtc = now,
-            CreatedAtUtc = now
+            CreatedAtUtc = now,
+            WalletId = await DefaultWallet.ResolveAsync(db, user.Id, wallet, ct)
         };
 
         db.Transactions.Add(transaction);
+
+        // The other members hear about it in the same commit, as with entries from the app.
+        await WalletNotifications.QueueTransactionAsync(db, transaction, category?.Name, now, ct);
         await db.SaveChangesAsync(ct);
 
         Telemetry.TransactionsCreated.Add(1,
@@ -611,6 +636,200 @@ public sealed class TelegramBotHandler(
             new KeyValuePair<string, object?>("type", transaction.Type.ToString()));
 
         return new RecordedEntry(transaction, category);
+    }
+
+    public const string MovePrefix = "mv:";
+    public const string DefaultWalletPrefix = "dw:";
+
+    /// <summary>"mv:{transactionId}:{walletId}" moves a recorded entry; wallet 0 means personal.</summary>
+    public static string BuildMoveCallback(long transactionId, long? walletId) =>
+        string.Create(CultureInfo.InvariantCulture, $"{MovePrefix}{transactionId}:{walletId ?? 0}");
+
+    public static bool TryParseMoveCallback(string data, out long transactionId, out long? walletId)
+    {
+        transactionId = 0;
+        walletId = null;
+
+        if (!data.StartsWith(MovePrefix, StringComparison.Ordinal))
+            return false;
+
+        var parts = data[MovePrefix.Length..].Split(':');
+        if (parts.Length != 2 ||
+            !long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out transactionId) ||
+            !long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var wallet))
+        {
+            return false;
+        }
+
+        walletId = wallet == 0 ? null : wallet;
+        return transactionId > 0;
+    }
+
+    /// <summary>"dw:{walletId}" sets where new entries go; 0 means personal.</summary>
+    public static string BuildDefaultWalletCallback(long? walletId) =>
+        string.Create(CultureInfo.InvariantCulture, $"{DefaultWalletPrefix}{walletId ?? 0}");
+
+    public static bool TryParseDefaultWalletCallback(string data, out long? walletId)
+    {
+        walletId = null;
+
+        if (!data.StartsWith(DefaultWalletPrefix, StringComparison.Ordinal) ||
+            !long.TryParse(data[DefaultWalletPrefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var wallet))
+        {
+            return false;
+        }
+
+        walletId = wallet == 0 ? null : wallet;
+        return true;
+    }
+
+    /// <summary>
+    /// The "recorded" message: what was recorded and where it went, with "undo"
+    /// and, for a member of a shared wallet, a button that moves the entry
+    /// between personal and shared.
+    /// </summary>
+    private async Task<(string Text, object Keyboard)> DescribeRecordedAsync(
+        BotText t, long userId, Transaction transaction, string? category, CancellationToken ct)
+    {
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+
+        var wallets = await db.WalletMembers
+            .AsNoTracking()
+            .Where(m => m.UserId == userId)
+            .OrderBy(m => m.JoinedAtUtc)
+            .Select(m => new { m.WalletId, m.Wallet.Name })
+            .ToListAsync(ct);
+
+        var current = wallets.FirstOrDefault(w => w.WalletId == transaction.WalletId);
+        var place = current is not null ? t.WalletPlace(current.Name) : wallets.Count > 0 ? t.PersonalPlace : null;
+
+        var text = t.Recorded(
+            transaction.Type,
+            $"{FormatAmount(transaction.AmountMinor / 100m)} {transaction.Currency}",
+            category,
+            transaction.Note == t.DefaultNote(transaction.Type) ? null : transaction.Note,
+            place);
+
+        var buttons = new List<object> { new { text = t.UndoButton, callback_data = BotUndo.BuildCallback(transaction.Id) } };
+
+        if (current is not null)
+        {
+            buttons.Add(new { text = t.MoveToPersonalButton, callback_data = BuildMoveCallback(transaction.Id, null) });
+        }
+        else if (wallets.Count > 0)
+        {
+            var targetId = await DefaultWallet.ResolveAsync(db, userId, WalletChoice.Shared, ct);
+            var target = wallets.FirstOrDefault(w => w.WalletId == targetId) ?? wallets[0];
+            buttons.Add(new { text = t.MoveToWalletButton(target.Name), callback_data = BuildMoveCallback(transaction.Id, target.WalletId) });
+        }
+
+        return (text, new { inline_keyboard = new[] { buttons.ToArray() } });
+    }
+
+    /// <summary>The "→ 👤 Personal" / "→ 👥 Family" button under a recorded entry.</summary>
+    private async Task MoveTransactionAsync(
+        string botToken, BotText t, long chatId, long? messageId, long telegramUserId, long transactionId, long? walletId,
+        CancellationToken ct)
+    {
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+
+        var transaction = await db.Transactions
+            .Include(x => x.Category)
+            .FirstOrDefaultAsync(x => x.Id == transactionId && x.User.TelegramUserId == telegramUserId, ct);
+
+        if (transaction is null)
+        {
+            await EditOrSendAsync(botToken, chatId, messageId, t.AlreadyDeleted, ct);
+            return;
+        }
+
+        if (walletId is { } id &&
+            !await db.WalletMembers.AnyAsync(m => m.WalletId == id && m.UserId == transaction.UserId, ct))
+        {
+            await SendMessageAsync(botToken, chatId, t.WalletUnavailable, null, ct);
+            return;
+        }
+
+        if (transaction.WalletId != walletId)
+        {
+            transaction.WalletId = walletId;
+            await WalletNotifications.QueueTransactionAsync(db, transaction, transaction.Category?.Name,
+                clock.GetUtcNow().UtcDateTime, ct);
+            await db.SaveChangesAsync(ct);
+        }
+
+        var category = transaction.Category is { } c ? $"{c.Icon} {c.Name}" : null;
+        var (text, keyboard) = await DescribeRecordedAsync(t, transaction.UserId, transaction, category, ct);
+
+        if (messageId is { } id2)
+            await EditMessageAsync(botToken, chatId, id2, text, keyboard, ct);
+        else
+            await SendMessageAsync(botToken, chatId, text, keyboard, ct);
+    }
+
+    /// <summary>/wallet: personal or one of the user's shared wallets as the default for new entries.</summary>
+    private async Task ShowWalletChoiceAsync(
+        string botToken, BotText t, long chatId, long telegramUserId, string? firstName, string? languageCode, CancellationToken ct)
+    {
+        var user = await GetOrCreateUserAsync(telegramUserId, firstName, languageCode, ct);
+
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+
+        var wallets = await db.WalletMembers
+            .AsNoTracking()
+            .Where(m => m.UserId == user.Id)
+            .OrderBy(m => m.JoinedAtUtc)
+            .Select(m => new { m.WalletId, m.Wallet.Name })
+            .ToListAsync(ct);
+
+        if (wallets.Count == 0)
+        {
+            await SendWebAppMessageAsync(botToken, chatId, t.NoWalletsYet, t.WalletsButton, WebAppUrl, ct);
+            return;
+        }
+
+        var current = await DefaultWallet.ResolveAsync(db, user.Id, WalletChoice.Default, ct);
+        string Mark(bool selected) => selected ? "✅ " : "";
+
+        var rows = new List<object[]>
+        {
+            new object[] { new { text = Mark(current is null) + t.PersonalPlace, callback_data = BuildDefaultWalletCallback(null) } }
+        };
+        rows.AddRange(wallets.Select(w => new object[]
+        {
+            new { text = Mark(current == w.WalletId) + t.WalletPlace(w.Name), callback_data = BuildDefaultWalletCallback(w.WalletId) }
+        }));
+
+        var currentName = wallets.FirstOrDefault(w => w.WalletId == current) is { } selected
+            ? t.WalletPlace(selected.Name)
+            : t.PersonalPlace;
+
+        await SendMessageAsync(botToken, chatId, t.DefaultWalletPrompt(currentName), new { inline_keyboard = rows }, ct);
+    }
+
+    private async Task SetDefaultWalletAsync(
+        string botToken, BotText t, long chatId, long? messageId, long telegramUserId, string? firstName, string? languageCode,
+        long? walletId, CancellationToken ct)
+    {
+        var user = await GetOrCreateUserAsync(telegramUserId, firstName, languageCode, ct);
+
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+
+        if (!await DefaultWallet.SetAsync(db, user.Id, walletId, ct))
+        {
+            await EditOrSendAsync(botToken, chatId, messageId, t.WalletUnavailable, ct);
+            return;
+        }
+
+        var place = walletId is { } id
+            ? t.WalletPlace(await db.Wallets.Where(w => w.Id == id).Select(w => w.Name).FirstAsync(ct))
+            : t.PersonalPlace;
+
+        await EditOrSendAsync(botToken, chatId, messageId, t.DefaultWalletSet(place), ct);
     }
 
     /// <summary>/undo: shows the latest transaction and asks before deleting it.</summary>

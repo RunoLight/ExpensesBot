@@ -20,6 +20,14 @@ public sealed class User
 
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
+    /// <summary>
+    /// Shared wallet new entries go into when none is picked (bot and Mini App);
+    /// null means personal. Set by the first wallet the user creates or joins.
+    /// </summary>
+    public long? DefaultWalletId { get; set; }
+
+    public Wallet? DefaultWallet { get; set; }
+
     public List<Category> Categories { get; set; } = [];
 
     public List<Transaction> Transactions { get; set; } = [];

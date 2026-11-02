@@ -97,6 +97,9 @@ public sealed class WalletService(ExpensesDbContext db, ExchangeRateProvider exc
         db.Wallets.Add(wallet);
         await db.SaveChangesAsync(ct);
 
+        // The first wallet becomes where new entries go: a family budget is mostly shared.
+        await DefaultWallet.SetIfUnsetAsync(db, userId, wallet.Id, ct);
+
         return new WalletResponse(wallet.Id, wallet.Name, nameof(WalletRole.Owner), 1, wallet.InviteCode, wallet.CreatedAtUtc);
     }
 
@@ -355,6 +358,8 @@ public sealed class WalletService(ExpensesDbContext db, ExchangeRateProvider exc
         await db.WalletMembers
             .Where(m => m.WalletId == walletId && m.UserId == memberUserId)
             .ExecuteDeleteAsync(ct);
+
+        await DefaultWallet.ClearAsync(db, memberUserId, walletId, ct);
 
         await transaction.CommitAsync(ct);
     }

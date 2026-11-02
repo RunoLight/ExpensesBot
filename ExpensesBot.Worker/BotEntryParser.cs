@@ -1,14 +1,21 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using ExpensesBot.Data;
 using ExpensesBot.Data.Entities;
 
 namespace ExpensesBot.Worker;
 
 /// <summary>
 /// What a chat message says about a transaction. <see cref="Currency"/> and
-/// <see cref="Type"/> are null when the message does not say.
+/// <see cref="Type"/> are null when the message does not say; <see cref="Wallet"/>
+/// is <see cref="WalletChoice.Default"/> unless it starts or ends with a wallet word.
 /// </summary>
-public sealed record BotEntry(decimal Amount, string? Currency, TransactionType? Type, string? Note);
+public sealed record BotEntry(
+    decimal Amount,
+    string? Currency,
+    TransactionType? Type,
+    string? Note,
+    WalletChoice Wallet = WalletChoice.Default);
 
 /// <summary>
 /// Parses free-form chat messages such as "1500 кофе", "+50000 зарплата",

@@ -12,7 +12,8 @@ public enum JoinWalletStatus
     Full
 }
 
-public sealed record JoinWalletResult(JoinWalletStatus Status, Wallet? Wallet);
+/// <param name="BecameDefault">The wallet is now where the user's new entries go (it was their first).</param>
+public sealed record JoinWalletResult(JoinWalletStatus Status, Wallet? Wallet, bool BecameDefault = false);
 
 /// <summary>
 /// Invite codes and joining a wallet. Shared by the API (Mini App) and the
@@ -81,6 +82,7 @@ public static class WalletInvites
             return new JoinWalletResult(JoinWalletStatus.AlreadyMember, wallet);
         }
 
-        return new JoinWalletResult(JoinWalletStatus.Joined, wallet);
+        var becameDefault = await DefaultWallet.SetIfUnsetAsync(db, userId, wallet.Id, ct);
+        return new JoinWalletResult(JoinWalletStatus.Joined, wallet, becameDefault);
     }
 }

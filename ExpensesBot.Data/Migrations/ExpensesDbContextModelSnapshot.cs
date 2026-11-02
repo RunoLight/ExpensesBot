@@ -395,6 +395,9 @@ namespace ExpensesBot.Data.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<long?>("DefaultWalletId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("DisplayCurrency")
                         .IsRequired()
                         .HasMaxLength(3)
@@ -417,6 +420,8 @@ namespace ExpensesBot.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DefaultWalletId");
 
                     b.HasIndex("TelegramUserId")
                         .IsUnique();
@@ -612,6 +617,16 @@ namespace ExpensesBot.Data.Migrations
                     b.Navigation("Tag");
 
                     b.Navigation("Transaction");
+                });
+
+            modelBuilder.Entity("ExpensesBot.Data.Entities.User", b =>
+                {
+                    b.HasOne("ExpensesBot.Data.Entities.Wallet", "DefaultWallet")
+                        .WithMany()
+                        .HasForeignKey("DefaultWalletId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("DefaultWallet");
                 });
 
             modelBuilder.Entity("ExpensesBot.Data.Entities.WalletMember", b =>

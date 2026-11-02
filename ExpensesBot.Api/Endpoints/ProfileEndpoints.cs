@@ -42,6 +42,14 @@ public static class ProfileEndpoints
                 : result.Error!.ToProblem();
         });
 
+        group.MapPut("/default-wallet", async (SetDefaultWalletRequest request, ClaimsPrincipal user, ProfileService service, CancellationToken ct) =>
+        {
+            var result = await service.SetDefaultWalletAsync(user.GetUserId(), request, ct);
+            return result.IsSuccess
+                ? Results.Ok(new { DefaultWalletId = result.Value })
+                : result.Error!.ToProblem();
+        });
+
         group.MapPut("/language", async (SetLanguageRequest request, ClaimsPrincipal user, ProfileService service, CancellationToken ct) =>
         {
             var result = await service.SetLanguageAsync(user.GetUserId(), request, ct);

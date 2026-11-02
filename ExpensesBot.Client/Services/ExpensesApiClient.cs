@@ -228,6 +228,10 @@ public sealed class ExpensesApiClient(HttpClient http)
     public Task SetEntryCurrencyAsync(string currency, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Put, "api/v1/profile/entry-currency", new { Currency = currency }, ct);
 
+    /// <summary>The shared wallet new entries go into in the bot and the add form; null for personal.</summary>
+    public Task SetDefaultWalletAsync(long? walletId, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Put, "api/v1/profile/default-wallet", new { WalletId = walletId }, ct);
+
     /// <param name="language">"en" or "ru".</param>
     public Task SetLanguageAsync(string language, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Put, "api/v1/profile/language", new { Language = language }, ct);

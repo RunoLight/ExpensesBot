@@ -20,7 +20,8 @@ public sealed class ProfileService(ExpensesDbContext db)
                 x.EntryCurrency,
                 x.Transactions.Count,
                 x.Categories.Count(c => !c.IsArchived),
-                x.Language))
+                x.Language,
+                x.DefaultWalletId))
             .FirstOrDefaultAsync(ct);
 
         return profile is null ? Error.NotFound() : profile;
@@ -52,6 +53,12 @@ public sealed class ProfileService(ExpensesDbContext db)
 
         return updated == 0 ? Error.NotFound() : currency;
     }
+
+    /// <summary>The shared wallet new entries go into in the bot and the add form; null for personal.</summary>
+    public async Task<Result<long?>> SetDefaultWalletAsync(long userId, SetDefaultWalletRequest request, CancellationToken ct) =>
+        await DefaultWallet.SetAsync(db, userId, request.WalletId, ct)
+            ? request.WalletId
+            : Error.NotFound();
 
     /// <summary>Sets the language of the Mini App, the bot and notifications.</summary>
     public async Task<Result<string>> SetLanguageAsync(long userId, SetLanguageRequest request, CancellationToken ct)

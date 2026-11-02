@@ -1,3 +1,4 @@
+using ExpensesBot.Data;
 using ExpensesBot.Data.Entities;
 using FluentAssertions;
 
@@ -82,6 +83,51 @@ public class BotEntryParserTests
         TelegramBotHandler.TryParseEntry("1 500,50", out var entry).Should().BeTrue();
 
         entry.Should().Be(new BotEntry(1500.50m, null, null, null));
+    }
+
+    [Theory]
+    [InlineData("лично 500 кофе", WalletChoice.Personal, "кофе")]
+    [InlineData("500 coffee personal", WalletChoice.Personal, "coffee")]
+    [InlineData("Общее: 3000 продукты", WalletChoice.Shared, "продукты")]
+    [InlineData("shared 20$ taxi", WalletChoice.Shared, "taxi")]
+    [InlineData("1500 подарок для семьи", WalletChoice.Default, "подарок для семьи")]
+    public void WalletWord_AtTheStartOrEnd_PicksTheWalletAndLeavesTheNote(string text, WalletChoice wallet, string note)
+    {
+        TelegramBotHandler.TryParseEntry(text, out var entry).Should().BeTrue();
+
+        entry.Wallet.Should().Be(wallet);
+        entry.Note.Should().Be(note);
+    }
+
+    [Fact]
+    public void WalletWord_WithABareAmount_StillParses()
+    {
+        TelegramBotHandler.TryParseEntry("лично 500", out var entry).Should().BeTrue();
+
+        entry.Should().Be(new BotEntry(500m, null, null, null, WalletChoice.Personal));
+    }
+
+    [Fact]
+    public void WalletWord_Alone_IsNotAnEntry()
+    {
+        WalletWords.Strip("лично", out var choice).Should().Be("лично");
+        choice.Should().Be(WalletChoice.Default);
+    }
+
+    [Fact]
+    public void MoveAndDefaultWalletButtons_RoundTrip()
+    {
+        TelegramBotHandler.TryParseMoveCallback(TelegramBotHandler.BuildMoveCallback(42, 7), out var id, out var wallet).Should().BeTrue();
+        (id, wallet).Should().Be((42L, (long?)7));
+
+        TelegramBotHandler.TryParseMoveCallback(TelegramBotHandler.BuildMoveCallback(42, null), out _, out wallet).Should().BeTrue();
+        wallet.Should().BeNull("0 means personal");
+
+        TelegramBotHandler.TryParseDefaultWalletCallback(TelegramBotHandler.BuildDefaultWalletCallback(9), out wallet).Should().BeTrue();
+        wallet.Should().Be(9);
+
+        TelegramBotHandler.TryParseMoveCallback("mv:x:1", out _, out _).Should().BeFalse();
+        TelegramBotHandler.TryParseDefaultWalletCallback("dw:", out _).Should().BeFalse();
     }
 }
 

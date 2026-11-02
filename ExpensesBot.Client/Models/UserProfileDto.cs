@@ -9,7 +9,8 @@ public sealed record UserProfileDto(
     long TotalCategories,
     string Language = "en",
     string? DisplayCurrency = null,
-    string? EntryCurrency = null)
+    string? EntryCurrency = null,
+    long? DefaultWalletId = null)
 {
     /// <summary>Totals and conversions are shown in it.</summary>
     public string ShownIn => DisplayCurrency ?? DefaultCurrency ?? "AMD";

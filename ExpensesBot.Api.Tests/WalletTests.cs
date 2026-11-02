@@ -173,6 +173,53 @@ public class WalletServiceTests : IDisposable
         (await service.GetAllAsync(member.Id, default)).Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task FirstWallet_BecomesTheDefault_ForTheCreatorAndForWhoeverJoins()
+    {
+        var owner = await _database.AddUserAsync(1);
+        var member = await _database.AddUserAsync(2);
+        await using var db = _database.CreateContext();
+        var service = CreateService(db);
+
+        var family = (await service.CreateAsync(owner.Id, new CreateWalletRequest("Семья"), default)).Value!;
+        await service.CreateAsync(owner.Id, new CreateWalletRequest("Поездка"), default);
+        await service.JoinAsync(member.Id, new JoinWalletRequest(family.InviteCode!), default);
+
+        (await DefaultWallet.ResolveAsync(db, owner.Id, WalletChoice.Default, default)).Should().Be(family.Id, "a second wallet doesn't take over");
+        (await DefaultWallet.ResolveAsync(db, member.Id, WalletChoice.Default, default)).Should().Be(family.Id);
+        (await DefaultWallet.ResolveAsync(db, member.Id, WalletChoice.Personal, default)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Leaving_TheDefaultWallet_MakesNewEntriesPersonalAgain()
+    {
+        var owner = await _database.AddUserAsync(1);
+        var member = await _database.AddUserAsync(2);
+        await using var db = _database.CreateContext();
+        var service = CreateService(db);
+        var wallet = (await service.CreateAsync(owner.Id, new CreateWalletRequest("Семья"), default)).Value!;
+        await service.JoinAsync(member.Id, new JoinWalletRequest(wallet.InviteCode!), default);
+
+        await service.LeaveAsync(member.Id, wallet.Id, default);
+
+        (await db.Users.AsNoTracking().SingleAsync(u => u.Id == member.Id)).DefaultWalletId.Should().BeNull();
+        (await DefaultWallet.ResolveAsync(db, member.Id, WalletChoice.Shared, default)).Should().BeNull("there's no wallet left to share into");
+    }
+
+    [Fact]
+    public async Task Default_CanOnlyBeAWalletTheUserBelongsTo()
+    {
+        var owner = await _database.AddUserAsync(1);
+        var stranger = await _database.AddUserAsync(2);
+        await using var db = _database.CreateContext();
+        var wallet = (await CreateService(db).CreateAsync(owner.Id, new CreateWalletRequest("Семья"), default)).Value!;
+
+        (await DefaultWallet.SetAsync(db, stranger.Id, wallet.Id, default)).Should().BeFalse();
+        (await DefaultWallet.SetAsync(db, owner.Id, null, default)).Should().BeTrue();
+        (await DefaultWallet.ResolveAsync(db, owner.Id, WalletChoice.Default, default)).Should().BeNull();
+        (await DefaultWallet.ResolveAsync(db, owner.Id, WalletChoice.Shared, default)).Should().Be(wallet.Id, "\"shared\" still finds a wallet");
+    }
+
     public void Dispose() => _database.Dispose();
 }
 

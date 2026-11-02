@@ -1,14 +1,13 @@
-using ExpensesBot.Data;
 using ExpensesBot.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
-namespace ExpensesBot.Api.Application;
+namespace ExpensesBot.Data;
 
 /// <summary>
 /// Tells the other members of a shared wallet about a new transaction, each in their
 /// own language. Messages are added to the outbox in the caller's unit of work, so
 /// they are committed together with the transaction (or not at all); the Worker
-/// delivers them.
+/// delivers them. Shared by the API (Mini App) and the Worker (bot).
 /// </summary>
 public static class WalletNotifications
 {

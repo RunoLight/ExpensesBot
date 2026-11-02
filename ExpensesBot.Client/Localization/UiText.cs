@@ -244,6 +244,11 @@ public sealed class UiText
 
     public string RecordInto => Pick("Record into", "Куда записать");
     public string PersonalTransaction => Pick("👤 Personal transaction", "👤 Личная операция");
+    public string DefaultWalletLabel => Pick("New entries go to", "Новые записи — в");
+    public string DefaultWalletHint => Pick(
+        "The bot and the add form use it. In the bot, start a message with “personal” or “shared” to choose for one entry.",
+        "Его используют бот и форма добавления. В боте для одной записи начните сообщение со слова «лично» или «общее».");
+    public string PersonalPlace => Pick("👤 Personal", "👤 Лично");
     public string NotePlaceholder => Pick("For example, lunch", "Например, обед");
     public string Saving => Pick("Saving…", "Сохраняем...");
     public string AddIncome => Pick("Add income", "Добавить доход");
@@ -413,6 +418,7 @@ public sealed class UiText
     public string ErrorRefresh => Pick("Couldn't refresh", "Не удалось обновить");
     public string ErrorRefreshSummary => Pick("Couldn't refresh the summary", "Не удалось обновить сводку");
     public string ErrorChangeCurrency => Pick("Couldn't change the currency", "Не удалось сменить валюту");
+    public string ErrorChangeDefaultWallet => Pick("Couldn't change where new entries go", "Не удалось сменить, куда идут новые записи");
     public string ErrorChangeLanguage => Pick("Couldn't change the language", "Не удалось сменить язык");
     public string ErrorSaveTransaction => Pick("Couldn't save the transaction", "Не удалось сохранить операцию");
     public string ErrorUpdateTransaction => Pick("Couldn't update the transaction", "Не удалось обновить операцию");
