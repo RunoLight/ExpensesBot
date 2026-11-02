@@ -6,15 +6,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ExpensesBot.Api.Application;
 
+/// <summary>
+/// Personal categories and those of the user's shared wallets, which any member
+/// may add to, rename, archive or delete.
+/// </summary>
 public sealed class CategoryService(ExpensesDbContext db)
 {
     public Task<List<CategoryResponse>> GetAllAsync(long userId, CancellationToken ct) =>
-        db.Categories
+        WalletBooks.VisibleCategories(db, userId)
             .AsNoTracking()
-            .Where(x => x.UserId == userId)
             .OrderBy(x => x.IsArchived)
             .ThenBy(x => x.Name)
-            .Select(x => new CategoryResponse(x.Id, x.Name, x.Icon, x.IsArchived))
+            .Select(x => new CategoryResponse(x.Id, x.Name, x.Icon, x.IsArchived, x.WalletId))
             .ToListAsync(ct);
 
     public async Task<Result<CategoryResponse>> CreateAsync(long userId, CreateCategoryRequest request, CancellationToken ct)
@@ -22,9 +25,16 @@ public sealed class CategoryService(ExpensesDbContext db)
         if (ValidateName(request.Name, out var name) is { } error)
             return error;
 
+        if (request.WalletId is { } walletId &&
+            !await db.WalletMembers.AnyAsync(m => m.WalletId == walletId && m.UserId == userId, ct))
+        {
+            return Error.NotFound();
+        }
+
         var category = new Category
         {
             UserId = userId,
+            WalletId = request.WalletId,
             Name = name,
             Icon = string.IsNullOrWhiteSpace(request.Icon) ? "📁" : request.Icon.Trim()
         };
@@ -76,7 +86,7 @@ public sealed class CategoryService(ExpensesDbContext db)
     }
 
     private Task<Category?> FindAsync(long userId, long id, CancellationToken ct) =>
-        db.Categories.FirstOrDefaultAsync(x => x.Id == id && x.UserId == userId, ct);
+        WalletBooks.VisibleCategories(db, userId).FirstOrDefaultAsync(x => x.Id == id, ct);
 
     private static Error? ValidateName(string? input, out string name)
     {
@@ -87,5 +97,5 @@ public sealed class CategoryService(ExpensesDbContext db)
     }
 
     private static CategoryResponse ToResponse(Category category) =>
-        new(category.Id, category.Name, category.Icon, category.IsArchived);
+        new(category.Id, category.Name, category.Icon, category.IsArchived, category.WalletId);
 }

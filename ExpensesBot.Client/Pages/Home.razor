@@ -57,14 +57,14 @@
 
                 case TabPlanning:
                     <Budgets Items="budgets"
-                             Categories="categories"
+                             Categories="categories.InBook(null)"
                              Saving="saving"
                              OnCreate="AddBudgetAsync"
                              OnUpdate="UpdateBudgetAsync"
                              OnDelete="DeleteBudgetAsync" />
 
                     <Goals Items="goals"
-                           Categories="categories"
+                           Categories="categories.InBook(null)"
                            Saving="saving"
                            OnCreate="AddGoalAsync"
                            OnUpdate="UpdateGoalAsync"
@@ -72,7 +72,7 @@
                            OnDelete="DeleteGoalAsync" />
 
                     <RecurringTransactions Items="recurringTransactions"
-                                           Categories="categories"
+                                           Categories="categories.InBook(null)"
                                            Saving="saving"
                                            OnCreate="AddRecurringAsync"
                                            OnUpdate="UpdateRecurringAsync"
@@ -81,7 +81,7 @@
                     break;
 
                 case TabManage:
-                    <CategoryManager Categories="categories"
+                    <CategoryManager Categories="categories.InBook(viewWalletId)"
                                      Saving="saving"
                                      OnCreate="AddCategoryAsync"
                                      OnUpdate="UpdateCategoryAsync"
@@ -107,7 +107,7 @@
                                      LoadingMore="loadingMoreTransactions"
                                      OnFilterChanged="ChangeHistoryFilterAsync"
                                      OnLoadMore="LoadMoreTransactionsAsync"
-                                     Categories="categories"
+                                     Categories="categories.InBook(viewWalletId)"
                                      Tags="tags"
                                      Wallets="wallets"
                                      CurrentUserId="currentUserId"
@@ -151,7 +151,7 @@
             break;
 
         case Dialog.Import:
-            <ImportModal Categories="categories" OnClose="CloseDialog" OnImported="ReloadTransactionDataAsync" />
+            <ImportModal Categories="categories.InBook(null)" OnClose="CloseDialog" OnImported="ReloadTransactionDataAsync" />
             break;
 
         case Dialog.Feedback:
@@ -393,6 +393,7 @@
     private Task ChangeViewAsync(long? walletId)
     {
         viewWalletId = walletId;
+        form.CategoryId = categories.TwinIn(form.CategoryId, walletId);
         form.WalletId = walletId;
         return ReloadViewAsync();
     }
@@ -683,7 +684,7 @@
         }
 
         return await RunAsync(
-            async () => categories.Add(await Api.CreateCategoryAsync(category.Name, category.Icon)),
+            async () => categories.Add(await Api.CreateCategoryAsync(category.Name, category.Icon, viewWalletId)),
             T.ErrorCreateCategory);
     }
 

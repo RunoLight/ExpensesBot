@@ -105,9 +105,36 @@ public sealed class ProfileService(ExpensesDbContext db)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
+        var owned = await db.Wallets
+            .Where(w => w.Members.Any(m => m.UserId == userId && m.Role == WalletRole.Owner))
+            .Select(w => new { w.Id, Members = w.Members.Where(m => m.UserId != userId).Select(m => m.UserId).ToList() })
+            .ToListAsync(ct);
+
+        // Other members keep their entries from the deleted wallets, in their own categories.
+        foreach (var wallet in owned)
+        foreach (var member in wallet.Members)
+            await WalletBooks.MoveToPersonalAsync(db, wallet.Id, member, ct);
+
         await db.Wallets
             .Where(w => w.Members.Any(m => m.UserId == userId && m.Role == WalletRole.Owner))
             .ExecuteDeleteAsync(ct);
+
+        // Categories the user added to other people's wallets stay there, now the owner's.
+        var sharedCategories = await db.Categories
+            .Where(c => c.UserId == userId && c.WalletId != null)
+            .Select(c => new
+            {
+                c.Id,
+                OwnerId = db.WalletMembers.Where(m => m.WalletId == c.WalletId && m.Role == WalletRole.Owner).Select(m => m.UserId).First()
+            })
+            .ToListAsync(ct);
+
+        foreach (var category in sharedCategories)
+        {
+            await db.Categories
+                .Where(c => c.Id == category.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.UserId, category.OwnerId), ct);
+        }
 
         var deleted = await db.Users
             .Where(x => x.Id == userId)

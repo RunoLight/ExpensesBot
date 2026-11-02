@@ -16,7 +16,7 @@
         <div class="form-row">
             <div class="form-group">
                 <label for="edit-category">@T.Category</label>
-                <CategorySelect Id="edit-category" Categories="Categories" @bind-Value="Form.CategoryId" />
+                <CategorySelect Id="edit-category" Categories="Categories.InBook(Form.WalletId)" @bind-Value="Form.CategoryId" />
             </div>
             <div class="form-group">
                 <label for="edit-date">@T.TransactionDate</label>
@@ -30,7 +30,7 @@
             <select id="edit-wallet"
                     class="form-control"
                     value="@(Form.WalletId?.ToString() ?? "")"
-                    @onchange="e => Form.WalletId = long.TryParse(e.Value?.ToString(), out var id) ? id : null">
+                    @onchange="e => MoveTo(long.TryParse(e.Value?.ToString(), out var id) ? id : null)">
                 <option value="">@T.PersonalTransaction</option>
                 @foreach (var wallet in Wallets)
                 {
@@ -72,7 +72,15 @@
     /// </summary>
     [Parameter, EditorRequired] public TransactionFormModel Form { get; set; } = new();
 
+    /// <summary>Every category the user can see; the form offers those of the book the entry goes into.</summary>
     [Parameter] public List<CategoryDto> Categories { get; set; } = [];
+
+    /// <summary>Another wallet (or personal): its categories apply, the picked one follows by name.</summary>
+    private void MoveTo(long? walletId)
+    {
+        Form.CategoryId = Categories.TwinIn(Form.CategoryId, walletId);
+        Form.WalletId = walletId;
+    }
     [Parameter] public List<TagDto> Tags { get; set; } = [];
 
     /// <summary>The user's shared wallets: the transaction can be moved between them and personal.</summary>

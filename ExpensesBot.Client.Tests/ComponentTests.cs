@@ -555,6 +555,26 @@ public class AboutTests : BunitContext
     }
 }
 
+public class CategoryBookTests
+{
+    private static readonly List<CategoryDto> All =
+    [
+        new(1, "Groceries", "🛒", false),
+        new(2, "groceries", "🛒", false, WalletId: 3),
+        new(3, "Cat", "🐈", false)
+    ];
+
+    [Fact]
+    public void MovingToAnotherBook_KeepsTheCategoryByName()
+    {
+        All.InBook(3).Select(c => c.Id).Should().Equal(2);
+        All.TwinIn(1, 3).Should().Be(2);
+        All.TwinIn(2, null).Should().Be(1);
+        All.TwinIn(3, 3).Should().BeNull("the wallet has no such category yet");
+        All.TwinIn(1, null).Should().Be(1);
+    }
+}
+
 public class ContextSwitchTests : BunitContext
 {
     private static readonly List<WalletDto> Wallets = [new(3, "Семья", "Owner", 2, "ABCD2345", DateTime.UtcNow)];

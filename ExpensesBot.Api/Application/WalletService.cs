@@ -100,6 +100,9 @@ public sealed class WalletService(ExpensesDbContext db, ExchangeRateProvider exc
         // The first wallet becomes where new entries go: a family budget is mostly shared.
         await DefaultWallet.SetIfUnsetAsync(db, userId, wallet.Id, ct);
 
+        // Shared categories start as a copy of the creator's.
+        await WalletBooks.SeedAsync(db, wallet.Id, userId, ct);
+
         return new WalletResponse(wallet.Id, wallet.Name, nameof(WalletRole.Owner), 1, wallet.InviteCode, wallet.CreatedAtUtc);
     }
 
@@ -155,7 +158,16 @@ public sealed class WalletService(ExpensesDbContext db, ExchangeRateProvider exc
         if (await RequireOwnerAsync(userId, walletId, ct) is { } accessError)
             return accessError;
 
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+        // Every member keeps their entries, filed under their own categories again,
+        // before the wallet's categories go with it.
+        var members = await db.WalletMembers.Where(m => m.WalletId == walletId).Select(m => m.UserId).ToListAsync(ct);
+        foreach (var member in members)
+            await WalletBooks.MoveToPersonalAsync(db, walletId, member, ct);
+
         await db.Wallets.Where(w => w.Id == walletId).ExecuteDeleteAsync(ct);
+        await transaction.CommitAsync(ct);
         return Result.Success();
     }
 
@@ -351,9 +363,7 @@ public sealed class WalletService(ExpensesDbContext db, ExchangeRateProvider exc
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-        await db.Transactions
-            .Where(t => t.WalletId == walletId && t.UserId == memberUserId)
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.WalletId, (long?)null), ct);
+        await WalletBooks.MoveToPersonalAsync(db, walletId, memberUserId, ct);
 
         await db.WalletMembers
             .Where(m => m.WalletId == walletId && m.UserId == memberUserId)

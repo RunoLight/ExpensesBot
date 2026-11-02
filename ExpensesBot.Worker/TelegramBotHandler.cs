@@ -361,8 +361,10 @@ public sealed class TelegramBotHandler(
             if (telegramUserId is not null && RecordCallback.TryParseTypeStep(data, out var typeStep))
             {
                 var stepUser = await GetOrCreateUserAsync(telegramUserId.Value, firstName, languageCode, ct);
+                var stepEntry = ReadEntryFromQuestion(callbackQuery);
                 await ShowCategoryPickerAsync(botToken, t, chatId.Value, stepUser, typeStep,
-                    ReadNoteFromQuestion(callbackQuery), messageId, null, ct);
+                    stepEntry?.Note, await ResolveWalletAsync(stepUser.Id, stepEntry?.Wallet ?? WalletChoice.Default, ct),
+                    messageId, null, ct);
                 return true;
             }
 
@@ -461,12 +463,15 @@ public sealed class TelegramBotHandler(
     {
         var user = await GetOrCreateUserAsync(telegramUserId, firstName, languageCode, ct);
         var currency = entry.Currency ?? user.EntryCurrency;
-        var guess = await GuessCategoryAsync(user.Id, entry.Note, ct);
+
+        // Categories come from the book the entry will go into: personal or the shared wallet's.
+        var walletId = await ResolveWalletAsync(user.Id, entry.Wallet, ct);
+        var guess = await GuessCategoryAsync(user.Id, walletId, entry.Note, ct);
 
         if (entry.Type is { } knownType)
         {
             var request = new RecordCallback(knownType, entry.Amount, currency, guess?.Id);
-            await ShowCategoryPickerAsync(botToken, t, chatId, user, request, entry.Note, null, replyToMessageId, ct);
+            await ShowCategoryPickerAsync(botToken, t, chatId, user, request, entry.Note, walletId, null, replyToMessageId, ct);
             return;
         }
 
@@ -505,6 +510,7 @@ public sealed class TelegramBotHandler(
         User user,
         RecordCallback request,
         string? note,
+        long? walletId,
         long? messageIdToEdit,
         long? replyToMessageId,
         CancellationToken ct)
@@ -512,13 +518,12 @@ public sealed class TelegramBotHandler(
         await using var scope = serviceProvider.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
 
-        var categories = await LoadCategoriesAsync(db, user.Id, ct);
+        var categories = await LoadCategoriesAsync(db, user.Id, walletId, ct);
         var since = clock.GetUtcNow().UtcDateTime.AddDays(-90);
 
-        var usage = await db.Transactions
+        var usage = await BookTransactions(db, user.Id, walletId)
             .AsNoTracking()
-            .Where(t => t.UserId == user.Id &&
-                        t.Type == request.Type &&
+            .Where(t => t.Type == request.Type &&
                         t.CategoryId != null &&
                         t.CreatedAtUtc >= since)
             .GroupBy(t => t.CategoryId!.Value)
@@ -560,7 +565,7 @@ public sealed class TelegramBotHandler(
         (note is not null ? $" · {note}" : "") +
         (category is not null ? $"\n📂 {category.Icon ?? "📁"} {category.Name}" : "");
 
-    private async Task<CategoryOption?> GuessCategoryAsync(long userId, string? note, CancellationToken ct)
+    private async Task<CategoryOption?> GuessCategoryAsync(long userId, long? walletId, string? note, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(note))
             return null;
@@ -568,11 +573,12 @@ public sealed class TelegramBotHandler(
         await using var scope = serviceProvider.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
 
-        var categories = await LoadCategoriesAsync(db, userId, ct);
+        var categories = await LoadCategoriesAsync(db, userId, walletId, ct);
 
-        var history = await db.Transactions
+        // In a wallet every member's notes teach the guesser.
+        var history = await BookTransactions(db, userId, walletId)
             .AsNoTracking()
-            .Where(t => t.UserId == userId && t.Note != null && t.CategoryId != null)
+            .Where(t => t.Note != null && t.CategoryId != null)
             .OrderByDescending(t => t.Id)
             .Take(200)
             .Select(t => new { t.Note, t.CategoryId })
@@ -581,13 +587,26 @@ public sealed class TelegramBotHandler(
         return CategoryGuesser.Guess(note, categories, history.Select(h => (h.Note!, h.CategoryId!.Value)));
     }
 
-    private static Task<List<CategoryOption>> LoadCategoriesAsync(ExpensesDbContext db, long userId, CancellationToken ct) =>
-        db.Categories
+    private static Task<List<CategoryOption>> LoadCategoriesAsync(ExpensesDbContext db, long userId, long? walletId, CancellationToken ct) =>
+        WalletBooks.CategoriesOf(db, userId, walletId)
             .AsNoTracking()
-            .Where(c => c.UserId == userId && !c.IsArchived)
+            .Where(c => !c.IsArchived)
             .OrderBy(c => c.Name)
             .Select(c => new CategoryOption(c.Id, c.Name, c.Icon))
             .ToListAsync(ct);
+
+    /// <summary>The transactions of one book: a wallet's (every member's) or the user's personal ones.</summary>
+    private static IQueryable<Transaction> BookTransactions(ExpensesDbContext db, long userId, long? walletId) =>
+        walletId is { } wallet
+            ? db.Transactions.Where(t => t.WalletId == wallet)
+            : db.Transactions.Where(t => t.UserId == userId && t.WalletId == null);
+
+    private async Task<long?> ResolveWalletAsync(long userId, WalletChoice choice, CancellationToken ct)
+    {
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+        return await DefaultWallet.ResolveAsync(db, userId, choice, ct);
+    }
 
     /// <summary>Texts in the user's saved language, or in their Telegram app's language before the first entry.</summary>
     private async Task<BotText> TextForAsync(long? telegramUserId, string? languageCode, CancellationToken ct)
@@ -641,13 +660,23 @@ public sealed class TelegramBotHandler(
         await using var scope = serviceProvider.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
 
-        // The id comes from a button, so check that the category is still the user's and active.
-        var category = request.CategoryId is { } categoryId
-            ? await db.Categories
-                .AsNoTracking()
-                .Where(c => c.Id == categoryId && c.UserId == user.Id && !c.IsArchived)
-                .Select(c => new CategoryOption(c.Id, c.Name, c.Icon))
+        var walletId = await DefaultWallet.ResolveAsync(db, user.Id, wallet, ct);
+
+        // The id comes from a button, so check that the user can still see the category and
+        // it's active; one from another book (the default wallet changed meanwhile) follows by name.
+        var visibleId = request.CategoryId is { } categoryId
+            ? await WalletBooks.VisibleCategories(db, user.Id)
+                .Where(c => c.Id == categoryId && !c.IsArchived)
+                .Select(c => (long?)c.Id)
                 .FirstOrDefaultAsync(ct)
+            : null;
+
+        var bookCategoryId = await WalletBooks.MapCategoryAsync(db, visibleId, user.Id, walletId, ct);
+        var category = bookCategoryId is { } bookId
+            ? await db.Categories.AsNoTracking()
+                .Where(c => c.Id == bookId)
+                .Select(c => new CategoryOption(c.Id, c.Name, c.Icon))
+                .FirstAsync(ct)
             : null;
 
         var now = clock.GetUtcNow().UtcDateTime;
@@ -661,7 +690,7 @@ public sealed class TelegramBotHandler(
             Note = note ?? t.DefaultNote(request.Type),
             OccurredAtUtc = now,
             CreatedAtUtc = now,
-            WalletId = await DefaultWallet.ResolveAsync(db, user.Id, wallet, ct)
+            WalletId = walletId
         };
 
         db.Transactions.Add(transaction);
@@ -877,6 +906,10 @@ public sealed class TelegramBotHandler(
         if (transaction.WalletId != walletId)
         {
             transaction.WalletId = walletId;
+            transaction.CategoryId = await WalletBooks.MapCategoryAsync(db, transaction.CategoryId, transaction.UserId, walletId, ct);
+            transaction.Category = transaction.CategoryId is { } movedCategory
+                ? await db.Categories.FirstAsync(c => c.Id == movedCategory, ct)
+                : null;
             await WalletNotifications.QueueTransactionAsync(db, transaction, transaction.Category?.Name,
                 clock.GetUtcNow().UtcDateTime, ct);
             await db.SaveChangesAsync(ct);

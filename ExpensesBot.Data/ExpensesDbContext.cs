@@ -37,6 +37,14 @@ public sealed class ExpensesDbContext(
         modelBuilder.HasDbFunction(typeof(ExpensesDbContext).GetMethod(nameof(Fold))!)
             .HasName(TextFoldingInterceptor.FunctionName);
 
+        // A wallet's categories go with the wallet; its transactions are moved to
+        // their authors' own categories first (WalletBooks.MoveToPersonalAsync).
+        modelBuilder.Entity<Category>()
+            .HasOne(x => x.Wallet)
+            .WithMany()
+            .HasForeignKey(x => x.WalletId)
+            .OnDelete(DeleteBehavior.Cascade);
+
         modelBuilder.Entity<Feedback>(feedback =>
         {
             feedback.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);

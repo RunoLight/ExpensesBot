@@ -251,6 +251,123 @@ public class WalletServiceTests : IDisposable
         (await db.OutboxMessages.CountAsync(m => m.UserId == member.Id)).Should().Be(1);
     }
 
+    private static async Task<long> CategoryAsync(ExpensesDbContext db, long userId, string name, long? walletId = null)
+    {
+        var category = new Category { UserId = userId, WalletId = walletId, Name = name, Icon = "🛒" };
+        db.Categories.Add(category);
+        await db.SaveChangesAsync();
+        return category.Id;
+    }
+
+    [Fact]
+    public async Task Wallet_HasOneSetOfCategories_ThatEveryMemberRecordsInto()
+    {
+        var owner = await _database.AddUserAsync(1);
+        var member = await _database.AddUserAsync(2);
+        await using var db = _database.CreateContext();
+        var ownerFood = await CategoryAsync(db, owner.Id, "Продукты");
+        var memberFood = await CategoryAsync(db, member.Id, "продукты");
+        var memberPets = await CategoryAsync(db, member.Id, "Кот");
+
+        var service = CreateService(db);
+        var wallet = (await service.CreateAsync(owner.Id, new CreateWalletRequest("Семья"), default)).Value!;
+        await service.JoinAsync(member.Id, new JoinWalletRequest(wallet.InviteCode!), default);
+
+        var categories = new CategoryService(db);
+        var shared = (await categories.GetAllAsync(member.Id, default)).Where(c => c.WalletId == wallet.Id).ToList();
+        shared.Select(c => c.Name).Should().Contain("Продукты", "the wallet starts with the creator's categories");
+
+        // Older clients and the bot may still send a personal category: it follows by name.
+        var transactions = new TransactionService(db, new FixedTimeProvider(Now));
+        var fromOwner = (await transactions.CreateAsync(owner.Id, new CreateTransactionRequest(100_000, "AMD", ownerFood, null, null, WalletId: wallet.Id), default)).Value!;
+        var fromMember = (await transactions.CreateAsync(member.Id, new CreateTransactionRequest(50_000, "AMD", memberFood, null, null, WalletId: wallet.Id), default)).Value!;
+        var pets = (await transactions.CreateAsync(member.Id, new CreateTransactionRequest(9_000, "AMD", memberPets, null, null, WalletId: wallet.Id), default)).Value!;
+
+        var walletFood = shared.Single(c => c.Name == "Продукты").Id;
+        fromOwner.CategoryId.Should().Be(walletFood);
+        fromMember.CategoryId.Should().Be(walletFood, "the same name, whoever recorded it");
+        (await db.Categories.SingleAsync(c => c.Id == pets.CategoryId)).WalletId.Should().Be(wallet.Id, "a missing one is added to the wallet");
+
+        var summaries = new SummaryService(db, new ExchangeRateProvider(db, new FixedTimeProvider(Now)), new FixedTimeProvider(Now));
+        var summary = (await summaries.GetAsync(owner.Id, "all", "AMD", null, null, default, wallet.Id))!;
+        summary.ByCategory.Single(c => c.CategoryId == walletFood).TotalAmountMinor.Should().Be(150_000);
+
+        (await categories.UpdateAsync(member.Id, walletFood, new("Еда", null), default)).IsSuccess.Should().BeTrue("any member edits the wallet's categories");
+    }
+
+    [Fact]
+    public async Task Leaving_MovesTheMembersEntriesBackToTheirOwnCategories()
+    {
+        var owner = await _database.AddUserAsync(1);
+        var member = await _database.AddUserAsync(2);
+        await using var db = _database.CreateContext();
+        await CategoryAsync(db, owner.Id, "Кафе");
+        var service = CreateService(db);
+        var wallet = (await service.CreateAsync(owner.Id, new CreateWalletRequest("Семья"), default)).Value!;
+        await service.JoinAsync(member.Id, new JoinWalletRequest(wallet.InviteCode!), default);
+        var cafe = await db.Categories.Where(c => c.WalletId == wallet.Id && c.Name == "Кафе").Select(c => c.Id).SingleAsync();
+
+        var transactions = new TransactionService(db, new FixedTimeProvider(Now));
+        var entry = (await transactions.CreateAsync(member.Id, new CreateTransactionRequest(5_000, "AMD", cafe, null, null, WalletId: wallet.Id), default)).Value!;
+
+        await service.LeaveAsync(member.Id, wallet.Id, default);
+
+        var moved = await db.Transactions.Include(t => t.Category).AsNoTracking().SingleAsync(t => t.Id == entry.Id);
+        moved.WalletId.Should().BeNull();
+        moved.Category!.Name.Should().Be("Кафе");
+        moved.Category.UserId.Should().Be(member.Id);
+        moved.Category.WalletId.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task DeletingTheWallet_KeepsEveryMembersEntriesCategorised()
+    {
+        var owner = await _database.AddUserAsync(1);
+        var member = await _database.AddUserAsync(2);
+        await using var db = _database.CreateContext();
+        await CategoryAsync(db, owner.Id, "Кафе");
+        var service = CreateService(db);
+        var wallet = (await service.CreateAsync(owner.Id, new CreateWalletRequest("Семья"), default)).Value!;
+        await service.JoinAsync(member.Id, new JoinWalletRequest(wallet.InviteCode!), default);
+        var cafe = await db.Categories.Where(c => c.WalletId == wallet.Id && c.Name == "Кафе").Select(c => c.Id).SingleAsync();
+        var transactions = new TransactionService(db, new FixedTimeProvider(Now));
+        await transactions.CreateAsync(owner.Id, new CreateTransactionRequest(5_000, "AMD", cafe, null, null, WalletId: wallet.Id), default);
+        await transactions.CreateAsync(member.Id, new CreateTransactionRequest(7_000, "AMD", cafe, null, null, WalletId: wallet.Id), default);
+
+        (await service.DeleteAsync(owner.Id, wallet.Id, default)).IsSuccess.Should().BeTrue();
+
+        var entries = await db.Transactions.Include(t => t.Category).AsNoTracking().ToListAsync();
+        entries.Should().HaveCount(2).And.OnlyContain(t => t.WalletId == null && t.Category != null && t.Category.UserId == t.UserId);
+        (await db.Categories.AnyAsync(c => c.WalletId != null)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task OldWallets_GetCategoriesOnce()
+    {
+        var owner = await _database.AddUserAsync(1);
+        var member = await _database.AddUserAsync(2);
+        await using var db = _database.CreateContext();
+        var ownerFood = await CategoryAsync(db, owner.Id, "Продукты");
+        var memberFood = await CategoryAsync(db, member.Id, "Продукты");
+        var wallet = new Wallet { Name = "Семья", InviteCode = "ABCD2345", CreatedAtUtc = Now };
+        wallet.Members.AddRange([
+            new WalletMember { UserId = owner.Id, Role = WalletRole.Owner, JoinedAtUtc = Now },
+            new WalletMember { UserId = member.Id, JoinedAtUtc = Now }]);
+        db.Wallets.Add(wallet);
+        await db.SaveChangesAsync();
+        db.Transactions.AddRange(
+            new Transaction { UserId = owner.Id, WalletId = wallet.Id, CategoryId = ownerFood, AmountMinor = 1, Currency = "AMD" },
+            new Transaction { UserId = member.Id, WalletId = wallet.Id, CategoryId = memberFood, AmountMinor = 2, Currency = "AMD" });
+        await db.SaveChangesAsync();
+
+        (await WalletBooks.UpgradeWalletsAsync(db, default)).Should().Be(1);
+        (await WalletBooks.UpgradeWalletsAsync(db, default)).Should().Be(0, "running it again changes nothing");
+
+        var categoryIds = await db.Transactions.Select(t => t.CategoryId).Distinct().ToListAsync();
+        categoryIds.Should().ContainSingle();
+        (await db.Categories.SingleAsync(c => c.Id == categoryIds[0])).WalletId.Should().Be(wallet.Id);
+    }
+
     [Fact]
     public async Task FirstWallet_BecomesTheDefault_ForTheCreatorAndForWhoeverJoins()
     {

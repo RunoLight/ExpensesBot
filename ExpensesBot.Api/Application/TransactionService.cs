@@ -231,20 +231,6 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
         if (transaction is null)
             return Error.NotFound();
 
-        Category? category = null;
-        if (request.CategoryId.HasValue)
-        {
-            // An archived category may be kept if the transaction already uses it.
-            category = await db.Categories.FirstOrDefaultAsync(
-                x => x.Id == request.CategoryId.Value &&
-                     x.UserId == userId &&
-                     (!x.IsArchived || x.Id == transaction.CategoryId),
-                ct);
-
-            if (category is null)
-                return Error.Validation(t => t.CategoryUnavailable);
-        }
-
         // 0 moves it out of any wallet; another id moves it into a wallet the user belongs to.
         var movedIntoWallet = false;
         if (request.WalletId is { } requestedWallet)
@@ -259,6 +245,17 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
 
             movedIntoWallet = targetWallet is not null && targetWallet != transaction.WalletId;
             transaction.WalletId = targetWallet;
+        }
+
+        // The category comes from the transaction's (possibly new) book; an archived
+        // one may be kept if the transaction already uses it.
+        Category? category = null;
+        if (request.CategoryId is { } categoryId)
+        {
+            category = await ResolveCategoryAsync(userId, categoryId, transaction.WalletId, keepId: transaction.CategoryId, ct);
+
+            if (category is null)
+                return Error.Validation(t => t.CategoryUnavailable);
         }
 
         transaction.AmountMinor = request.AmountMinor;
@@ -291,6 +288,25 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
 
         await db.SaveChangesAsync(ct);
         return ToResponse(transaction, category?.Name);
+    }
+
+    /// <summary>
+    /// The category to file a transaction under in the given book (personal or a
+    /// wallet's): the requested one when it's in that book, or its same-named twin
+    /// there when the client sent one from another book the user can see — the
+    /// form of an older client, or an entry moving between books. Null when the
+    /// user can't see the category or it's archived (unless it's <paramref name="keepId"/>).
+    /// </summary>
+    private async Task<Category?> ResolveCategoryAsync(long userId, long categoryId, long? walletId, long? keepId, CancellationToken ct)
+    {
+        var category = await WalletBooks.VisibleCategories(db, userId)
+            .FirstOrDefaultAsync(x => x.Id == categoryId && (!x.IsArchived || x.Id == keepId), ct);
+
+        if (category is null || category.WalletId == walletId)
+            return category;
+
+        var twinId = await WalletBooks.MapCategoryAsync(db, category.Id, userId, walletId, ct);
+        return await db.Categories.FirstAsync(x => x.Id == twinId, ct);
     }
 
     public async Task<Result> DeleteAsync(long userId, long id, CancellationToken ct)
@@ -369,22 +385,20 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
         if (occurredAt.Kind == DateTimeKind.Local)
             return Error.Validation(t => t.DateNotUtc);
 
-        Category? category = null;
-        if (request.CategoryId is not null)
-        {
-            category = await db.Categories.AsNoTracking().FirstOrDefaultAsync(
-                x => x.Id == request.CategoryId && x.UserId == userId && !x.IsArchived,
-                ct);
-
-            if (category is null)
-                return Error.Validation(t => t.CategoryUnavailable);
-        }
-
         // Recording into a shared wallet requires being its member.
         if (request.WalletId is { } walletId &&
             !await db.WalletMembers.AnyAsync(m => m.WalletId == walletId && m.UserId == userId, ct))
         {
             return Error.Validation(t => t.NotWalletMember);
+        }
+
+        Category? category = null;
+        if (request.CategoryId is { } categoryId)
+        {
+            category = await ResolveCategoryAsync(userId, categoryId, request.WalletId, keepId: null, ct);
+
+            if (category is null)
+                return Error.Validation(t => t.CategoryUnavailable);
         }
 
         var transaction = new Transaction

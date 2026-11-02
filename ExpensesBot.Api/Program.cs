@@ -71,9 +71,11 @@ var app = builder.Build();
 // works without running `dotnet ef database update` by hand.
 using (var scope = app.Services.CreateScope())
 {
-    scope.ServiceProvider
-        .GetRequiredService<ExpensesDbContext>()
-        .Database.Migrate();
+    var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+    db.Database.Migrate();
+
+    // Wallets from before wallets had their own categories get them once.
+    await WalletBooks.UpgradeWalletsAsync(db, CancellationToken.None);
 }
 
 app.UseSerilogRequestLogging();

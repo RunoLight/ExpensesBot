@@ -14,8 +14,9 @@ public sealed class ExpensesApiClient(HttpClient http)
     public async Task<List<CategoryDto>> GetCategoriesAsync(CancellationToken ct = default) =>
         await GetAsync<List<CategoryDto>>("api/v1/categories", ct) ?? [];
 
-    public Task<CategoryDto> CreateCategoryAsync(string name, string? icon = null, CancellationToken ct = default) =>
-        SendAsync<CategoryDto>(HttpMethod.Post, "api/v1/categories", new { Name = name, Icon = icon }, ct);
+    /// <param name="walletId">A shared wallet to create it in; null for a personal category.</param>
+    public Task<CategoryDto> CreateCategoryAsync(string name, string? icon = null, long? walletId = null, CancellationToken ct = default) =>
+        SendAsync<CategoryDto>(HttpMethod.Post, "api/v1/categories", new { Name = name, Icon = icon, WalletId = walletId }, ct);
 
     public Task<CategoryDto> UpdateCategoryAsync(long id, string name, string? icon, CancellationToken ct = default) =>
         SendAsync<CategoryDto>(HttpMethod.Put, $"api/v1/categories/{id}", new { Name = name, Icon = icon }, ct);
