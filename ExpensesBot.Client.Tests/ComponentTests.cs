@@ -591,6 +591,88 @@ public class CategoryBookTests
     }
 }
 
+public class AccountsTests : BunitContext
+{
+    private static readonly List<AccountDto> All =
+    [
+        new(1, "Ameria card", "card", "AMD", 0, 150_000_00, 150_000_00, false, null),
+        new(2, "Dollars", "cash", "USD", 0, 500_00, 190_000_00, false, null),
+        new(3, "Old card", "card", "AMD", 0, 0, 0, true, null)
+    ];
+
+    [Fact]
+    public void ShowsBalancesAndTheTotalOfActiveAccounts()
+    {
+        var cut = Render<Accounts>(p => p
+            .Add(x => x.Items, All)
+            .Add(x => x.AllAccounts, All)
+            .Add(x => x.DisplayCurrency, "AMD"));
+
+        cut.Find(".accounts__total strong").TextContent.Should().Be($"{Money.Format(340_000_00)} AMD", "the archived one isn't counted");
+        cut.FindAll(".list-row").Should().HaveCount(3);
+        cut.Markup.Should().Contain($"≈ {Money.Format(190_000_00)} AMD", "a foreign balance shows its value in the display currency");
+    }
+
+    [Fact]
+    public void Exchange_AsksForTheReceivedAmount_AndSendsTheTransfer()
+    {
+        TransferForm? sent = null;
+        var cut = Render<Accounts>(p => p
+            .Add(x => x.Items, All)
+            .Add(x => x.AllAccounts, All)
+            .Add(x => x.OnTransfer, form =>
+            {
+                sent = form;
+                return Task.FromResult(true);
+            }));
+
+        cut.Find("button[title='Transfer between accounts']").Click();
+        cut.Find("select#transfer-from").Change("2");
+        cut.Find("select#transfer-to").Change("1");
+        cut.Find("#transfer-amount").Change("100");
+        cut.Find("#transfer-received").Change("38500");
+        cut.Find("form").Submit();
+
+        sent.Should().NotBeNull();
+        (sent!.FromAccountId, sent.ToAccountId, sent.Amount, sent.ReceivedAmount).Should().Be((2L, 1L, 100d, 38500d));
+        cut.FindAll("select#transfer-from").Should().BeEmpty("the form closes after a successful transfer");
+    }
+
+    [Fact]
+    public void TransfersWithTheSameIdsAsAccounts_RenderAndUpdate()
+    {
+        var cut = Render<Accounts>(p => p
+            .Add(x => x.Items, All)
+            .Add(x => x.AllAccounts, All)
+            .Add(x => x.Transfers, [new TransferDto(1, 2, 1, 100_00, 38_500_00, null, DateTime.UtcNow)]));
+
+        // Re-rendering diffs keyed rows: duplicate keys among siblings would throw here.
+        cut.FindAll("button[title='Reconcile with the bank']")[0].Click();
+
+        cut.Find(".accounts__transfers").TextContent.Should().Contain("Dollars → Ameria card");
+    }
+
+    [Fact]
+    public void Reconcile_SendsTheBankBalance()
+    {
+        AccountReconcile? sent = null;
+        var cut = Render<Accounts>(p => p
+            .Add(x => x.Items, All)
+            .Add(x => x.AllAccounts, All)
+            .Add(x => x.OnReconcile, r =>
+            {
+                sent = r;
+                return Task.FromResult(true);
+            }));
+
+        cut.FindAll("button[title='Reconcile with the bank']")[0].Click();
+        cut.Find("#reconcile-amount").Change("149000");
+        cut.Find("form.account-reconcile").Submit();
+
+        sent.Should().Be(new AccountReconcile(1, 149_000_00));
+    }
+}
+
 public class ContextSwitchTests : BunitContext
 {
     private static readonly List<WalletDto> Wallets = [new(3, "Семья", "Owner", 2, "ABCD2345", DateTime.UtcNow)];

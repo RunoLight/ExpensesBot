@@ -22,4 +22,5 @@ public sealed record TransactionDto(
     string? ConvertedCurrency = null,
     long? AuthorId = null,
     string? AuthorName = null,
-    string? CategoryIcon = null);
+    string? CategoryIcon = null,
+    long? AccountId = null);

@@ -39,6 +39,21 @@
             </select>
         }
 
+        @if (Accounts.Count > 0)
+        {
+            <label for="account">@T.AccountLabel</label>
+            <select id="account"
+                    class="form-control"
+                    value="@(Form.AccountId?.ToString() ?? "")"
+                    @onchange="e => Form.AccountId = long.TryParse(e.Value?.ToString(), out var id) ? id : null">
+                <option value="">@T.NoAccount</option>
+                @foreach (var account in Accounts)
+                {
+                    <option value="@account.Id">@account.Icon @account.Name (@account.Currency)</option>
+                }
+            </select>
+        }
+
         <label for="note">@T.Note</label>
         <InputText id="note" class="form-control" @bind-Value="Form.Note" placeholder="@T.NotePlaceholder" />
 
@@ -61,6 +76,9 @@
     [Parameter, EditorRequired] public TransactionFormModel Form { get; set; } = new();
     /// <summary>Every category the user can see; the form offers those of the book the entry goes into.</summary>
     [Parameter] public List<CategoryDto> Categories { get; set; } = [];
+
+    /// <summary>Active accounts the entry can be recorded to; the choice is shown only when there are some.</summary>
+    [Parameter] public List<AccountDto> Accounts { get; set; } = [];
 
     /// <summary>Another wallet (or personal): its categories apply, the picked one follows by name.</summary>
     private void MoveTo(long? walletId)

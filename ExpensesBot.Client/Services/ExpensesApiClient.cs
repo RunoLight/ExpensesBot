@@ -50,6 +50,7 @@ public sealed class ExpensesApiClient(HttpClient http)
         long? walletId = null,
         string? idempotencyKey = null,
         DateTime? occurredAtUtc = null,
+        long? accountId = null,
         CancellationToken ct = default) =>
         SendAsync<TransactionDto>(HttpMethod.Post, "api/v1/transactions", new
         {
@@ -60,7 +61,8 @@ public sealed class ExpensesApiClient(HttpClient http)
             Note = note,
             Type = type,
             TagIds = tagIds?.ToList(),
-            WalletId = walletId
+            WalletId = walletId,
+            AccountId = accountId
         }, ct, idempotencyKey);
 
     public Task<TransactionDto> UpdateTransactionAsync(
@@ -73,6 +75,7 @@ public sealed class ExpensesApiClient(HttpClient http)
         DateTime? occurredAtUtc = null,
         IEnumerable<long>? tagIds = null,
         long? walletId = null,
+        long? accountId = null,
         CancellationToken ct = default) =>
         SendAsync<TransactionDto>(HttpMethod.Put, $"api/v1/transactions/{id}", new
         {
@@ -83,9 +86,62 @@ public sealed class ExpensesApiClient(HttpClient http)
             Type = type,
             OccurredAtUtc = occurredAtUtc,
             TagIds = tagIds?.ToList(),
-            // The API reads 0 as "personal" and a missing value as "leave it".
-            WalletId = walletId ?? 0
+            // The API reads 0 as "personal" / "no account" and a missing value as "leave it".
+            WalletId = walletId ?? 0,
+            AccountId = accountId ?? 0
         }, ct);
+
+    // Accounts and transfers
+
+    /// <summary>Every account the user can use, with balances; the total is in <paramref name="currency"/>.</summary>
+    public async Task<AccountsDto> GetAccountsAsync(string currency, CancellationToken ct = default) =>
+        await GetAsync<AccountsDto>($"api/v1/accounts?currency={Uri.EscapeDataString(currency)}", ct) ?? AccountsDto.Empty(currency);
+
+    public Task<AccountDto> CreateAccountAsync(string name, string kind, string currency, long openingBalanceMinor, long? walletId,
+        CancellationToken ct = default) =>
+        SendAsync<AccountDto>(HttpMethod.Post, "api/v1/accounts", new
+        {
+            Name = name,
+            Kind = kind,
+            Currency = currency,
+            OpeningBalanceMinor = openingBalanceMinor,
+            WalletId = walletId
+        }, ct);
+
+    public Task<AccountDto> UpdateAccountAsync(long id, string name, string kind, long openingBalanceMinor, bool isArchived,
+        CancellationToken ct = default) =>
+        SendAsync<AccountDto>(HttpMethod.Put, $"api/v1/accounts/{id}", new
+        {
+            Name = name,
+            Kind = kind,
+            OpeningBalanceMinor = openingBalanceMinor,
+            IsArchived = isArchived
+        }, ct);
+
+    public Task DeleteMoneyAccountAsync(long id, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Delete, $"api/v1/accounts/{id}", null, ct);
+
+    /// <summary>The balance the bank actually shows; the server records the difference as a correction.</summary>
+    public Task<AccountDto> ReconcileAccountAsync(long id, long balanceMinor, CancellationToken ct = default) =>
+        SendAsync<AccountDto>(HttpMethod.Post, $"api/v1/accounts/{id}/reconcile", new { BalanceMinor = balanceMinor }, ct);
+
+    public async Task<List<TransferDto>> GetTransfersAsync(int limit = 20, CancellationToken ct = default) =>
+        await GetAsync<List<TransferDto>>($"api/v1/transfers?limit={limit}", ct) ?? [];
+
+    /// <param name="toAmountMinor">What arrived, for an exchange; null uses the day's central bank rate.</param>
+    public Task<TransferDto> CreateTransferAsync(long fromAccountId, long toAccountId, long fromAmountMinor, long? toAmountMinor,
+        string? note, CancellationToken ct = default) =>
+        SendAsync<TransferDto>(HttpMethod.Post, "api/v1/transfers", new
+        {
+            FromAccountId = fromAccountId,
+            ToAccountId = toAccountId,
+            FromAmountMinor = fromAmountMinor,
+            ToAmountMinor = toAmountMinor,
+            Note = note
+        }, ct);
+
+    public Task DeleteTransferAsync(long id, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Delete, $"api/v1/transfers/{id}", null, ct);
 
     public Task DeleteTransactionAsync(long id, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Delete, $"api/v1/transactions/{id}", null, ct);

@@ -39,6 +39,7 @@ The Blazor client is plain Razor components and two stylesheets: no CSS framewor
 | Component | Purpose |
 |---|---|
 | `AppHeader` | Title, help and the profile button (showing the display currency) |
+| `Accounts` | Accounts of the shown book with balances and the total, ⇄ transfers (exchange with two amounts), ⚖️ reconciling with the bank, recent transfers and corrections |
 | `ContextSwitch` | “👤 Mine · 👥 Family”: whose entries the summary, charts and history show (and where new ones go); hidden without wallets |
 | `ProfileModal` | Display and entry currencies, where new entries go, “💡 Suggest an idea” (opens `FeedbackModal`), language, theme, CSV import and export, account deletion; at the bottom the open-source note, links to the repository and to issues for feedback, and the app and server versions |
 | `TabBar` | History / Charts / Planning / Manage sections under the add form |

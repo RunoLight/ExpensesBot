@@ -30,6 +30,7 @@
                          OnMonthChanged="ChangeSummaryMonthAsync" />
 
             <TransactionForm Form="form"
+                             Accounts="UsableAccounts"
                              Categories="categories"
                              Tags="tags"
                              Wallets="wallets"
@@ -45,6 +46,21 @@
 
             @switch (tab)
             {
+                case TabAccounts:
+                    <Accounts Items="accounts.Accounts.Where(a => a.WalletId == viewWalletId).ToList()"
+                              AllAccounts="accounts.Accounts"
+                              Transfers="transfers"
+                              DisplayCurrency="@accounts.Currency"
+                              UsesFallbackRates="accounts.UsesFallbackRates"
+                              Saving="saving"
+                              OnCreate="CreateMoneyAccountAsync"
+                              OnUpdate="UpdateMoneyAccountAsync"
+                              OnDelete="DeleteMoneyAccountAsync"
+                              OnReconcile="ReconcileMoneyAccountAsync"
+                              OnTransfer="TransferAsync"
+                              OnDeleteTransfer="DeleteTransferAsync" />
+                    break;
+
                 case TabCharts:
                     <CategoryBreakdown CategoryRows="summary.ByCategory" PeriodRows="summary.ByPeriod" Categories="categories" />
                     @if (summary.ByCategory.Count == 0)
@@ -165,6 +181,7 @@
 
         case Dialog.Edit when editing is not null:
             <EditModal Form="editForm"
+                       Accounts="UsableAccounts"
                        IsAuthor="@(editing.AuthorId is null || editing.AuthorId == currentUserId)"
                        Categories="categories"
                        Tags="tags"
@@ -182,6 +199,7 @@
     // Sections under the add form; the history is the default.
     private const string TabHistory = "history";
     private const string TabCharts = "charts";
+    private const string TabAccounts = "accounts";
     private const string TabPlanning = "planning";
     private const string TabManage = "manage";
 
@@ -204,6 +222,8 @@
     private int historyRequest;
     private List<RecurringTransactionDto> recurringTransactions = [];
     private List<BudgetDto> budgets = [];
+    private AccountsDto accounts = AccountsDto.Empty("AMD");
+    private List<TransferDto> transfers = [];
     private List<GoalDto> goals = [];
     private List<TagDto> tags = [];
     private List<ExchangeRateDto> rates = [];
@@ -306,9 +326,10 @@
             var tagsTask = Api.GetTagsAsync();
             var ratesTask = Api.GetExchangeRatesAsync();
             var walletsTask = Api.GetWalletsAsync();
+            var accountsTask = ReloadAccountsAsync();
 
             await Task.WhenAll(categoriesTask, transactionsTask, summaryTask, recurringTask,
-                budgetsTask, goalsTask, tagsTask, ratesTask, walletsTask);
+                budgetsTask, goalsTask, tagsTask, ratesTask, walletsTask, accountsTask);
 
             categories = categoriesTask.Result;
             if (historyVersion == historyRequest)
@@ -340,6 +361,7 @@
     private (string Value, string Label)[] Tabs() =>
     [
         (TabHistory, T.History),
+        (TabAccounts, T.Accounts),
         (TabCharts, T.Charts),
         (TabPlanning, T.Planning),
         (TabManage, T.Manage)
@@ -352,7 +374,67 @@
     /// transactions (budget spending, goal savings). Categories, tags, wallets and rates stay.
     /// </summary>
     private Task ReloadTransactionDataAsync() =>
-        Task.WhenAll(ReloadHistoryAsync(), ReloadSummaryAsync(), ReloadBudgetsAndGoalsAsync());
+        Task.WhenAll(ReloadHistoryAsync(), ReloadSummaryAsync(), ReloadBudgetsAndGoalsAsync(), ReloadAccountsAsync());
+
+    /// <summary>Balances change with every entry recorded to an account, and with transfers.</summary>
+    private async Task ReloadAccountsAsync()
+    {
+        var accountsTask = Api.GetAccountsAsync(currency);
+        var transfersTask = Api.GetTransfersAsync();
+        await Task.WhenAll(accountsTask, transfersTask);
+
+        accounts = accountsTask.Result;
+        transfers = transfersTask.Result;
+    }
+
+    /// <summary>Accounts an entry can be recorded to: any active one, personal or a wallet's.</summary>
+    private List<AccountDto> UsableAccounts => accounts.Accounts.Where(a => !a.IsArchived).ToList();
+
+    private Task<bool> CreateMoneyAccountAsync(AccountForm form) =>
+        RunAsync(async () =>
+        {
+            await Api.CreateAccountAsync(form.Name, form.Kind, form.Currency, Money.ToMinor(form.OpeningBalance), viewWalletId);
+            await ReloadAccountsAsync();
+        }, T.ErrorAccounts);
+
+    private Task<bool> UpdateMoneyAccountAsync(AccountUpdate update, bool archived) =>
+        RunAsync(async () =>
+        {
+            await Api.UpdateAccountAsync(update.AccountId, update.Form.Name, update.Form.Kind,
+                Money.ToMinor(update.Form.OpeningBalance), archived);
+            await ReloadAccountsAsync();
+        }, T.ErrorAccounts);
+
+    private Task DeleteMoneyAccountAsync(long id) =>
+        RunAsync(async () =>
+        {
+            await Api.DeleteMoneyAccountAsync(id);
+            await ReloadAccountsAsync();
+        }, T.ErrorAccounts);
+
+    private Task<bool> ReconcileMoneyAccountAsync(AccountReconcile reconcile) =>
+        RunAsync(async () =>
+        {
+            await Api.ReconcileAccountAsync(reconcile.AccountId, reconcile.BalanceMinor);
+            await ReloadAccountsAsync();
+        }, T.ErrorAccounts);
+
+    private Task<bool> TransferAsync(TransferForm transfer) =>
+        RunAsync(async () =>
+        {
+            await Api.CreateTransferAsync(transfer.FromAccountId!.Value, transfer.ToAccountId!.Value,
+                Money.ToMinor(transfer.Amount),
+                transfer.ReceivedAmount > 0 ? Money.ToMinor(transfer.ReceivedAmount) : null,
+                transfer.Note);
+            await ReloadAccountsAsync();
+        }, T.ErrorTransfer);
+
+    private Task DeleteTransferAsync(long id) =>
+        RunAsync(async () =>
+        {
+            await Api.DeleteTransferAsync(id);
+            await ReloadAccountsAsync();
+        }, T.ErrorTransfer);
 
     private async Task ReloadBudgetsAndGoalsAsync()
     {
@@ -542,7 +624,7 @@
         {
             await Api.SetDisplayCurrencyAsync(value);
             currency = value;
-            await Task.WhenAll(ReloadSummaryAsync(), ReloadHistoryAsync());
+            await Task.WhenAll(ReloadSummaryAsync(), ReloadHistoryAsync(), ReloadAccountsAsync());
         }, T.ErrorChangeCurrency);
 
     /// <summary>The currency new entries get here and in the bot when none is named.</summary>
@@ -582,10 +664,14 @@
                 selectedTagIds.Count > 0 ? selectedTagIds.ToList() : null,
                 form.WalletId,
                 form.IdempotencyKey,
-                form.OccurredAtUtcFor());
+                form.OccurredAtUtcFor(),
+                form.AccountId);
 
             selectedTagIds.Clear();
-            form = new TransactionFormModel { Currency = form.Currency, Type = form.Type, WalletId = form.WalletId };
+            form = new TransactionFormModel
+            {
+                Currency = form.Currency, Type = form.Type, WalletId = form.WalletId, AccountId = form.AccountId
+            };
             await ReloadTransactionDataAsync();
         }, T.ErrorSaveTransaction);
     }
@@ -602,7 +688,8 @@
             Type = transaction.Type,
             Date = transaction.OccurredAtUtc.ToLocalTime().Date,
             TagIds = transaction.TransactionTags?.Select(tt => tt.TagId).ToHashSet() ?? [],
-            WalletId = transaction.WalletId
+            WalletId = transaction.WalletId,
+            AccountId = transaction.AccountId
         };
         dialog = Dialog.Edit;
     }
@@ -616,7 +703,7 @@
         {
             await Api.UpdateTransactionAsync(
                 original.Id, amountMinor, editForm.Currency, editForm.CategoryId, editForm.Note, editForm.Type,
-                editForm.OccurredAtUtcFor(original.OccurredAtUtc), editForm.TagIds, editForm.WalletId);
+                editForm.OccurredAtUtcFor(original.OccurredAtUtc), editForm.TagIds, editForm.WalletId, editForm.AccountId);
 
             CloseDialog();
             await ReloadTransactionDataAsync();

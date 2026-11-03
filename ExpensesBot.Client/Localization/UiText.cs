@@ -290,6 +290,44 @@ public sealed class UiText
     public string Sections => Pick("Sections", "Разделы");
     public string Charts => Pick("Charts", "Графики");
     public string Planning => Pick("Planning", "Планы");
+
+    // Accounts
+
+    public string Accounts => Pick("Accounts", "Счета");
+    public string NewAccount => Pick("New account", "Новый счёт");
+    public string CreateAccount => Pick("Add account", "Добавить счёт");
+    public string AccountsIntro => Pick(
+        "Add where your money is — cash, cards, deposits — and pick the account when recording: the balances follow. Transfers between accounts and currency exchange aren't counted as spending.",
+        "Добавьте, где лежат деньги — наличные, карты, вклады — и выбирайте счёт при записи: остатки будут считаться сами. Переводы между счетами и обмен валюты не считаются тратами.");
+    public string TotalBalance => Pick("Total", "Всего");
+    public string AccountKind => Pick("Kind", "Вид");
+    public string KindCash => Pick("Cash", "Наличные");
+    public string KindCard => Pick("Card", "Карта");
+    public string KindDeposit => Pick("Deposit", "Вклад");
+    public string KindOther => Pick("Other", "Другое");
+    public string AccountNamePlaceholder => Pick("Ameriabank card", "Карта Америабанка");
+    public string OpeningBalance => Pick("Balance before the first entry", "Остаток до первой записи");
+    public string ArchiveAccount => Pick("Archived: hidden from forms and the total", "В архиве: скрыт из форм и из итога");
+    public string Reconcile => Pick("Reconcile with the bank", "Сверить с банком");
+    public string ActualBalance(string currency) => Pick($"What the bank shows, {currency}", $"Сколько показывает банк, {currency}");
+    public string ReconcileHint => Pick("The difference is recorded as a correction, not as spending.",
+        "Разница запишется как корректировка, а не как трата.");
+    public string NewTransfer => Pick("Transfer between accounts", "Перевод между счетами");
+    public string TransferFrom => Pick("From", "Откуда");
+    public string TransferTo => Pick("To", "Куда");
+    public string Received(string currency) => Pick($"Received, {currency}", $"Получено, {currency}");
+    public string ExchangeHint => Pick("Leave “Received” at 0 to use the central bank's rate of the day.",
+        "Оставьте «Получено» равным 0 — посчитаем по курсу ЦБ на сегодня.");
+    public string Transfer => Pick("Transfer", "Перевести");
+    public string RecentTransfers => Pick("Transfers and corrections", "Переводы и корректировки");
+    public string ConfirmDeleteAccountOf(string name) => Pick(
+        $"Delete the account “{name}”? Its entries stay, without an account.",
+        $"Удалить счёт «{name}»? Операции останутся, но без счёта.");
+    public string ConfirmDeleteTransfer => Pick("Delete this transfer?", "Удалить этот перевод?");
+    public string AccountLabel => Pick("Account", "Счёт");
+    public string NoAccount => Pick("— not specified", "— не указан");
+    public string ErrorAccounts => Pick("Couldn't save the account", "Не удалось сохранить счёт");
+    public string ErrorTransfer => Pick("Couldn't make the transfer", "Не удалось сделать перевод");
     public string Manage => Pick("Manage", "Управление");
     public string NoChartData => Pick("No expenses in this period", "Нет расходов за этот период");
     public string NoChartDataHint => Pick("Pick another period above or add an expense.",
