@@ -141,6 +141,11 @@ public static class WalletBooks
             ? db.WalletMembers.AnyAsync(m => m.WalletId == wallet && m.UserId == userId, ct)
             : Task.FromResult(true);
 
+    public static IQueryable<Account> VisibleAccounts(ExpensesDbContext db, long userId) =>
+        db.Accounts.Where(x =>
+            (x.WalletId == null && x.UserId == userId) ||
+            (x.WalletId != null && db.WalletMembers.Any(m => m.WalletId == x.WalletId && m.UserId == userId)));
+
     public static IQueryable<Budget> VisibleBudgets(ExpensesDbContext db, long userId) =>
         db.Budgets.Where(x =>
             (x.WalletId == null && x.UserId == userId) ||

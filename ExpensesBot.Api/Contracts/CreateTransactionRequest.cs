@@ -24,7 +24,8 @@ public sealed record CreateTransactionRequest(
     string? Note,
     TransactionType Type = TransactionType.Expense,
     List<long>? TagIds = null,
-    long? WalletId = null);
+    long? WalletId = null,
+    long? AccountId = null);
 
 /// <param name="OccurredAtUtc">New date, or null to keep it.</param>
 /// <param name="TagIds">The complete new set of tags, or null to keep them.</param>
@@ -32,6 +33,7 @@ public sealed record CreateTransactionRequest(
 /// Moves the transaction: a shared wallet's id, or 0 for personal. Null (or
 /// absent, as from older clients) leaves it where it is.
 /// </param>
+/// <param name="AccountId">The account it was paid from or into, 0 for none, null to keep it.</param>
 public sealed record UpdateTransactionRequest(
     long AmountMinor,
     string Currency,
@@ -40,4 +42,5 @@ public sealed record UpdateTransactionRequest(
     TransactionType? Type = null,
     DateTime? OccurredAtUtc = null,
     List<long>? TagIds = null,
-    long? WalletId = null);
+    long? WalletId = null,
+    long? AccountId = null);

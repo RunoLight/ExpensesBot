@@ -30,6 +30,12 @@ public sealed class ErrorText
 
     public string UnknownWalletAlertMode => Pick("Choose “each”, “digest” or “off”.", "Выберите «each», «digest» или «off».");
 
+    // Accounts
+
+    public string UnknownAccountKind => Pick("Account kinds: cash, card, deposit, other.", "Виды счетов: cash, card, deposit, other.");
+    public string AccountUnavailable => Pick("Pick an active account you can use.", "Выберите активный доступный счёт.");
+    public string TransferToSameAccount => Pick("Pick two different accounts.", "Выберите два разных счёта.");
+
     // Feedback
 
     public string FeedbackEmpty => Pick("Write a few words about your idea or the problem.",

@@ -136,6 +136,46 @@ public sealed class ProfileService(ExpensesDbContext db)
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.UserId, category.OwnerId), ct);
         }
 
+        // Likewise their accounts in other people's wallets, and every transfer touching a wallet's
+        // account: deleting those with the user would change the family's balances.
+        var sharedAccounts = await db.Accounts
+            .Where(a => a.UserId == userId && a.WalletId != null)
+            .Select(a => new
+            {
+                a.Id,
+                OwnerId = db.WalletMembers.Where(m => m.WalletId == a.WalletId && m.Role == WalletRole.Owner).Select(m => m.UserId).First()
+            })
+            .ToListAsync(ct);
+
+        foreach (var account in sharedAccounts)
+        {
+            await db.Accounts
+                .Where(a => a.Id == account.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.UserId, account.OwnerId), ct);
+        }
+
+        var sharedTransfers = await db.Transfers
+            .Where(t => t.UserId == userId &&
+                        ((t.FromAccount != null && t.FromAccount.WalletId != null) ||
+                         (t.ToAccount != null && t.ToAccount.WalletId != null)))
+            .Select(t => new
+            {
+                t.Id,
+                OwnerId = db.WalletMembers
+                    .Where(m => m.Role == WalletRole.Owner &&
+                                (m.WalletId == t.FromAccount!.WalletId || m.WalletId == t.ToAccount!.WalletId))
+                    .Select(m => m.UserId)
+                    .First()
+            })
+            .ToListAsync(ct);
+
+        foreach (var transfer in sharedTransfers)
+        {
+            await db.Transfers
+                .Where(t => t.Id == transfer.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.UserId, transfer.OwnerId), ct);
+        }
+
         var deleted = await db.Users
             .Where(x => x.Id == userId)
             .ExecuteDeleteAsync(ct);

@@ -211,6 +211,8 @@ GitHub Actions runs build and tests on every push and pull request (`.github/wor
 | GET/POST/PUT/DELETE | `/api/v1/goals[/{id}]`, `POST /{id}/contribute` | Savings goals |
 | GET/POST/PUT/DELETE | `/api/v1/recurring[/{id}]`, `POST /{id}/execute` | Recurring rules |
 | GET/POST/PUT/DELETE | `/api/v1/tags[/{id}]` | Tags |
+| GET/POST/PUT/DELETE | `/api/v1/accounts[/{id}]`, `POST /{id}/reconcile` | Accounts (cash, card, deposit) with balances in their currency and converted at today's rate, personal or a wallet's; reconciling records the difference as a correction |
+| GET/POST/DELETE | `/api/v1/transfers[/{id}]` | Money moving between accounts, including currency exchange with two amounts |
 | GET/PUT/DELETE | `/api/v1/profile`, `/display-currency`, `/entry-currency`, `/default-wallet`, `/wallet-alerts`, `/language` | Profile, display and entry currencies (`/currency` sets both, for older clients), where new entries go, messages about other members' entries (`each`/`digest`/`off`), language (`en`/`ru`), account deletion |
 | POST | `/api/v1/feedback` | An idea or problem report (10 per user per day); the Worker forwards it to `Telegram:AdminChatId` |
 | GET/POST | `/api/v1/exchange/rates`, `/api/v1/exchange/convert` | Exchange rates |

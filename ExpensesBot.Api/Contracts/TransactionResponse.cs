@@ -20,7 +20,8 @@ public sealed record TransactionResponse(
     string? ConvertedCurrency = null,
     long? AuthorId = null,
     string? AuthorName = null,
-    string? CategoryIcon = null);
+    string? CategoryIcon = null,
+    long? AccountId = null);
 
 public sealed record BulkError(
     int Index,

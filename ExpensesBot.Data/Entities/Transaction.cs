@@ -38,6 +38,11 @@ public sealed class Transaction
 
     public Wallet? Wallet { get; set; }
 
+    /// <summary>The account the money came from or went to, if recorded.</summary>
+    public long? AccountId { get; set; }
+
+    public Account? Account { get; set; }
+
     /// <summary>
     /// Client-supplied Idempotency-Key the transaction was created with. Unique per
     /// user, so a retried or double-submitted request finds this row instead of

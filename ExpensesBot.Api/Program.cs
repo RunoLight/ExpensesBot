@@ -45,6 +45,7 @@ builder.Services.AddScoped<RecurringTransactionService>();
 builder.Services.AddScoped<TagService>();
 builder.Services.AddScoped<ProfileService>();
 builder.Services.AddScoped<WalletService>();
+builder.Services.AddScoped<AccountService>();
 
 // /health reports the database and the Telegram Bot API; see MapDefaultEndpoints.
 builder.Services.AddHttpClient(TelegramHealthCheck.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(5));
@@ -103,6 +104,7 @@ api.MapProfileEndpoints();
 api.MapTagEndpoints();
 api.MapWalletsEndpoints();
 api.MapFeedbackEndpoints();
+api.MapAccountsEndpoints();
 
 app.MapDefaultEndpoints();
 

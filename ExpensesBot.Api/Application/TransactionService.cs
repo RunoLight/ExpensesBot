@@ -261,6 +261,15 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
                 return Error.Validation(t => t.CategoryUnavailable);
         }
 
+        if (request.AccountId is { } requestedAccount)
+        {
+            long? account = requestedAccount == 0 ? null : requestedAccount;
+            if (account is { } accountId && !await IsUsableAccountAsync(userId, accountId, transaction.AccountId, ct))
+                return Error.Validation(t => t.AccountUnavailable);
+
+            transaction.AccountId = account;
+        }
+
         transaction.AmountMinor = request.AmountMinor;
         transaction.Currency = currency;
         transaction.CategoryId = category?.Id;
@@ -312,6 +321,10 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
         var twinId = await WalletBooks.MapCategoryAsync(db, category.Id, userId, walletId, ct);
         return await db.Categories.FirstAsync(x => x.Id == twinId, ct);
     }
+
+    /// <summary>An active account the user can see; an archived one may stay where it already is.</summary>
+    private Task<bool> IsUsableAccountAsync(long userId, long accountId, long? keepId, CancellationToken ct) =>
+        WalletBooks.VisibleAccounts(db, userId).AnyAsync(a => a.Id == accountId && (!a.IsArchived || a.Id == keepId), ct);
 
     public async Task<Result> DeleteAsync(long userId, long id, CancellationToken ct)
     {
@@ -405,6 +418,10 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
                 return Error.Validation(t => t.CategoryUnavailable);
         }
 
+        // Any account the user can use: a family expense may well be paid from a personal card.
+        if (request.AccountId is { } accountId && !await IsUsableAccountAsync(userId, accountId, keepId: null, ct))
+            return Error.Validation(t => t.AccountUnavailable);
+
         var transaction = new Transaction
         {
             UserId = userId,
@@ -415,7 +432,8 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
             CreatedAtUtc = clock.GetUtcNow().UtcDateTime,
             Note = note,
             Type = (EntityTransactionType)request.Type,
-            WalletId = request.WalletId
+            WalletId = request.WalletId,
+            AccountId = request.AccountId
         };
 
         if (request.TagIds is { Count: > 0 })
@@ -450,7 +468,8 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
             null,
             x.UserId,
             x.User.DisplayName,
-            x.Category != null ? x.Category.Icon : null));
+            x.Category != null ? x.Category.Icon : null,
+            x.AccountId));
 
     private static TransactionResponse ToResponse(Transaction transaction, string? categoryName) =>
         new(
@@ -467,7 +486,8 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
                 .Select(tt => new TransactionTagResponse(transaction.Id, tt.TagId))
                 .ToList(),
             transaction.WalletId,
-            AuthorId: transaction.UserId);
+            AuthorId: transaction.UserId,
+            AccountId: transaction.AccountId);
 
     /// <summary>
     /// Quotes a CSV field and neutralises spreadsheet formulas

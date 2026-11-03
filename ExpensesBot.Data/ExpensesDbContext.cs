@@ -21,6 +21,8 @@ public sealed class ExpensesDbContext(
     public DbSet<WalletMember> WalletMembers => Set<WalletMember>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<Feedback> Feedback => Set<Feedback>();
+    public DbSet<Account> Accounts => Set<Account>();
+    public DbSet<Transfer> Transfers => Set<Transfer>();
 
     /// <summary>
     /// Lower-cases text in SQL for any script (SQLite's own lower() only folds ASCII);
@@ -52,6 +54,29 @@ public sealed class ExpensesDbContext(
         modelBuilder.Entity<RecurringTransaction>().HasOne(x => x.Wallet).WithMany().HasForeignKey(x => x.WalletId).OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<Wallet>().Property(x => x.MembersEditAll).HasDefaultValue(true);
+
+        modelBuilder.Entity<Account>(account =>
+        {
+            account.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            account.HasOne(x => x.Wallet).WithMany().HasForeignKey(x => x.WalletId).OnDelete(DeleteBehavior.Cascade);
+            account.Property(x => x.Name).HasMaxLength(Account.MaxNameLength);
+            account.Property(x => x.Currency).HasMaxLength(3);
+        });
+
+        // Deleting an account keeps its entries (they just lose the account) and its transfers' other side.
+        modelBuilder.Entity<Transaction>()
+            .HasOne(x => x.Account)
+            .WithMany()
+            .HasForeignKey(x => x.AccountId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<Transfer>(transfer =>
+        {
+            transfer.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            transfer.HasOne(x => x.FromAccount).WithMany().HasForeignKey(x => x.FromAccountId).OnDelete(DeleteBehavior.SetNull);
+            transfer.HasOne(x => x.ToAccount).WithMany().HasForeignKey(x => x.ToAccountId).OnDelete(DeleteBehavior.SetNull);
+            transfer.Property(x => x.Note).HasMaxLength(Transfer.MaxNoteLength);
+        });
 
         modelBuilder.Entity<Feedback>(feedback =>
         {
