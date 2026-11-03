@@ -548,6 +548,9 @@ namespace ExpensesBot.Data.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<long?>("DefaultAccountId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long?>("DefaultWalletId")
                         .HasColumnType("INTEGER");
 
@@ -576,6 +579,8 @@ namespace ExpensesBot.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DefaultAccountId");
 
                     b.HasIndex("DefaultWalletId");
 
@@ -870,10 +875,17 @@ namespace ExpensesBot.Data.Migrations
 
             modelBuilder.Entity("ExpensesBot.Data.Entities.User", b =>
                 {
+                    b.HasOne("ExpensesBot.Data.Entities.Account", "DefaultAccount")
+                        .WithMany()
+                        .HasForeignKey("DefaultAccountId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("ExpensesBot.Data.Entities.Wallet", "DefaultWallet")
                         .WithMany()
                         .HasForeignKey("DefaultWalletId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("DefaultAccount");
 
                     b.Navigation("DefaultWallet");
                 });

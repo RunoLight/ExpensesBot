@@ -690,7 +690,12 @@ public sealed class TelegramBotHandler(
             Note = note ?? t.DefaultNote(request.Type),
             OccurredAtUtc = now,
             CreatedAtUtc = now,
-            WalletId = walletId
+            WalletId = walletId,
+            // The default account, if it's still active and the user can still use it (e.g. a wallet they left).
+            AccountId = user.DefaultAccountId is { } accountId &&
+                        await WalletBooks.VisibleAccounts(db, user.Id).AnyAsync(a => a.Id == accountId && !a.IsArchived, ct)
+                ? accountId
+                : null
         };
 
         db.Transactions.Add(transaction);
@@ -854,6 +859,12 @@ public sealed class TelegramBotHandler(
 
         var current = wallets.FirstOrDefault(w => w.WalletId == transaction.WalletId);
         var place = current is not null ? t.WalletPlace(current.Name) : wallets.Count > 0 ? t.PersonalPlace : null;
+
+        var account = transaction.AccountId is { } accountId
+            ? await db.Accounts.Where(a => a.Id == accountId).Select(a => a.Name).FirstOrDefaultAsync(ct)
+            : null;
+        if (account is not null)
+            place = place is null ? $"💳 {account}" : $"{place} · 💳 {account}";
 
         var text = t.Recorded(
             transaction.Type,

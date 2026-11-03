@@ -131,6 +131,25 @@ public class AccountServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task DefaultAccount_MustBeAnActiveAccountTheUserCanUse()
+    {
+        var user = await _database.AddUserAsync(1);
+        var stranger = await _database.AddUserAsync(2);
+        await using var db = _database.CreateContext();
+        var accounts = Accounts(db);
+        var card = (await accounts.CreateAsync(user.Id, new CreateAccountRequest("Карта", "card", "AMD"), default)).Value!;
+        var old = (await accounts.CreateAsync(user.Id, new CreateAccountRequest("Старая", "card", "AMD"), default)).Value!;
+        await accounts.UpdateAsync(user.Id, old.Id, new UpdateAccountRequest("Старая", "card", 0, IsArchived: true), default);
+
+        var profiles = new ProfileService(db);
+        (await profiles.SetDefaultAccountAsync(user.Id, new(card.Id), default)).Value.Should().Be(card.Id);
+        (await profiles.GetAsync(user.Id, default)).Value!.DefaultAccountId.Should().Be(card.Id);
+        (await profiles.SetDefaultAccountAsync(user.Id, new(old.Id), default)).Error!.Kind.Should().Be(ErrorKind.NotFound, "archived");
+        (await profiles.SetDefaultAccountAsync(stranger.Id, new(card.Id), default)).Error!.Kind.Should().Be(ErrorKind.NotFound, "someone else's");
+        (await profiles.SetDefaultAccountAsync(user.Id, new(null), default)).IsSuccess.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Editing_ChangesOrClearsTheAccount()
     {
         var user = await _database.AddUserAsync();

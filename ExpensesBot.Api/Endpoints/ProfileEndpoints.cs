@@ -50,6 +50,14 @@ public static class ProfileEndpoints
                 : result.Error!.ToProblem();
         });
 
+        group.MapPut("/default-account", async (SetDefaultAccountRequest request, ClaimsPrincipal user, ProfileService service, CancellationToken ct) =>
+        {
+            var result = await service.SetDefaultAccountAsync(user.GetUserId(), request, ct);
+            return result.IsSuccess
+                ? Results.Ok(new { DefaultAccountId = result.Value })
+                : result.Error!.ToProblem();
+        });
+
         group.MapPut("/wallet-alerts", async (SetWalletAlertsRequest request, ClaimsPrincipal user, ProfileService service, CancellationToken ct) =>
         {
             var result = await service.SetWalletAlertsAsync(user.GetUserId(), request, ct);

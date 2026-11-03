@@ -22,7 +22,8 @@ public sealed class ProfileService(ExpensesDbContext db)
                 x.Categories.Count(c => !c.IsArchived),
                 x.Language,
                 x.DefaultWalletId,
-                x.WalletAlerts == WalletAlertMode.Digest ? "digest" : x.WalletAlerts == WalletAlertMode.Off ? "off" : "each"))
+                x.WalletAlerts == WalletAlertMode.Digest ? "digest" : x.WalletAlerts == WalletAlertMode.Off ? "off" : "each",
+                x.DefaultAccountId))
             .FirstOrDefaultAsync(ct);
 
         return profile is null ? Error.NotFound() : profile;
@@ -60,6 +61,22 @@ public sealed class ProfileService(ExpensesDbContext db)
         await DefaultWallet.SetAsync(db, userId, request.WalletId, ct)
             ? request.WalletId
             : Error.NotFound();
+
+    /// <summary>The account new entries go to in the bot and the add form; null for none.</summary>
+    public async Task<Result<long?>> SetDefaultAccountAsync(long userId, SetDefaultAccountRequest request, CancellationToken ct)
+    {
+        if (request.AccountId is { } accountId &&
+            !await WalletBooks.VisibleAccounts(db, userId).AnyAsync(a => a.Id == accountId && !a.IsArchived, ct))
+        {
+            return Error.NotFound();
+        }
+
+        await db.Users
+            .Where(x => x.Id == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.DefaultAccountId, request.AccountId), ct);
+
+        return request.AccountId;
+    }
 
     /// <summary>How the user hears about other members' entries in shared wallets.</summary>
     public async Task<Result<string>> SetWalletAlertsAsync(long userId, SetWalletAlertsRequest request, CancellationToken ct)

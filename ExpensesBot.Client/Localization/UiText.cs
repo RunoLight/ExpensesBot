@@ -326,6 +326,9 @@ public sealed class UiText
     public string ConfirmDeleteTransfer => Pick("Delete this transfer?", "Удалить этот перевод?");
     public string AccountLabel => Pick("Account", "Счёт");
     public string NoAccount => Pick("— not specified", "— не указан");
+    public string DefaultAccountLabel => Pick("Default account", "Счёт по умолчанию");
+    public string DefaultAccountHint => Pick("New entries from the bot and the add form are recorded to it.",
+        "На него записываются новые операции из бота и формы добавления.");
     public string ErrorAccounts => Pick("Couldn't save the account", "Не удалось сохранить счёт");
     public string ErrorTransfer => Pick("Couldn't make the transfer", "Не удалось сделать перевод");
     public string Manage => Pick("Manage", "Управление");

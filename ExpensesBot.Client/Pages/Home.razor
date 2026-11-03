@@ -156,6 +156,9 @@
                           DefaultWalletId="defaultWalletId"
                           OnDefaultWalletChanged="ChangeDefaultWalletAsync"
                           WalletAlerts="@walletAlerts"
+                          Accounts="UsableAccounts"
+                          DefaultAccountId="defaultAccountId"
+                          OnDefaultAccountChanged="ChangeDefaultAccountAsync"
                           OnWalletAlertsChanged="ChangeWalletAlertsAsync"
                           OnLanguageChanged="ChangeLanguageAsync"
                           OnToggleTheme="ToggleThemeAsync"
@@ -251,6 +254,9 @@
 
     /// <summary>"each", "digest" or "off": messages about other members' entries.</summary>
     private string walletAlerts = "each";
+
+    /// <summary>The account the add form starts with; null for none.</summary>
+    private long? defaultAccountId;
     private string summaryMode = "month";
     private DateTime summaryMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private bool summaryLoading;
@@ -287,6 +293,8 @@
             viewWalletId = defaultWalletId;
             currentUserId = profile.Id;
             walletAlerts = profile.WalletAlerts ?? "each";
+            defaultAccountId = profile.DefaultAccountId;
+            form.AccountId = defaultAccountId;
             Language.Set(profile.Language);
         }
         catch (Exception ex)
@@ -503,6 +511,14 @@
             await Api.UpdateWalletSettingsAsync(settings.WalletId, settings.MembersEditAll);
             wallets = await Api.GetWalletsAsync();
         }, T.ErrorWalletSettings);
+
+    private Task ChangeDefaultAccountAsync(long? accountId) =>
+        RunAsync(async () =>
+        {
+            await Api.SetDefaultAccountAsync(accountId);
+            defaultAccountId = accountId;
+            form.AccountId = accountId;
+        }, T.ErrorAccounts);
 
     private Task ChangeWalletAlertsAsync(string mode) =>
         RunAsync(async () =>

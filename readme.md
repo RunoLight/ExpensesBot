@@ -214,7 +214,7 @@ GitHub Actions runs build and tests on every push and pull request (`.github/wor
 | GET/POST/PUT/DELETE | `/api/v1/tags[/{id}]` | Tags |
 | GET/POST/PUT/DELETE | `/api/v1/accounts[/{id}]`, `POST /{id}/reconcile` | Accounts (cash, card, deposit) with balances in their currency and converted at today's rate, personal or a wallet's; reconciling records the difference as a correction |
 | GET/POST/DELETE | `/api/v1/transfers[/{id}]` | Money moving between accounts, including currency exchange with two amounts |
-| GET/PUT/DELETE | `/api/v1/profile`, `/display-currency`, `/entry-currency`, `/default-wallet`, `/wallet-alerts`, `/language` | Profile, display and entry currencies (`/currency` sets both, for older clients), where new entries go, messages about other members' entries (`each`/`digest`/`off`), language (`en`/`ru`), account deletion |
+| GET/PUT/DELETE | `/api/v1/profile`, `/display-currency`, `/entry-currency`, `/default-wallet`, `/default-account`, `/wallet-alerts`, `/language` | Profile, display and entry currencies (`/currency` sets both, for older clients), where new entries go and which account they're paid from, messages about other members' entries (`each`/`digest`/`off`), language (`en`/`ru`), account deletion |
 | POST | `/api/v1/feedback` | An idea or problem report (10 per user per day); the Worker forwards it to `Telegram:AdminChatId` |
 | GET/POST | `/api/v1/exchange/rates`, `/api/v1/exchange/convert` | Exchange rates |
 | GET/POST/PUT/DELETE | `/api/v1/wallets[/{id}]`, `POST /join`, `POST /{id}/invite`, `POST /{id}/leave`, `DELETE /{id}/members/{userId}` | Shared wallets and membership |

@@ -39,6 +39,24 @@
         </section>
     }
 
+    @if (Accounts.Count > 0)
+    {
+        <section class="profile-section">
+            <label for="profile-default-account" class="profile-section__title">@T.DefaultAccountLabel</label>
+            <select id="profile-default-account"
+                    class="form-control"
+                    value="@(DefaultAccountId?.ToString() ?? "")"
+                    @onchange="e => OnDefaultAccountChanged.InvokeAsync(long.TryParse(e.Value?.ToString(), out var id) ? id : null)">
+                <option value="">@T.NoAccount</option>
+                @foreach (var account in Accounts)
+                {
+                    <option value="@account.Id">@account.Icon @account.Name (@account.Currency)</option>
+                }
+            </select>
+            <p class="muted profile-section__hint">@T.DefaultAccountHint</p>
+        </section>
+    }
+
     <section class="profile-section">
         <span class="profile-section__title">@T.LanguageLabel</span>
         <div class="segmented" role="group" aria-label="@T.LanguageLabel">
@@ -119,6 +137,11 @@
     [Parameter] public EventCallback<long?> OnDefaultWalletChanged { get; set; }
 
     private const string WalletAlertsEach = "each";
+
+    /// <summary>Active accounts; the default-account choice is shown only when there are some.</summary>
+    [Parameter] public IReadOnlyList<AccountDto> Accounts { get; set; } = [];
+    [Parameter] public long? DefaultAccountId { get; set; }
+    [Parameter] public EventCallback<long?> OnDefaultAccountChanged { get; set; }
 
     /// <summary>"each", "digest" or "off".</summary>
     [Parameter] public string WalletAlerts { get; set; } = WalletAlertsEach;

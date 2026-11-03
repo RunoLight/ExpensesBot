@@ -40,6 +40,11 @@ public sealed class User
 
     public Wallet? DefaultWallet { get; set; }
 
+    /// <summary>The account new entries are recorded to when none is picked (bot and Mini App); null for none.</summary>
+    public long? DefaultAccountId { get; set; }
+
+    public Account? DefaultAccount { get; set; }
+
     /// <summary>Messages about other members' entries in shared wallets.</summary>
     public WalletAlertMode WalletAlerts { get; set; } = WalletAlertMode.Each;
 

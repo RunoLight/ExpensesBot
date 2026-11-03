@@ -126,6 +126,13 @@ public sealed class ExpensesDbContext(
             .Property(x => x.EntryCurrency)
             .HasMaxLength(3);
 
+        // Deleting the account leaves new entries without one.
+        modelBuilder.Entity<User>()
+            .HasOne(x => x.DefaultAccount)
+            .WithMany()
+            .HasForeignKey(x => x.DefaultAccountId)
+            .OnDelete(DeleteBehavior.SetNull);
+
         // Deleting the wallet makes new entries personal again.
         modelBuilder.Entity<User>()
             .HasOne(x => x.DefaultWallet)
