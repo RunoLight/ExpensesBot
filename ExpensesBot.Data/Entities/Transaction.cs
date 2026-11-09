@@ -38,6 +38,9 @@ public sealed class Transaction
 
     public Wallet? Wallet { get; set; }
 
+    /// <summary>The Mini App, the bot, a recurring rule or an import: for usage statistics.</summary>
+    public TransactionSource Source { get; set; }
+
     /// <summary>The account the money came from or went to, if recorded.</summary>
     public long? AccountId { get; set; }
 

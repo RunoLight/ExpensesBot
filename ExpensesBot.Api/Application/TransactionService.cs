@@ -112,7 +112,7 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
                 return replay;
         }
 
-        var built = await BuildAsync(userId, request, ct);
+        var built = await BuildAsync(userId, request, TransactionSource.App, ct);
         if (!built.IsSuccess)
             return built.Error!;
 
@@ -192,7 +192,7 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
 
         for (var i = 0; i < requests.Count; i++)
         {
-            var built = await BuildAsync(userId, requests[i], ct);
+            var built = await BuildAsync(userId, requests[i], TransactionSource.Import, ct);
             if (built.IsSuccess)
                 accepted.Add(built.Value);
             else
@@ -384,6 +384,7 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
     private async Task<Result<(Transaction Transaction, string? CategoryName)>> BuildAsync(
         long userId,
         CreateTransactionRequest request,
+        TransactionSource source,
         CancellationToken ct)
     {
         if (Rules.ValidateAmount(request.AmountMinor) is { } amountError)
@@ -433,7 +434,8 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
             Note = note,
             Type = (EntityTransactionType)request.Type,
             WalletId = request.WalletId,
-            AccountId = request.AccountId
+            AccountId = request.AccountId,
+            Source = source
         };
 
         if (request.TagIds is { Count: > 0 })

@@ -23,7 +23,8 @@ public sealed record UserProfileResponse(
     string Language,
     long? DefaultWalletId = null,
     string WalletAlerts = "each",
-    long? DefaultAccountId = null)
+    long? DefaultAccountId = null,
+    bool IsAdmin = false)
 {
     /// <summary>The display currency under its old name, for Mini App builds from before the split.</summary>
     public string DefaultCurrency => DisplayCurrency;

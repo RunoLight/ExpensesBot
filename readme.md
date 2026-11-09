@@ -116,7 +116,7 @@ flowchart LR
 | `Telegram:BotToken` (or env `TELEGRAM_BOT_TOKEN`) | API, Worker | — | Keep it out of git: use user-secrets or environment variables. |
 | `Telegram:WebAppUrl` | Worker | GitHub Pages URL | URL the bot's "Open app" buttons point to. |
 | `Telegram:DailyReminderHourUtc` | Worker | `17` | Hour (UTC) of the evening reminder. |
-| `Telegram:AdminChatId` (env `ADMIN_CHAT_ID` in compose) | Worker | — | Chat that receives ideas and problem reports from “💡 Suggest an idea” and `/idea` — usually your own Telegram user id. Reply to a forwarded message there to answer its author. Without it feedback only stays in the `Feedback` table. |
+| `Telegram:AdminChatId` (env `ADMIN_CHAT_ID` in compose) | Worker, API | — | Your own Telegram user id. The Worker forwards ideas and problem reports from “💡 Suggest an idea” and `/idea` there (reply to a forwarded message to answer its author; without it feedback only stays in the `Feedback` table). The same id unlocks usage statistics: the `/stats` bot command and a “Stats” tab in the Mini App. |
 | `Telegram:InitDataMaxAgeHours` | API | `24` | How long a Mini App session stays valid. |
 | `Cors:AllowedOrigins` | API | GitHub Pages origin | Add the origin the client is served from. |
 | `ApiBaseUrl` (`Client/wwwroot/appsettings*.json`) | Client | `http://localhost:5069/` in Development | Public URL of the API for the deployed client. |
@@ -216,6 +216,7 @@ GitHub Actions runs build and tests on every push and pull request (`.github/wor
 | GET/POST/DELETE | `/api/v1/transfers[/{id}]` | Money moving between accounts, including currency exchange with two amounts |
 | GET/PUT/DELETE | `/api/v1/profile`, `/display-currency`, `/entry-currency`, `/default-wallet`, `/default-account`, `/wallet-alerts`, `/language` | Profile, display and entry currencies (`/currency` sets both, for older clients), where new entries go and which account they're paid from, messages about other members' entries (`each`/`digest`/`off`), language (`en`/`ru`), account deletion |
 | POST | `/api/v1/feedback` | An idea or problem report (10 per user per day); the Worker forwards it to `Telegram:AdminChatId` |
+| GET | `/api/v1/admin/stats` | Usage statistics for the `Telegram:AdminChatId` user only (404 for everyone else): active users per day, weekly retention cohorts, app vs bot, feature adoption — aggregate counts, no one's amounts or notes |
 | GET/POST | `/api/v1/exchange/rates`, `/api/v1/exchange/convert` | Exchange rates |
 | GET/POST/PUT/DELETE | `/api/v1/wallets[/{id}]`, `POST /join`, `POST /{id}/invite`, `POST /{id}/leave`, `DELETE /{id}/members/{userId}` | Shared wallets and membership |
 | GET | `/api/v1/wallets/{id}/transactions`, `/api/v1/wallets/{id}/summary` | Wallet transactions with authors; totals per member and category |

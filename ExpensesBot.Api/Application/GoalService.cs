@@ -203,7 +203,8 @@ public sealed class GoalService(ExpensesDbContext db, TimeProvider clock)
             Note = (await db.TextForAsync(userId, ct)).GoalContributionNote(goal.Name),
             OccurredAtUtc = now,
             CreatedAtUtc = now,
-            WalletId = goal.WalletId
+            WalletId = goal.WalletId,
+            Source = TransactionSource.App
         };
 
         db.Transactions.Add(transaction);

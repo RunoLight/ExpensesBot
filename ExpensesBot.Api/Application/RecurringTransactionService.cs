@@ -198,7 +198,9 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
             Note = (await db.TextForAsync(userId, ct)).AutoNote(recurring.Note, recurring.Type),
             OccurredAtUtc = now,
             CreatedAtUtc = now,
-            WalletId = recurring.WalletId
+            WalletId = recurring.WalletId,
+            // Run by hand from the app: the user did it, unlike the scheduled runs.
+            Source = TransactionSource.App
         };
 
         db.Transactions.Add(transaction);

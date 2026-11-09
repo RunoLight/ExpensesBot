@@ -457,6 +457,9 @@ namespace ExpensesBot.Data.Migrations
                     b.Property<DateTime>("OccurredAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("Source")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("Type")
                         .HasColumnType("INTEGER");
 
@@ -588,6 +591,24 @@ namespace ExpensesBot.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("ExpensesBot.Data.Entities.UserActivity", b =>
+                {
+                    b.Property<long>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Channel")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("UserId", "Date", "Channel");
+
+                    b.HasIndex("Date");
+
+                    b.ToTable("UserActivities");
                 });
 
             modelBuilder.Entity("ExpensesBot.Data.Entities.Wallet", b =>
@@ -888,6 +909,17 @@ namespace ExpensesBot.Data.Migrations
                     b.Navigation("DefaultAccount");
 
                     b.Navigation("DefaultWallet");
+                });
+
+            modelBuilder.Entity("ExpensesBot.Data.Entities.UserActivity", b =>
+                {
+                    b.HasOne("ExpensesBot.Data.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("ExpensesBot.Data.Entities.WalletMember", b =>

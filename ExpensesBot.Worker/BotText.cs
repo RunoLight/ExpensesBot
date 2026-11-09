@@ -137,6 +137,31 @@ public sealed class BotText
         $"All currencies converted into {currency} at the rate of each day. Full statistics — /expenses",
         $"Все валюты пересчитаны в {currency} по курсу на день операции. Полная статистика — /expenses");
 
+    // Usage statistics (the developer only)
+
+    public string StatsReport(UsageReport r)
+    {
+        static string Percent(int part, int whole) => whole == 0 ? "—" : $"{part * 100 / whole}%";
+        var lastWeek = r.Cohorts.FirstOrDefault(c => c.Users > 0 && c.Retention.Count > 0);
+
+        return Pick("📊 Usage\n\n", "📊 Статистика\n\n") +
+               Pick($"👥 Users: {r.TotalUsers} (+{r.NewUsers7} in 7 days, +{r.NewUsers30} in 30)\n",
+                    $"👥 Пользователей: {r.TotalUsers} (+{r.NewUsers7} за 7 дней, +{r.NewUsers30} за 30)\n") +
+               Pick($"🔥 Active: today {r.ActiveToday} · 7 days {r.Active7} · 30 days {r.Active30}\n",
+                    $"🔥 Активных: сегодня {r.ActiveToday} · за 7 дней {r.Active7} · за 30 дней {r.Active30}\n") +
+               Pick($"   stickiness (7/30): {Percent(r.Active7, r.Active30)}\n", $"   «липкость» (7/30): {Percent(r.Active7, r.Active30)}\n") +
+               Pick($"📱 In 30 days: app {r.AppUsers30} · bot {r.BotUsers30}\n", $"📱 За 30 дней: приложение {r.AppUsers30} · бот {r.BotUsers30}\n") +
+               Pick($"🧾 Entries: {r.Entries30} in 30 days, {r.EntriesTotal} in all\n", $"🧾 Записей: {r.Entries30} за 30 дней, всего {r.EntriesTotal}\n") +
+               "   " + string.Join(" · ", r.EntriesBySource30.OrderByDescending(x => x.Value).Select(x => $"{x.Key} {x.Value}")) + "\n" +
+               Pick($"👨‍👩‍👧 Wallets: {r.Wallets}, shared {r.SharedWallets}, active families {r.ActiveFamilies7}\n",
+                    $"👨‍👩‍👧 Кошельков: {r.Wallets}, общих {r.SharedWallets}, активных семей {r.ActiveFamilies7}\n") +
+               (lastWeek is null
+                   ? ""
+                   : Pick($"↩️ Came back the week after signing up: {Math.Round(lastWeek.Retention[0] * 100):0}% of {lastWeek.Users} (week of {lastWeek.WeekStart:dd.MM})\n",
+                          $"↩️ Вернулись через неделю после регистрации: {Math.Round(lastWeek.Retention[0] * 100):0}% из {lastWeek.Users} (неделя {lastWeek.WeekStart:dd.MM})\n")) +
+               Pick($"💡 Feedback in 30 days: {r.Feedback30}", $"💡 Отзывов за 30 дней: {r.Feedback30}");
+    }
+
     // Feedback
 
     public string IdeaPrompt => Pick(

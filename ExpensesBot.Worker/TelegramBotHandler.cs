@@ -50,6 +50,8 @@ public sealed class TelegramBotHandler(
                 return false;
             }
 
+            await MarkActiveAsync(update, ct);
+
             if (update["callback_query"] is JObject callbackQuery)
                 return await HandleCallbackQueryAsync(botToken, callbackQuery, ct);
 
@@ -91,6 +93,27 @@ public sealed class TelegramBotHandler(
             await SendMessageAsync(botToken, id, t.TooManyMessages, null, ct);
 
         return false;
+    }
+
+    /// <summary>Usage statistics: the first message or button of a day marks the user active in the bot.</summary>
+    private async Task MarkActiveAsync(JObject update, CancellationToken ct)
+    {
+        if (serviceProvider.GetService<ActivityTracker>() is not { } tracker ||
+            (update["callback_query"] ?? update["message"])?["from"]?["id"]?.Value<long>() is not { } telegramUserId)
+        {
+            return;
+        }
+
+        try
+        {
+            await using var scope = serviceProvider.CreateAsyncScope();
+            await tracker.MarkTelegramUserAsync(scope.ServiceProvider.GetRequiredService<ExpensesDbContext>(),
+                telegramUserId, ActivityChannel.Bot, clock.GetUtcNow().UtcDateTime, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Couldn't record bot activity");
+        }
     }
 
     private async Task<bool> HandleMessageAsync(
@@ -162,6 +185,10 @@ public sealed class TelegramBotHandler(
             case "/language":
                 if (telegramUserId.HasValue)
                     await SwitchLanguageAsync(botToken, chatId.Value, telegramUserId.Value, firstName, languageCode, text, ct);
+                return true;
+
+            case "/stats" when AdminAccess.IsAdmin(configuration, telegramUserId):
+                await SendStatsAsync(botToken, t, chatId.Value, ct);
                 return true;
 
             case "/wallet":
@@ -690,6 +717,7 @@ public sealed class TelegramBotHandler(
             Note = note ?? t.DefaultNote(request.Type),
             OccurredAtUtc = now,
             CreatedAtUtc = now,
+            Source = TransactionSource.Bot,
             WalletId = walletId,
             // The default account, if it's still active and the user can still use it (e.g. a wallet they left).
             AccountId = user.DefaultAccountId is { } accountId &&
@@ -709,6 +737,15 @@ public sealed class TelegramBotHandler(
             new KeyValuePair<string, object?>("type", transaction.Type.ToString()));
 
         return new RecordedEntry(transaction, category);
+    }
+
+    /// <summary>/stats for the developer: who uses the app and how much. The Mini App's statistics tab has the details.</summary>
+    private async Task SendStatsAsync(string botToken, BotText t, long chatId, CancellationToken ct)
+    {
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+        var report = await UsageStats.BuildAsync(db, clock.GetUtcNow().UtcDateTime, ct);
+        await SendWebAppMessageAsync(botToken, chatId, t.StatsReport(report), t.OpenAppButton, WebAppUrl, ct);
     }
 
     /// <summary>Sends the developer's answer to the feedback's author, in their language, through the outbox.</summary>

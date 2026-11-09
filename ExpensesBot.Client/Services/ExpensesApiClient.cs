@@ -289,6 +289,11 @@ public sealed class ExpensesApiClient(HttpClient http)
         await GetAsync<UserProfileDto>("api/v1/profile", ct)
         ?? throw new InvalidOperationException("API returned an empty response.");
 
+    /// <summary>Aggregate usage statistics; only the developer's account gets them.</summary>
+    public async Task<UsageReportDto> GetUsageStatsAsync(CancellationToken ct = default) =>
+        await GetAsync<UsageReportDto>("api/v1/admin/stats", ct)
+        ?? throw new InvalidOperationException("API returned an empty response.");
+
     /// <summary>The currency totals, conversions and notifications are shown in.</summary>
     public Task SetDisplayCurrencyAsync(string currency, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Put, "api/v1/profile/display-currency", new { Currency = currency }, ct);

@@ -12,7 +12,8 @@ public sealed record UserProfileDto(
     string? EntryCurrency = null,
     long? DefaultWalletId = null,
     string? WalletAlerts = null,
-    long? DefaultAccountId = null)
+    long? DefaultAccountId = null,
+    bool IsAdmin = false)
 {
     /// <summary>Totals and conversions are shown in it.</summary>
     public string ShownIn => DisplayCurrency ?? DefaultCurrency ?? "AMD";

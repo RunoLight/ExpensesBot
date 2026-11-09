@@ -3,7 +3,9 @@ using ExpensesBot.Api.Authentication;
 using ExpensesBot.Api.Common;
 using ExpensesBot.Api.Endpoints;
 using ExpensesBot.Api.Services;
+using System.Security.Claims;
 using ExpensesBot.Data;
+using ExpensesBot.Data.Entities;
 using ExpensesBot.ServiceDefaults;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
@@ -46,6 +48,7 @@ builder.Services.AddScoped<TagService>();
 builder.Services.AddScoped<ProfileService>();
 builder.Services.AddScoped<WalletService>();
 builder.Services.AddScoped<AccountService>();
+builder.Services.AddSingleton<ActivityTracker>();
 
 // /health reports the database and the Telegram Bot API; see MapDefaultEndpoints.
 builder.Services.AddHttpClient(TelegramHealthCheck.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(5));
@@ -87,6 +90,28 @@ app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
 
+// Usage statistics: the first authenticated request of a day marks the user active in the app.
+// Counting must never break a request, so failures are only logged.
+app.Use(async (context, next) =>
+{
+    await next(context);
+
+    if (!long.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        return;
+
+    try
+    {
+        var services = context.RequestServices;
+        await services.GetRequiredService<ActivityTracker>().MarkAsync(
+            services.GetRequiredService<ExpensesDbContext>(), userId, ActivityChannel.App,
+            services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime, CancellationToken.None);
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogWarning(ex, "Couldn't record activity of user {UserId}", userId);
+    }
+});
+
 if (app.Environment.IsDevelopment())
 {
     // /openapi/v1.json and the Scalar UI at /scalar.
@@ -104,6 +129,7 @@ api.MapProfileEndpoints();
 api.MapTagEndpoints();
 api.MapWalletsEndpoints();
 api.MapFeedbackEndpoints();
+api.MapAdminEndpoints();
 api.MapAccountsEndpoints();
 
 app.MapDefaultEndpoints();

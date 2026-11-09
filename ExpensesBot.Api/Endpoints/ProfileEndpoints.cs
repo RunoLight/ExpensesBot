@@ -14,8 +14,14 @@ public static class ProfileEndpoints
             .WithTags("Profile")
             .RequireAuthorization();
 
-        group.MapGet("/", async (ClaimsPrincipal user, ProfileService service, CancellationToken ct) =>
-            (await service.GetAsync(user.GetUserId(), ct)).ToOk());
+        // IsAdmin tells the Mini App to show the developer's usage statistics.
+        group.MapGet("/", async (ClaimsPrincipal user, ProfileService service, IConfiguration configuration, CancellationToken ct) =>
+        {
+            var result = await service.GetAsync(user.GetUserId(), ct);
+            return result.IsSuccess
+                ? Results.Ok(result.Value! with { IsAdmin = AdminEndpoints.IsAdmin(user, configuration) })
+                : result.Error!.ToProblem();
+        });
 
         group.MapPut("/display-currency", async (SetCurrencyRequest request, ClaimsPrincipal user, ProfileService service, CancellationToken ct) =>
         {

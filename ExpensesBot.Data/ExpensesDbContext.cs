@@ -21,6 +21,7 @@ public sealed class ExpensesDbContext(
     public DbSet<WalletMember> WalletMembers => Set<WalletMember>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<Feedback> Feedback => Set<Feedback>();
+    public DbSet<UserActivity> UserActivities => Set<UserActivity>();
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<Transfer> Transfers => Set<Transfer>();
 
@@ -54,6 +55,13 @@ public sealed class ExpensesDbContext(
         modelBuilder.Entity<RecurringTransaction>().HasOne(x => x.Wallet).WithMany().HasForeignKey(x => x.WalletId).OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<Wallet>().Property(x => x.MembersEditAll).HasDefaultValue(true);
+
+        modelBuilder.Entity<UserActivity>(activity =>
+        {
+            activity.HasKey(x => new { x.UserId, x.Date, x.Channel });
+            activity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            activity.HasIndex(x => x.Date);
+        });
 
         modelBuilder.Entity<Account>(account =>
         {

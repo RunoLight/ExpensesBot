@@ -166,7 +166,8 @@ public class Worker(
                 Note = MessageText.For(rt.User.Language).AutoNote(rt.Note, rt.Type),
                 OccurredAtUtc = now,
                 CreatedAtUtc = now,
-                WalletId = rt.WalletId
+                WalletId = rt.WalletId,
+                Source = TransactionSource.Recurring
             };
 
             db.Transactions.Add(transaction);

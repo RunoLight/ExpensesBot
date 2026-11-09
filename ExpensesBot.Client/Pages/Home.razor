@@ -117,6 +117,10 @@
                              OnSettingsChanged="ChangeWalletSettingsAsync" />
                     break;
 
+                case TabStats when isAdmin:
+                    <AdminStats />
+                    break;
+
                 default:
                     <TransactionList Transactions="transactions"
                                      Filter="historyFilter"
@@ -205,6 +209,7 @@
     private const string TabAccounts = "accounts";
     private const string TabPlanning = "planning";
     private const string TabManage = "manage";
+    private const string TabStats = "stats";
 
     private enum Dialog { None, Help, Profile, Import, DeleteAccount, Edit, Feedback }
 
@@ -237,6 +242,8 @@
     private bool loading = true;
     private bool saving;
     private string? error;
+    /// <summary>The developer's account: sees the usage statistics tab.</summary>
+    private bool isAdmin;
     /// <summary>Display currency: totals, conversions and the history's ~ amounts.</summary>
     private string currency = "AMD";
 
@@ -295,6 +302,7 @@
             walletAlerts = profile.WalletAlerts ?? "each";
             defaultAccountId = profile.DefaultAccountId;
             form.AccountId = defaultAccountId;
+            isAdmin = profile.IsAdmin;
             Language.Set(profile.Language);
         }
         catch (Exception ex)
@@ -372,7 +380,8 @@
         (TabAccounts, T.Accounts),
         (TabCharts, T.Charts),
         (TabPlanning, T.Planning),
-        (TabManage, T.Manage)
+        (TabManage, T.Manage),
+        .. isAdmin ? [(TabStats, T.Stats)] : Array.Empty<(string, string)>()
     ];
 
     // Targeted reloads: after a change, ask only for what it can affect.

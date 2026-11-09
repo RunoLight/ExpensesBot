@@ -289,6 +289,61 @@ public sealed class UiText
 
     public string Sections => Pick("Sections", "Разделы");
     public string Charts => Pick("Charts", "Графики");
+
+    // Usage statistics (developer only)
+
+    public string Stats => Pick("Stats", "Статистика");
+    public string StatsLoadError => Pick("Couldn't load the statistics.", "Не удалось загрузить статистику.");
+    public string StatsUsers => Pick("Users", "Пользователи");
+    public string StatsNewIn(int days) => Pick($"new in {days} days", $"новых за {days} дн.");
+    public string StatsActiveToday => Pick("Active today", "Активны сегодня");
+    public string StatsActive7 => Pick("Active in 7 days", "Активны за 7 дней");
+    public string StatsActive30 => Pick("Active in 30 days", "Активны за 30 дней");
+    public string StatsStickiness => Pick("of monthly users come back within a week", "месячной аудитории заходят каждую неделю");
+    public string StatsEntries30 => Pick("Entries in 30 days", "Записей за 30 дней");
+    public string StatsEntriesTotal(int total) => Pick($"{total} in total", $"всего {total}");
+    public string StatsActivePerDay => Pick("Active users per day", "Активные пользователи по дням");
+    public string StatsEntriesPerDay => Pick("Entries per day", "Записи по дням");
+    public string Max => Pick("max", "макс.");
+    public string Retry => Pick("Try again", "Повторить");
+    public string StatsChannels => Pick("Where people work (30 days)", "Где работают (30 дней)");
+    public string StatsChannelApp => Pick("Mini App", "Mini App");
+    public string StatsChannelBot => Pick("Bot chat", "Чат с ботом");
+    public string StatsEntrySources => Pick("Entries by source (30 days)", "Записи по источнику (30 дней)");
+    public string StatsSource(string key) => key switch
+    {
+        "app" => Pick("Mini App", "Mini App"),
+        "bot" => Pick("Bot chat", "Чат с ботом"),
+        "recurring" => Pick("Recurring rules", "Регулярные"),
+        "import" => Pick("Import", "Импорт"),
+        _ => Pick("Before tracking", "До учёта источника")
+    };
+    public string StatsRetention => Pick("Weekly cohorts: who came back", "Недельные когорты: кто вернулся");
+    public string StatsCohortWeek => Pick("Signed up", "Пришли");
+    public string StatsCohortUsers => Pick("Users", "Людей");
+    public string StatsWeekN(int n) => Pick($"W{n}", $"Н{n}");
+    public string StatsRetentionHint => Pick("Share of each week's newcomers active N weeks later.", "Доля пришедших за неделю, кто был активен через N недель.");
+    public string StatsFeatures => Pick("Features in use (users)", "Чем пользуются (людей)");
+    public string StatsFeature(string key) => key switch
+    {
+        "wallets" => Pick("Shared wallets", "Общие кошельки"),
+        "accounts" => Pick("Accounts", "Счета"),
+        "budgets" => Pick("Budgets", "Бюджеты"),
+        "goals" => Pick("Goals", "Цели"),
+        "recurring" => Pick("Recurring", "Регулярные"),
+        "tags" => Pick("Tags", "Теги"),
+        "10+ entries" => Pick("10+ entries", "10+ записей"),
+        _ => key
+    };
+    public string StatsWallets => Pick("Wallets", "Кошельки");
+    public string StatsWalletsLine(int wallets, int shared, int families) => Pick(
+        $"{wallets} wallets, {shared} with several members, {families} of them active this week",
+        $"{wallets} кошельков, {shared} с несколькими участниками, {families} из них активны на этой неделе");
+    public string StatsAudience => Pick("Audience", "Аудитория");
+    public string StatsLanguages => Pick("Languages", "Языки");
+    public string StatsCurrencies => Pick("Display currencies", "Валюты отображения");
+    public string StatsFeedback(int count) => Pick($"Feature suggestions in 30 days: {count}", $"Предложений за 30 дней: {count}");
+    public string StatsGenerated(DateTime at) => Pick($"Updated {at:HH:mm} UTC", $"Обновлено в {at:HH:mm} UTC");
     public string Planning => Pick("Planning", "Планы");
 
     // Accounts

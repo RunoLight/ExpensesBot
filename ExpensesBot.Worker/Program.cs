@@ -20,6 +20,7 @@ builder.Services.AddSingleton<TelegramSender>();
 builder.Services.AddSingleton<TelegramBotHandler>();
 builder.Services.AddSingleton<ExchangeRateService>();
 builder.Services.AddSingleton<FeedbackForwarder>();
+builder.Services.AddSingleton<ActivityTracker>();
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<OutboxDispatcher>();
 

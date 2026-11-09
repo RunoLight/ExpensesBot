@@ -1,6 +1,7 @@
 using System.Text;
 using ExpensesBot.Data;
 using ExpensesBot.Data.Entities;
+using ExpensesBot.ServiceDefaults;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExpensesBot.Worker;
@@ -22,9 +23,7 @@ public sealed class FeedbackForwarder(
 
     private long? AdminChatId => ReadAdminChatId(configuration);
 
-    /// <summary>Read as text: docker-compose passes an empty string when the variable isn't set.</summary>
-    public static long? ReadAdminChatId(IConfiguration configuration) =>
-        long.TryParse(configuration["Telegram:AdminChatId"], System.Globalization.CultureInfo.InvariantCulture, out var id) ? id : null;
+    public static long? ReadAdminChatId(IConfiguration configuration) => AdminAccess.TelegramUserId(configuration);
 
     /// <summary>
     /// The feedback a forwarded message is about: its first line carries "#42".
