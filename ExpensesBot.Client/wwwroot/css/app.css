@@ -1700,3 +1700,89 @@ label,
     margin: 0;
     overflow-wrap: anywhere;
 }
+
+/* === Reserves === */
+.reserves__total {
+    margin: -6px 0 14px;
+    color: var(--color-text-soft);
+    font-size: var(--fs-lg);
+}
+
+.reserves__total strong {
+    color: var(--color-text);
+}
+
+.reserves__plan {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px 12px;
+    margin-top: 6px;
+    color: var(--color-text-soft);
+    font-size: var(--fs-md);
+}
+
+.reserves__plan strong {
+    color: var(--color-text);
+}
+
+.reserves__status {
+    font-weight: 600;
+}
+
+.reserves__status--funded {
+    color: var(--color-income);
+}
+
+.reserves__status--due {
+    color: var(--color-expense);
+}
+
+.reserves__status--behind {
+    color: var(--color-warning);
+}
+
+.reserves__account {
+    margin: 4px 0 0;
+}
+
+.reserves .card__contribute {
+    flex-wrap: wrap;
+}
+
+.reserves .card__contribute input {
+    flex: 1 1 110px;
+    min-width: 0;
+}
+
+.reserves__from {
+    flex: 1 1 140px;
+    min-width: 0;
+}
+
+.reserves__kind {
+    margin-bottom: 6px;
+}
+
+/* Long names get a line of their own instead of an ellipsis. */
+.reserves .card__header {
+    flex-wrap: wrap;
+}
+
+.reserves .card__title {
+    flex-basis: 100%;
+    white-space: normal;
+    overflow-wrap: break-word;
+}
+
+.reserves .card__amount {
+    margin-right: auto;
+}
+
+.reserves__paid {
+    width: auto;
+    padding: 6px 12px;
+    border-radius: var(--radius-sm);
+    font-size: var(--fs-sm);
+    white-space: nowrap;
+}

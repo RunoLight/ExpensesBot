@@ -156,6 +156,11 @@ public static class WalletBooks
             (x.WalletId == null && x.UserId == userId) ||
             (x.WalletId != null && db.WalletMembers.Any(m => m.WalletId == x.WalletId && m.UserId == userId)));
 
+    public static IQueryable<Reserve> VisibleReserves(ExpensesDbContext db, long userId) =>
+        db.Reserves.Where(x =>
+            (x.WalletId == null && x.UserId == userId) ||
+            (x.WalletId != null && db.WalletMembers.Any(m => m.WalletId == x.WalletId && m.UserId == userId)));
+
     public static IQueryable<RecurringTransaction> VisibleRecurring(ExpensesDbContext db, long userId) =>
         db.RecurringTransactions.Where(x =>
             (x.WalletId == null && x.UserId == userId) ||

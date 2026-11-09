@@ -87,6 +87,18 @@
                            OnContribute="ContributeToGoalAsync"
                            OnDelete="DeleteGoalAsync" />
 
+                    <Reserves Items="reserves.Items.Where(r => r.WalletId == viewWalletId).ToList()"
+                              Categories="categories.InBook(viewWalletId)"
+                              Accounts="UsableAccounts"
+                              BookWalletId="viewWalletId"
+                              DisplayCurrency="@reserves.Currency"
+                              Saving="saving"
+                              OnCreate="AddReserveAsync"
+                              OnUpdate="UpdateReserveAsync"
+                              OnSetAside="SetAsideAsync"
+                              OnPay="PayReserveAsync"
+                              OnDelete="DeleteReserveAsync" />
+
                     <RecurringTransactions Items="recurringTransactions.Where(r => r.WalletId == viewWalletId).ToList()"
                                            Categories="categories.InBook(viewWalletId)"
                                            Saving="saving"
@@ -233,6 +245,7 @@
     private AccountsDto accounts = AccountsDto.Empty("AMD");
     private List<TransferDto> transfers = [];
     private List<GoalDto> goals = [];
+    private ReservesDto reserves = ReservesDto.Empty("AMD");
     private List<TagDto> tags = [];
     private List<ExchangeRateDto> rates = [];
     private List<WalletDto> wallets = [];
@@ -339,13 +352,14 @@
             var recurringTask = Api.GetRecurringTransactionsAsync();
             var budgetsTask = Api.GetBudgetsAsync();
             var goalsTask = Api.GetGoalsAsync();
+            var reservesTask = Api.GetReservesAsync();
             var tagsTask = Api.GetTagsAsync();
             var ratesTask = Api.GetExchangeRatesAsync();
             var walletsTask = Api.GetWalletsAsync();
             var accountsTask = ReloadAccountsAsync();
 
             await Task.WhenAll(categoriesTask, transactionsTask, summaryTask, recurringTask,
-                budgetsTask, goalsTask, tagsTask, ratesTask, walletsTask, accountsTask);
+                budgetsTask, goalsTask, reservesTask, tagsTask, ratesTask, walletsTask, accountsTask);
 
             categories = categoriesTask.Result;
             if (historyVersion == historyRequest)
@@ -355,6 +369,7 @@
             recurringTransactions = recurringTask.Result;
             budgets = budgetsTask.Result;
             goals = goalsTask.Result;
+            reserves = reservesTask.Result;
             tags = tagsTask.Result;
             rates = ratesTask.Result;
             wallets = walletsTask.Result;
@@ -905,6 +920,74 @@
             await Api.DeleteBudgetAsync(id);
             budgets.RemoveAll(b => b.Id == id);
         }, T.ErrorDeleteBudget);
+
+    private bool ValidReserve(ReserveForm reserve, out long amountMinor)
+    {
+        amountMinor = 0;
+        if (string.IsNullOrWhiteSpace(reserve.Name))
+        {
+            error = T.EnterReserveName;
+            return false;
+        }
+
+        if (reserve.NextDueDate is null)
+        {
+            error = T.EnterReserveDate;
+            return false;
+        }
+
+        return TryGetAmount(reserve.Amount, out amountMinor);
+    }
+
+    private Task<bool> AddReserveAsync(ReserveForm reserve) =>
+        ValidReserve(reserve, out _)
+            ? RunAsync(async () =>
+            {
+                await Api.CreateReserveAsync(reserve, viewWalletId);
+
+                // Without a category the reserve gets its own one.
+                var reservesTask = Api.GetReservesAsync();
+                var categoriesTask = Api.GetCategoriesAsync();
+                await Task.WhenAll(reservesTask, categoriesTask);
+                reserves = reservesTask.Result;
+                categories = categoriesTask.Result;
+            }, T.ErrorReserves)
+            : Task.FromResult(false);
+
+    private Task<bool> UpdateReserveAsync(long id, ReserveForm reserve) =>
+        ValidReserve(reserve, out _)
+            ? RunAsync(async () =>
+            {
+                await Api.UpdateReserveAsync(id, reserve);
+                reserves = await Api.GetReservesAsync();
+            }, T.ErrorReserves)
+            : Task.FromResult(false);
+
+    /// <summary>A transfer into the savings account changes balances too.</summary>
+    private Task<bool> SetAsideAsync(ReserveSetAside setAside) =>
+        RunAsync(async () =>
+        {
+            await Api.SetAsideAsync(setAside);
+            reserves = await Api.GetReservesAsync();
+            if (setAside.FromAccountId is not null)
+                await ReloadAccountsAsync();
+        }, T.ErrorReserves);
+
+    /// <summary>The payment is a new expense: everything computed from transactions changes.</summary>
+    private Task<bool> PayReserveAsync(ReservePayment payment) =>
+        RunAsync(async () =>
+        {
+            await Api.PayReserveAsync(payment);
+            reserves = await Api.GetReservesAsync();
+            await ReloadTransactionDataAsync();
+        }, T.ErrorReserves);
+
+    private Task DeleteReserveAsync(long id) =>
+        RunAsync(async () =>
+        {
+            await Api.DeleteReserveAsync(id);
+            reserves = await Api.GetReservesAsync();
+        }, T.ErrorReserves);
 
     private async Task<bool> AddGoalAsync(GoalForm goal)
     {

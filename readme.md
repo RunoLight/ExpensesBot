@@ -15,6 +15,7 @@ Built with .NET 10, ASP.NET Core Minimal APIs and EF Core.
 - **Multi-currency** — AMD, USD and RUB; one currency to show totals in and another to record new entries in by default (live on drams, think in dollars) with daily rates from the Central Bank of Russia; every transaction is converted at the rate of its own day.
 - **Budgets** per category or overall, with a Telegram alert at 90%.
 - **Savings goals** with contributions and progress.
+- **Reserves for rare payments** (sinking funds): insurance once a year, a car service, a laptop every three years — how much to put aside this month, what is set aside, an optional savings account the money moves into, “Paid” records the expense and moves the due date on, and a reminder a month before.
 - **Recurring transactions** (daily / weekly / monthly / yearly), income or expense, executed automatically.
 - **Shared wallets** — a family budget: invite people by code or `t.me/<bot>?start=join_CODE`, see who spent what; the other members get a message about each entry. The first wallet you create or join becomes where new entries go, from the bot and the app alike; `лично 500 кофе` / `500 coffee personal` or the “→ 👤 Personal” button under a recorded entry keep one personal, `/wallet` changes the default.
 - **Tags**, **CSV export and import** (the export can be re-imported).
@@ -210,6 +211,7 @@ GitHub Actions runs build and tests on every push and pull request (`.github/wor
 | GET/POST/PUT/DELETE | `/api/v1/categories[/{id}]`, `POST /{id}/archive` | Categories |
 | GET/POST/PUT/DELETE | `/api/v1/budgets[/{id}]` | Budgets with spent amount and progress |
 | GET/POST/PUT/DELETE | `/api/v1/goals[/{id}]`, `POST /{id}/contribute` | Savings goals |
+| GET/POST/PUT/DELETE | `/api/v1/reserves[/{id}]`, `POST /{id}/set-aside`, `POST /{id}/pay` | Reserves for rare payments: this month's set-aside per reserve and in total (display currency), setting aside (optionally as a transfer into the savings account), paying out |
 | GET/POST/PUT/DELETE | `/api/v1/recurring[/{id}]`, `POST /{id}/execute` | Recurring rules |
 | GET/POST/PUT/DELETE | `/api/v1/tags[/{id}]` | Tags |
 | GET/POST/PUT/DELETE | `/api/v1/accounts[/{id}]`, `POST /{id}/reconcile` | Accounts (cash, card, deposit) with balances in their currency and converted at today's rate, personal or a wallet's; reconciling records the difference as a correction |

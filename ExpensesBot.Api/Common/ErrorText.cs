@@ -109,6 +109,11 @@ public sealed class ErrorText
 
     public string GoalInactive => Pick("The goal is closed.", "Цель закрыта.");
 
+    public string ReserveKindUnknown => Pick("A reserve is for a payment or a replacement.", "Резерв бывает на платёж или на замену вещи.");
+
+    public string ReserveIntervalInvalid(int max) => Pick($"The interval must be 1–{max} months.",
+        $"Интервал должен быть от 1 до {max} месяцев.");
+
     public string TagExists => Pick("A tag with this name already exists.", "Тег с таким названием уже есть.");
 
     // Exchange

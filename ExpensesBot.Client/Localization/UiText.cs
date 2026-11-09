@@ -241,6 +241,64 @@ public sealed class UiText
         $"Delete the goal “{name}”? Contributions made so far stay in the history.",
         $"Удалить цель «{name}»? Уже внесённые взносы останутся в истории.");
 
+    // Reserves (sinking funds)
+
+    public string Reserves => Pick("Reserves for rare payments", "Резервы на редкие платежи");
+    public string NewReserve => Pick("New reserve", "Новый резерв");
+    public string ReservesHint => Pick(
+        "Insurance once a year, a car service, a new laptop every three years: add them here and see how much to put aside each month so the money is ready when they come.",
+        "Страховка раз в год, ТО машины, новый ноутбук раз в три года — добавьте их сюда и увидите, сколько откладывать каждый месяц, чтобы деньги были к сроку.");
+    public string SetAsideThisMonth => Pick("Put aside this month:", "Отложить в этом месяце:");
+    public string PutAsideThisMonth => Pick("this month:", "в этом месяце:");
+    public string ReserveWhen(DateTime due, int months, bool replacement) => replacement
+        ? Pick($"replace by {Date(due)} · lasts {months} mo", $"замена к {Date(due)} · служит {months} мес.")
+        : Pick($"due {Date(due)} · every {months} mo", $"платёж {Date(due)} · раз в {months} мес.");
+    public string ReserveStatus(string status, int daysLeft) => status switch
+    {
+        "funded" => Pick("✓ ready", "✓ собрано"),
+        "due" => daysLeft < 0
+            ? Pick("overdue", "срок прошёл")
+            : Pick($"due in {daysLeft} days", $"через {daysLeft} дн."),
+        "behind" => Pick("behind plan", "отстаёт от плана"),
+        _ => Pick("on track", "по плану")
+    };
+    public string LiesIn(string account) => Pick($"Kept in: {account}", $"Лежит на: {account}");
+    public string SetAside => Pick("Put aside", "Отложить");
+    public string Paid => Pick("Paid", "Оплачено");
+    public string PaidHint => Pick("Record the payment from the reserve: the typed amount, or the planned one",
+        "Записать платёж из резерва: введённую сумму или плановую");
+    public string NoTransfer => Pick("just mark", "просто отметить");
+    public string FromAccount(string account) => Pick($"from {account}", $"с {account}");
+    public string ConfirmPayReserve(string amount, string name) => Pick(
+        $"Record the payment of {amount} for “{name}”? It goes to the history as an expense, and the next due date moves on.",
+        $"Записать платёж {amount} за «{name}»? Он попадёт в историю как расход, а срок сдвинется на следующий период.");
+    public string ConfirmDeleteReserve(string name) => Pick(
+        $"Delete the reserve “{name}”? Payments already recorded stay in the history.",
+        $"Удалить резерв «{name}»? Уже записанные платежи останутся в истории.");
+    public string ReserveKind => Pick("What it is for", "На что резерв");
+    public string ReservePayment => Pick("Payment", "Платёж");
+    public string ReserveReplacement => Pick("Replacement", "Замена вещи");
+    public string ReservePaymentHint => Pick("A bill that comes once in a while.", "Счёт, который приходит раз в несколько месяцев.");
+    public string ReserveReplacementHint => Pick("A thing that wears out and will be bought again.", "Вещь, которая износится и её придётся покупать заново.");
+    public string ReserveName => Pick("Name", "Название");
+    public string ReservePaymentPlaceholder => Pick("Car insurance", "Страховка машины");
+    public string ReserveReplacementPlaceholder => Pick("Laptop", "Ноутбук");
+    public string PaymentAmount => Pick("Payment", "Сумма платежа");
+    public string ReplacementPrice => Pick("Price of a new one", "Цена новой");
+    public string EveryMonths => Pick("Every, months", "Раз в, месяцев");
+    public string LastsMonths => Pick("Lasts, months", "Служит, месяцев");
+    public string NextPayment => Pick("Next payment", "Следующий платёж");
+    public string ReplaceBy => Pick("Replace by", "Заменить к");
+    public string EvenShare(string amount) => Pick($"That's {amount} a month.", $"Это {amount} в месяц.");
+    public string AlreadySaved => Pick("Already put aside", "Уже отложено");
+    public string NewReserveCategory => Pick("New category with the reserve's name", "Новая категория с названием резерва");
+    public string SavingsAccount => Pick("Savings account (optional)", "Счёт-копилка (необязательно)");
+    public string NoSavingsAccount => Pick("Not kept separately", "Отдельно не храню");
+    public string CreateReserve => Pick("Create reserve", "Создать резерв");
+    public string EnterReserveName => Pick("Enter the reserve's name", "Введите название резерва");
+    public string EnterReserveDate => Pick("Pick the date of the next payment", "Укажите дату следующего платежа");
+    public string ErrorReserves => Pick("Couldn't save the reserve", "Не удалось сохранить резерв");
+
     // Budgets
 
     public string Budgets => Pick("Budgets", "Бюджеты");
@@ -330,6 +388,7 @@ public sealed class UiText
         "accounts" => Pick("Accounts", "Счета"),
         "budgets" => Pick("Budgets", "Бюджеты"),
         "goals" => Pick("Goals", "Цели"),
+        "reserves" => Pick("Reserves", "Резервы"),
         "recurring" => Pick("Recurring", "Регулярные"),
         "tags" => Pick("Tags", "Теги"),
         "10+ entries" => Pick("10+ entries", "10+ записей"),

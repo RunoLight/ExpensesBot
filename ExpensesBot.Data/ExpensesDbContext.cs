@@ -14,6 +14,7 @@ public sealed class ExpensesDbContext(
     public DbSet<Budget> Budgets => Set<Budget>();
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
     public DbSet<Goal> Goals => Set<Goal>();
+    public DbSet<Reserve> Reserves => Set<Reserve>();
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<TransactionTag> TransactionTags => Set<TransactionTag>();
     public DbSet<NotificationLog> NotificationLogs => Set<NotificationLog>();
@@ -52,6 +53,17 @@ public sealed class ExpensesDbContext(
         // back to their creators first (WalletBooks.MoveToPersonalAsync).
         modelBuilder.Entity<Budget>().HasOne(x => x.Wallet).WithMany().HasForeignKey(x => x.WalletId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<Goal>().HasOne(x => x.Wallet).WithMany().HasForeignKey(x => x.WalletId).OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<Reserve>(reserve =>
+        {
+            reserve.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            reserve.HasOne(x => x.Wallet).WithMany().HasForeignKey(x => x.WalletId).OnDelete(DeleteBehavior.Cascade);
+            reserve.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.SetNull);
+            reserve.HasOne(x => x.Account).WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.SetNull);
+            reserve.Property(x => x.Name).HasMaxLength(Reserve.MaxNameLength);
+            reserve.Property(x => x.Currency).HasMaxLength(3);
+            reserve.HasIndex(x => x.NextDueDate);
+        });
         modelBuilder.Entity<RecurringTransaction>().HasOne(x => x.Wallet).WithMany().HasForeignKey(x => x.WalletId).OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<Wallet>().Property(x => x.MembersEditAll).HasDefaultValue(true);

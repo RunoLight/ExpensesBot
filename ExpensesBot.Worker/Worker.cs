@@ -271,6 +271,48 @@ public class Worker(
         }
 
         await QueueBudgetAlertsAsync(db, ledger, now, ct);
+
+        if (isReminderHour)
+            await QueueReserveRemindersAsync(db, now, ct);
+    }
+
+    /// <summary>
+    /// A month before a reserve's payment is due, its owner (every member, for a wallet's)
+    /// hears how much is set aside. Marked on the reserve in the same save as the messages,
+    /// so each due date is announced once.
+    /// </summary>
+    public static async Task QueueReserveRemindersAsync(ExpensesDbContext db, DateTime now, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(now);
+        var horizon = today.AddDays(ReservePlan.ReminderDays);
+
+        var reserves = await db.Reserves
+            .Include(r => r.User)
+            .Include(r => r.Wallet)
+            .Where(r => r.NextDueDate >= today && r.NextDueDate <= horizon &&
+                        (r.RemindedForDate == null || r.RemindedForDate != r.NextDueDate))
+            .ToListAsync(ct);
+
+        foreach (var reserve in reserves)
+        {
+            var recipients = reserve.WalletId is { } walletId
+                ? await db.WalletMembers.Where(m => m.WalletId == walletId)
+                    .Select(m => new { m.UserId, m.User.Language }).ToListAsync(ct)
+                : [new { reserve.UserId, reserve.User.Language }];
+
+            var daysLeft = reserve.NextDueDate.DayNumber - today.DayNumber;
+            foreach (var recipient in recipients)
+            {
+                var text = MessageText.For(recipient.Language).ReserveReminder(
+                    reserve.Name, reserve.NextDueDate, daysLeft, reserve.SavedMinor, reserve.AmountMinor,
+                    reserve.Currency, reserve.Wallet?.Name);
+                db.OutboxMessages.Add(OutboxMessage.Create(recipient.UserId, OutboxKind.ReserveReminder, text, now));
+            }
+
+            reserve.RemindedForDate = reserve.NextDueDate;
+        }
+
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>

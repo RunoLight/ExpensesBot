@@ -153,6 +153,23 @@ public sealed class ProfileService(ExpensesDbContext db)
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.UserId, category.OwnerId), ct);
         }
 
+        // And the reserves they set up for other people's wallets: the family keeps saving for them.
+        var sharedReserves = await db.Reserves
+            .Where(r => r.UserId == userId && r.WalletId != null)
+            .Select(r => new
+            {
+                r.Id,
+                OwnerId = db.WalletMembers.Where(m => m.WalletId == r.WalletId && m.Role == WalletRole.Owner).Select(m => m.UserId).First()
+            })
+            .ToListAsync(ct);
+
+        foreach (var reserve in sharedReserves)
+        {
+            await db.Reserves
+                .Where(r => r.Id == reserve.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.UserId, reserve.OwnerId), ct);
+        }
+
         // Likewise their accounts in other people's wallets, and every transfer touching a wallet's
         // account: deleting those with the user would change the family's balances.
         var sharedAccounts = await db.Accounts

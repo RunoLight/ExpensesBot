@@ -326,6 +326,49 @@ public sealed class ExpensesApiClient(HttpClient http)
     public Task DeleteAccountAsync(CancellationToken ct = default) =>
         SendAsync(HttpMethod.Delete, "api/v1/profile", null, ct);
 
+    // Reserves
+
+    public async Task<ReservesDto> GetReservesAsync(CancellationToken ct = default) =>
+        await GetAsync<ReservesDto>("api/v1/reserves", ct) ?? ReservesDto.Empty("AMD");
+
+    public Task<ReserveDto> CreateReserveAsync(ReserveForm form, long? walletId, CancellationToken ct = default) =>
+        SendAsync<ReserveDto>(HttpMethod.Post, "api/v1/reserves", new
+        {
+            form.Name,
+            form.Kind,
+            AmountMinor = Money.ToMinor(form.Amount),
+            form.Currency,
+            form.IntervalMonths,
+            NextDueDate = DateOnly.FromDateTime(form.NextDueDate!.Value),
+            SavedMinor = Money.ToMinor(form.Saved),
+            form.CategoryId,
+            form.AccountId,
+            WalletId = walletId
+        }, ct);
+
+    public Task<ReserveDto> UpdateReserveAsync(long id, ReserveForm form, CancellationToken ct = default) =>
+        SendAsync<ReserveDto>(HttpMethod.Put, $"api/v1/reserves/{id}", new
+        {
+            form.Name,
+            form.Kind,
+            AmountMinor = Money.ToMinor(form.Amount),
+            form.IntervalMonths,
+            NextDueDate = DateOnly.FromDateTime(form.NextDueDate!.Value),
+            SavedMinor = Money.ToMinor(form.Saved),
+            form.CategoryId,
+            form.AccountId
+        }, ct);
+
+    public Task DeleteReserveAsync(long id, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Delete, $"api/v1/reserves/{id}", null, ct);
+
+    public Task<ReserveDto> SetAsideAsync(ReserveSetAside setAside, CancellationToken ct = default) =>
+        SendAsync<ReserveDto>(HttpMethod.Post, $"api/v1/reserves/{setAside.ReserveId}/set-aside",
+            new { setAside.AmountMinor, setAside.FromAccountId }, ct);
+
+    public Task PayReserveAsync(ReservePayment payment, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, $"api/v1/reserves/{payment.ReserveId}/pay", new { payment.AmountMinor }, ct);
+
     // Goals
 
     public async Task<List<GoalDto>> GetGoalsAsync(CancellationToken ct = default) =>

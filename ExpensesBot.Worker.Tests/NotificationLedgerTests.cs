@@ -157,4 +157,46 @@ public sealed class NotificationLedgerTests : IDisposable
                 .And.NotContain("Своё", "the reader's own entries aren't news").And.NotContain("Вчера");
         }
     }
+    [Fact]
+    public async Task ReserveReminder_GoesOncePerDueDate_ToEveryWalletMember()
+    {
+        var ownerId = await AddUserAsync(1);
+        var partnerId = await AddUserAsync(2);
+        var today = DateOnly.FromDateTime(Now);
+
+        await using (var db = CreateContext())
+        {
+            var wallet = new Wallet { Name = "Семья", InviteCode = "ABCD2345", CreatedAtUtc = Now };
+            wallet.Members.AddRange([
+                new WalletMember { UserId = ownerId, Role = WalletRole.Owner, JoinedAtUtc = Now },
+                new WalletMember { UserId = partnerId, JoinedAtUtc = Now }]);
+            db.Wallets.Add(wallet);
+            await db.SaveChangesAsync();
+
+            db.Reserves.AddRange(
+                new Reserve { UserId = ownerId, WalletId = wallet.Id, Name = "Страховка", AmountMinor = 12_000_000, Currency = "AMD",
+                              IntervalMonths = 12, NextDueDate = today.AddDays(20), SavedMinor = 9_000_000, CreatedAtUtc = Now },
+                new Reserve { UserId = ownerId, Name = "Later", AmountMinor = 100, Currency = "AMD",
+                              IntervalMonths = 12, NextDueDate = today.AddDays(60), CreatedAtUtc = Now });
+            await db.SaveChangesAsync();
+        }
+
+        for (var run = 0; run < 2; run++)
+        {
+            await using var db = CreateContext();
+            await ExpensesBot.Worker.Worker.QueueReserveRemindersAsync(db, Now, default);
+        }
+
+        await using (var db = CreateContext())
+        {
+            var messages = await db.OutboxMessages.ToListAsync();
+            messages.Select(m => m.UserId).Should().BeEquivalentTo([ownerId, partnerId], "both members, once each");
+            messages.Should().OnlyContain(m => m.Kind == OutboxKind.ReserveReminder);
+            messages[0].Text.Should().Contain("Страховка").And.Contain("20").And.Contain("30,000.00 AMD");
+
+            // Paid and moved a year on: the next due date is reminded about again in time.
+            var reserve = await db.Reserves.SingleAsync(r => r.Name == "Страховка");
+            reserve.RemindedForDate.Should().Be(today.AddDays(20));
+        }
+    }
 }

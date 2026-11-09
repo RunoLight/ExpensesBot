@@ -22,6 +22,7 @@ public static class OutboxKind
     public const string WalletTransaction = "wallet-transaction";
     public const string WalletDigest = "wallet-digest";
     public const string FeedbackReply = "feedback-reply";
+    public const string ReserveReminder = "reserve-reminder";
 }
 
 public sealed class OutboxMessage

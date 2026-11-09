@@ -100,6 +100,33 @@ public sealed class GoalForm
     };
 }
 
+/// <summary>Used both for creating a reserve and for editing one.</summary>
+public sealed class ReserveForm
+{
+    public string Name { get; set; } = string.Empty;
+    public string Kind { get; set; } = "payment";
+    public double Amount { get; set; }
+    public string Currency { get; set; } = "AMD";
+    public int IntervalMonths { get; set; } = 12;
+    public DateTime? NextDueDate { get; set; }
+    public double Saved { get; set; }
+    public long? CategoryId { get; set; }
+    public long? AccountId { get; set; }
+
+    public static ReserveForm From(ReserveDto reserve) => new()
+    {
+        Name = reserve.Name,
+        Kind = reserve.Kind,
+        Amount = reserve.AmountMinor / 100.0,
+        Currency = reserve.Currency,
+        IntervalMonths = reserve.IntervalMonths,
+        NextDueDate = reserve.NextDueDate.ToDateTime(TimeOnly.MinValue),
+        Saved = reserve.SavedMinor / 100.0,
+        CategoryId = reserve.CategoryId,
+        AccountId = reserve.AccountId
+    };
+}
+
 /// <summary>Used both for creating a recurring rule and for editing one.</summary>
 public sealed class RecurringTransactionForm
 {

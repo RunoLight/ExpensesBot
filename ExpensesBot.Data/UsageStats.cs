@@ -135,6 +135,7 @@ public static class UsageStats
             ["accounts"] = await db.Accounts.Select(a => a.UserId).Distinct().CountAsync(ct),
             ["budgets"] = await db.Budgets.Select(b => b.UserId).Distinct().CountAsync(ct),
             ["goals"] = await db.Goals.Select(g => g.UserId).Distinct().CountAsync(ct),
+            ["reserves"] = await db.Reserves.Select(r => r.UserId).Distinct().CountAsync(ct),
             ["recurring"] = await db.RecurringTransactions.Select(r => r.UserId).Distinct().CountAsync(ct),
             ["tags"] = await db.Tags.Select(t => t.UserId).Distinct().CountAsync(ct),
             ["10+ entries"] = await db.Transactions.GroupBy(t => t.UserId).CountAsync(g => g.Count() >= 10, ct)

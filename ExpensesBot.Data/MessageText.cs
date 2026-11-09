@@ -47,6 +47,24 @@ public sealed class MessageText
 
     public string GoalContributionNote(string goalName) => Pick($"Contribution to goal: {goalName}", $"Вклад в цель: {goalName}");
 
+    public string ReserveSetAsideNote(string reserveName) => Pick($"Set aside for: {reserveName}", $"Отложено на: {reserveName}");
+
+    /// <summary>A month before a reserve's payment is due.</summary>
+    public string ReserveReminder(string name, DateOnly due, int daysLeft, long savedMinor, long amountMinor, string currency, string? walletName)
+    {
+        var saved = Money(savedMinor, currency);
+        var amount = Money(amountMinor, currency);
+        var date = due.ToString(IsRussian ? "dd.MM.yyyy" : "d MMM yyyy", CultureInfo.InvariantCulture);
+        var where = walletName is null ? "" : $" ({walletName})";
+        var missing = Math.Max(0, amountMinor - savedMinor);
+
+        return missing == 0
+            ? Pick($"🗓️ “{name}”{where} is due on {date}, in {daysLeft} days. The reserve is ready: {saved} of {amount}.",
+                   $"🗓️ «{name}»{where} — платёж {date}, через {daysLeft} дн. Резерв собран: {saved} из {amount}.")
+            : Pick($"🗓️ “{name}”{where} is due on {date}, in {daysLeft} days. Set aside {saved} of {amount}; {Money(missing, currency)} to go.",
+                   $"🗓️ «{name}»{where} — платёж {date}, через {daysLeft} дн. Отложено {saved} из {amount}, не хватает {Money(missing, currency)}.");
+    }
+
     /// <summary>Note of a transaction created by a recurring rule.</summary>
     public string AutoNote(string? note, TransactionType type) =>
         note is not null
