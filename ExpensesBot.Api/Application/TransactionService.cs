@@ -328,6 +328,13 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
 
     public async Task<Result> DeleteAsync(long userId, long id, CancellationToken ct)
     {
+        if (!await WalletBooks.EditableTransactions(db, userId).AnyAsync(x => x.Id == id, ct))
+            return Error.NotFound();
+
+        // A regular payment's entry: the rule and its debt take the payment back.
+        await RecurringRuns.UndoAsync(db, id, ct);
+        await db.SaveChangesAsync(ct);
+
         var deleted = await WalletBooks.EditableTransactions(db, userId)
             .Where(x => x.Id == id)
             .ExecuteDeleteAsync(ct);

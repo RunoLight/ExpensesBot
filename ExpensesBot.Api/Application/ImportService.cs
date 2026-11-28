@@ -135,7 +135,7 @@ public sealed class ImportService(ExpensesDbContext db, TimeProvider clock)
     {
         var start = from - Capture.DuplicateWindow;
         var end = to + Capture.DuplicateWindow;
-        return WalletBooks.CountedBy(db, userId, walletId).AsNoTracking()
+        return Capture.InBook(db, userId, walletId).AsNoTracking()
             .Where(t => t.OccurredAtUtc >= start && t.OccurredAtUtc <= end)
             .ToListAsync(ct);
     }
@@ -144,7 +144,7 @@ public sealed class ImportService(ExpensesDbContext db, TimeProvider clock)
     private async Task<Dictionary<(TransactionType, string), long>> RememberedCategoriesAsync(long userId, long? walletId, CancellationToken ct)
     {
         var since = clock.GetUtcNow().UtcDateTime.AddYears(-2);
-        var notes = await WalletBooks.CountedBy(db, userId, walletId).AsNoTracking()
+        var notes = await Capture.InBook(db, userId, walletId).AsNoTracking()
             .Where(t => t.CategoryId != null && t.Note != null && t.OccurredAtUtc >= since && !t.Category!.IsArchived)
             .OrderByDescending(t => t.OccurredAtUtc)
             .Select(t => new { t.Type, t.Note, t.CategoryId })

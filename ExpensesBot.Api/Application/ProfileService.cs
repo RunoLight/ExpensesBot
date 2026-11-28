@@ -151,6 +151,10 @@ public sealed class ProfileService(ExpensesDbContext db)
             .Where(w => w.Members.Any(m => m.UserId == userId && m.Role == WalletRole.Owner))
             .ExecuteDeleteAsync(ct);
 
+        // The deleted wallets' net worth history goes with them.
+        var walletKeys = owned.Select(w => NetWorthSnapshot.KeyFor(userId, w.Id)).ToList();
+        await db.NetWorthSnapshots.Where(s => walletKeys.Contains(s.BookKey)).ExecuteDeleteAsync(ct);
+
         // Categories the user added to other people's wallets stay there, now the owner's.
         var sharedCategories = await db.Categories
             .Where(c => c.UserId == userId && c.WalletId != null)

@@ -84,7 +84,8 @@ public static class ProfileEndpoints
         });
 
         group.MapDelete("/", async (ClaimsPrincipal user, ProfileService service, CancellationToken ct) =>
-            (await service.DeleteAccountAsync(user.GetUserId(), ct)).ToNoContent());
+            (await service.DeleteAccountAsync(user.GetUserId(), ct)).ToNoContent())
+            .AppOnly();
 
         return app;
     }

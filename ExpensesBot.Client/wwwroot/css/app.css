@@ -1992,3 +1992,43 @@ label,
     display: block;
     padding: .5rem 0;
 }
+
+/* With capital and reports there are more tabs than fit a phone: the bar scrolls sideways and every label stays whole. */
+.tab-bar {
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+.tab-bar::-webkit-scrollbar {
+    display: none;
+}
+
+.tab-bar__tab {
+    flex: 1 0 auto;
+    padding: .625rem .75rem;
+}
+
+/* Big amounts (a mortgage in drams) wrap inside their tile instead of running out of it. */
+.capital__parts strong {
+    font-size: var(--fs-sm, .875rem);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.capital__total strong {
+    overflow-wrap: anywhere;
+    text-align: right;
+}
+
+.capital__schedule th,
+.capital__schedule td {
+    white-space: nowrap;
+}
+
+.capital__debt-actions .btn {
+    flex: 1 1 0;
+    width: auto;
+    background: var(--color-surface);
+    color: var(--color-text);
+}

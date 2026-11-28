@@ -448,9 +448,9 @@ public sealed class TelegramBotHandler(
                 return true;
             }
 
-            if (telegramUserId is not null && BotAccounts.TryParseBalance(data, out var balanceAccount, out var balanceMinor))
+            if (telegramUserId is not null && BotAccounts.TryParseBalance(data, out var balanceEntry, out var balanceMinor))
             {
-                await ReconcileToBankAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, balanceAccount, balanceMinor, ct);
+                await ReconcileToBankAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, balanceEntry, balanceMinor, ct);
                 return true;
             }
 
@@ -1090,33 +1090,39 @@ public sealed class TelegramBotHandler(
             await db.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == recordedAccount, ct) is { } bankAccount &&
             (bank.BalanceCurrency ?? bankAccount.Currency) == bankAccount.Currency)
         {
-            var balances = await AccountBalances.ComputeAsync(db, [bankAccount], clock.GetUtcNow().UtcDateTime, ct);
-            if (balances[bankAccount.Id] != bankBalance)
-                rows.Add([new { text = t.ReconcileToBankButton(FormatAmount(bankBalance / 100m), bankAccount.Currency), callback_data = BotAccounts.Balance(bankAccount.Id, bankBalance) }]);
+            var then = await AccountBalances.AtAsync(db, bankAccount, transaction.OccurredAtUtc, clock.GetUtcNow().UtcDateTime, ct);
+            if (then != bankBalance)
+                rows.Add([new { text = t.ReconcileToBankButton(FormatAmount(bankBalance / 100m), bankAccount.Currency), callback_data = BotAccounts.Balance(transaction.Id, bankBalance) }]);
         }
 
         return (text, new { inline_keyboard = rows.ToArray() });
     }
 
-    /// <summary>"⚖️ Balance 12 345 — reconcile": the account takes the balance the bank reported.</summary>
+    /// <summary>
+    /// "⚖️ Bank says 12 345 — set it": the entry's account takes the balance the bank reported right after
+    /// that entry; whatever was recorded later still counts on top.
+    /// </summary>
     private async Task ReconcileToBankAsync(
-        string botToken, BotText t, long chatId, long? messageId, long telegramUserId, long accountId, long balanceMinor, CancellationToken ct)
+        string botToken, BotText t, long chatId, long? messageId, long telegramUserId, long transactionId, long balanceMinor, CancellationToken ct)
     {
         await using var scope = serviceProvider.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
 
         var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.TelegramUserId == telegramUserId, ct);
-        var account = user is null
+        var entry = user is null
             ? null
-            : await WalletBooks.VisibleAccounts(db, user.Id).AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId && !a.IsArchived, ct);
-        if (user is null || account is null)
+            : await db.Transactions.AsNoTracking().FirstOrDefaultAsync(x => x.Id == transactionId && x.UserId == user.Id, ct);
+        var account = entry?.AccountId is { } accountId
+            ? await WalletBooks.VisibleAccounts(db, user!.Id).AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId && !a.IsArchived, ct)
+            : null;
+        if (user is null || entry is null || account is null)
         {
             await SendMessageAsync(botToken, chatId, t.AccountUnavailable, null, ct);
             return;
         }
 
         await Capture.ReconcileAsync(db, account, balanceMinor, user.Id, MessageText.For(user.Language).ReconcileNote,
-            clock.GetUtcNow().UtcDateTime, ct);
+            entry.OccurredAtUtc, clock.GetUtcNow().UtcDateTime, ct);
         await db.SaveChangesAsync(ct);
 
         if (messageId is { } id)

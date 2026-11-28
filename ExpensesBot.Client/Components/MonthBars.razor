@@ -3,7 +3,7 @@
 <figure class="month-bars">
     <figcaption class="daily-bars__title">
         <span>@Title</span>
-        @if (Values.Count >= 2)
+        @if (ShowChange && Values.Count >= 2)
         {
             var change = Values[^1].Value - Values[0].Value;
             <span class="@(change >= 0 ? "month-bars__up" : "month-bars__down")">@(change >= 0 ? "+" : "−")@Money.Format(Math.Abs(change)) @Currency</span>
@@ -39,6 +39,9 @@
     [Parameter, EditorRequired] public string Title { get; set; } = "";
     [Parameter] public string Currency { get; set; } = "";
     [Parameter] public IReadOnlyList<(DateOnly Month, long Value)> Values { get; set; } = [];
+
+    /// <summary>Show the change from the first month to the last (a balance's trend, not monthly flows).</summary>
+    [Parameter] public bool ShowChange { get; set; } = true;
 
     private long Max => Values.Count == 0 ? 0 : Math.Max(0, Values.Max(v => v.Value));
     private long Min => Values.Count == 0 ? 0 : Math.Min(0, Values.Min(v => v.Value));

@@ -32,10 +32,11 @@ public static class Capture
         if (string.IsNullOrWhiteSpace(merchant))
             return null;
 
-        var key = merchant.Trim().ToLower();
-        return await WalletBooks.CountedBy(db, userId, walletId)
+        // Folded in .NET on both sides: SQLite's lower() leaves Cyrillic and Armenian as they are.
+        var key = merchant.Trim().ToLowerInvariant();
+        return await InBook(db, userId, walletId)
             .AsNoTracking()
-            .Where(t => t.Type == type && t.CategoryId != null && t.Note != null && t.Note.ToLower() == key &&
+            .Where(t => t.Type == type && t.CategoryId != null && t.Note != null && ExpensesDbContext.Fold(t.Note) == key &&
                         !t.Category!.IsArchived)
             .OrderByDescending(t => t.OccurredAtUtc)
             .Select(t => t.CategoryId)
@@ -49,13 +50,22 @@ public static class Capture
     {
         var from = occurredAtUtc - DuplicateWindow;
         var to = occurredAtUtc + DuplicateWindow;
-        return WalletBooks.CountedBy(db, userId, walletId)
+        return InBook(db, userId, walletId)
             .AsNoTracking()
             .Where(t => t.AmountMinor == amountMinor && t.Currency == currency && t.Type == type &&
                         t.OccurredAtUtc >= from && t.OccurredAtUtc <= to)
             .OrderBy(t => t.OccurredAtUtc)
             .FirstOrDefaultAsync(ct);
     }
+
+    /// <summary>
+    /// The entries of exactly one book: a wallet's, or the user's personal ones — not their wallet entries,
+    /// whose categories belong to another book.
+    /// </summary>
+    public static IQueryable<Transaction> InBook(ExpensesDbContext db, long userId, long? walletId) =>
+        walletId is { } wallet
+            ? WalletBooks.CountedBy(db, userId, wallet)
+            : db.Transactions.Where(t => t.UserId == userId && t.WalletId == null);
 
     /// <summary>
     /// When a message names a moment: the bank writes local time, which is close enough to UTC
@@ -67,12 +77,17 @@ public static class Capture
             ? DateTime.SpecifyKind(at, DateTimeKind.Utc)
             : nowUtc;
 
-    /// <summary>Records the difference between what the bank says and the account's balance as a correction; null when they agree.</summary>
+    /// <summary>
+    /// Records the difference between what the bank said at <paramref name="asOfUtc"/> and the account's
+    /// balance at that moment as a correction dated then; null when they agree. Entries recorded after the
+    /// message don't count, so an old message doesn't undo them.
+    /// </summary>
     public static async Task<Transfer?> ReconcileAsync(
-        ExpensesDbContext db, Account account, long bankBalanceMinor, long userId, string note, DateTime nowUtc, CancellationToken ct)
+        ExpensesDbContext db, Account account, long bankBalanceMinor, long userId, string note, DateTime asOfUtc, DateTime nowUtc,
+        CancellationToken ct)
     {
-        var balances = await AccountBalances.ComputeAsync(db, [account], nowUtc, ct);
-        var difference = bankBalanceMinor - balances[account.Id];
+        var balance = await AccountBalances.AtAsync(db, account, asOfUtc, nowUtc, ct);
+        var difference = bankBalanceMinor - balance;
         if (difference == 0)
             return null;
 
@@ -84,7 +99,7 @@ public static class Capture
             FromAmountMinor = Math.Abs(difference),
             ToAmountMinor = Math.Abs(difference),
             Note = note,
-            OccurredAtUtc = nowUtc,
+            OccurredAtUtc = asOfUtc,
             CreatedAtUtc = nowUtc
         };
         db.Transfers.Add(correction);

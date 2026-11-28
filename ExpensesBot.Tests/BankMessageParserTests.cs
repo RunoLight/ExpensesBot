@@ -22,6 +22,9 @@ public class BankMessageParserTests
         { "Cash withdrawal 20.00 USD card *1111 ATM ACBA 27.11.2026 Bal: 480.00 USD", 2000, "USD", TransactionType.Expense, "ATM ACBA", "1111", 48000 },
         // Armenian
         { "Գնում 3,200 AMD քարտ *1234 TASHIR PIZZA մնացորդ 45,800 AMD", 320000, "AMD", TransactionType.Expense, "TASHIR PIZZA", "1234", 4580000 },
+        // Words that only look like an operation: a credit card, cashback
+        { "Purchase 4,000.00 AMD, credit card *7777, ZOVQ, Balance 96,000.00 AMD", 400000, "AMD", TransactionType.Expense, "ZOVQ", "7777", 9600000 },
+        { "Покупка 1500р PYATEROCHKA. Кэшбэк 5р. Баланс 2000р", 150000, "RUB", TransactionType.Expense, "PYATEROCHKA", null, 200000 },
         // A sign wins
         { "Операция по карте *2222: −1 500 ₽, Самокат. Остаток 3 000 ₽", 150000, "RUB", TransactionType.Expense, "Самокат", "2222", 300000 }
     };
@@ -116,6 +119,16 @@ public class StatementParserTests
 
         row.Should().Be(new StatementRow(2, new DateTime(2026, 11, 28, 10, 0, 0, DateTimeKind.Utc), 150050, "AMD",
             TransactionType.Expense, "=lunch", "Food"));
+    }
+
+    [Fact]
+    public void AnAbsurdAmount_IsAnError_NotACrash()
+    {
+        var csv = "Date,Amount,Description\n2026-11-28,99999999999999999999999999999999,Huge\n2026-11-28,-500,Coffee";
+        var rows = StatementParser.Parse(csv)!;
+        rows.Should().HaveCount(2);
+        rows[0].Error.Should().NotBeNull();
+        rows[1].AmountMinor.Should().Be(50000);
     }
 
     [Fact]

@@ -14,10 +14,7 @@ public static class TokensEndpoints
         var group = app.MapGroup("/profile/tokens")
             .WithTags("Profile")
             .RequireAuthorization()
-            .AddEndpointFilter(async (context, next) =>
-                context.HttpContext.User.IsTokenLogin()
-                    ? Error.Forbidden(t => t.TokensFromAppOnly).ToProblem()
-                    : await next(context));
+            .AppOnly();
 
         group.MapGet("/", (ClaimsPrincipal user, ApiTokenService service, CancellationToken ct) =>
             service.GetAllAsync(user.GetUserId(), ct));

@@ -100,16 +100,26 @@ public static class FinanceTools
     public static async Task<TransactionResponse> UpdateTransaction(
         IHttpContextAccessor http, TransactionService transactions,
         long id,
-        decimal amount,
-        string currency,
-        long? categoryId = null,
-        [Description("The new note; empty clears it.")] string? note = null,
+        [Description("Unchanged when omitted.")] decimal? amount = null,
+        [Description("Unchanged when omitted.")] string? currency = null,
+        [Description("Unchanged when omitted; 0 takes the category away.")] long? categoryId = null,
+        [Description("Unchanged when omitted; empty clears it.")] string? note = null,
         [Description("'expense' or 'income'; unchanged when omitted.")] string? type = null,
         [Description("yyyy-MM-dd; unchanged when omitted.")] DateOnly? date = null,
-        CancellationToken ct = default) =>
-        Unwrap(http, await transactions.UpdateAsync(UserId(http), id, new UpdateTransactionRequest(
-            Minor(amount), currency, categoryId, note ?? "", type is null ? null : ParseType(type),
-            date?.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc)), ct));
+        CancellationToken ct = default)
+    {
+        // The service replaces the whole entry: what the assistant didn't mention keeps its value.
+        var userId = UserId(http);
+        var current = Unwrap(http, await transactions.GetAsync(userId, id, ct));
+        return Unwrap(http, await transactions.UpdateAsync(userId, id, new UpdateTransactionRequest(
+            amount is { } a ? Minor(a) : current.AmountMinor,
+            currency ?? current.Currency,
+            categoryId is 0 ? null : categoryId ?? current.CategoryId,
+            note ?? current.Note ?? "",
+            type is null ? null : ParseType(type),
+            date?.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc),
+            current.TransactionTags.Select(t => t.TagId).ToList()), ct));
+    }
 
     [McpServerTool(Name = "delete_transaction", Destructive = true, Title = "Delete a transaction")]
     public static async Task<string> DeleteTransaction(IHttpContextAccessor http, TransactionService transactions, long id, CancellationToken ct)

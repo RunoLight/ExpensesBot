@@ -46,6 +46,12 @@ public sealed class Transaction
 
     public Account? Account { get; set; }
 
+    /// <summary>The regular payment that recorded it (on schedule or paid early); null for anything else.</summary>
+    public long? RecurringTransactionId { get; set; }
+
+    /// <summary>For a debt's payment: how much of it paid the debt down, so deleting it can give that back.</summary>
+    public long? PrincipalMinor { get; set; }
+
     /// <summary>
     /// Client-supplied Idempotency-Key the transaction was created with. Unique per
     /// user, so a retried or double-submitted request finds this row instead of

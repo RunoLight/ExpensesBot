@@ -606,8 +606,8 @@ public sealed class UiText
     public string Forecast => Pick("The next 12 months", "Прогноз на 12 месяцев");
     public string ForecastBalance => Pick("Money in accounts, expected", "Деньги на счетах, ожидается");
     public string ForecastHint => Pick(
-        "Regular income and payments on their days, plus the usual spending and income outside them. “Free” leaves out what reserves hold.",
-        "Регулярные доходы и платежи в свои дни плюс обычные траты и доходы вне плана. «Свободно» — без денег, отложенных в резервы.");
+        "Regular income and payments on their days, plus the average spending and income outside them over the complete months. “Free” leaves out what reserves hold.",
+        "Регулярные доходы и платежи в свои дни плюс средние траты и доходы вне плана за полные месяцы. «Свободно» — без денег, отложенных в резервы.");
     public string Free => Pick("Free", "Свободно");
     public string ErrorLoadReports => Pick("Couldn't load the reports", "Не удалось загрузить отчёты");
     public string ReportsInBot => Pick("Reports in the bot", "Отчёты в боте");

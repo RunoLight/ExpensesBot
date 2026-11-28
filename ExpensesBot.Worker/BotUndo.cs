@@ -64,6 +64,9 @@ public static class BotUndo
         if (candidate is null)
             return null;
 
+        await RecurringRuns.UndoAsync(db, candidate.Id, ct);
+        await db.SaveChangesAsync(ct);
+
         var deleted = await db.Transactions
             .Where(t => t.Id == candidate.Id)
             .ExecuteDeleteAsync(ct);

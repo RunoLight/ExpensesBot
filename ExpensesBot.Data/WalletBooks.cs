@@ -116,6 +116,11 @@ public static class WalletBooks
             .FirstOrDefaultAsync(ct);
         if (ownerId is { } owner)
         {
+            // …but not from the leaving member's own card.
+            await db.RecurringTransactions
+                .Where(r => r.WalletId == walletId && r.UserId == memberUserId && r.LiabilityId != null &&
+                            r.Account != null && r.Account.WalletId == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.AccountId, (long?)null), ct);
             await db.RecurringTransactions
                 .Where(r => r.WalletId == walletId && r.UserId == memberUserId && r.LiabilityId != null)
                 .ExecuteUpdateAsync(s => s.SetProperty(r => r.UserId, owner), ct);
@@ -135,6 +140,11 @@ public static class WalletBooks
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(r => r.WalletId, (long?)null)
                     .SetProperty(r => r.CategoryId, personal), ct);
+
+            // The wallet's account isn't theirs to pay from any more.
+            await db.RecurringTransactions
+                .Where(r => r.Id == rule.Id && r.Account != null && r.Account.WalletId == walletId)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.AccountId, (long?)null), ct);
         }
     }
 

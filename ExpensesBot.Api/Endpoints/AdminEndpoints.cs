@@ -15,7 +15,8 @@ public static class AdminEndpoints
     {
         var group = app.MapGroup("/admin")
             .WithTags("Admin")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .AppOnly();
 
         // Aggregate counts of users and activity; nothing anyone wrote.
         group.MapGet("/stats", async (ClaimsPrincipal user, IConfiguration configuration, ExpensesDbContext db,

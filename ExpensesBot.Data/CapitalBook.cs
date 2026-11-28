@@ -6,6 +6,29 @@ namespace ExpensesBot.Data;
 /// <summary>Balances of accounts: the opening balance, plus entries recorded to the account, plus transfers.</summary>
 public static class AccountBalances
 {
+    /// <summary>The account's balance at a moment: everything that happened up to it, nothing after.</summary>
+    public static async Task<long> AtAsync(ExpensesDbContext db, Account account, DateTime atUtc, DateTime nowUtc, CancellationToken ct)
+    {
+        var entries = await db.Transactions.AsNoTracking()
+            .Where(t => t.AccountId == account.Id && t.OccurredAtUtc <= atUtc)
+            .Select(t => new { t.Type, t.AmountMinor, t.Currency, t.OccurredAtUtc })
+            .ToListAsync(ct);
+        var transfers = await db.Transfers.AsNoTracking()
+            .Where(t => (t.FromAccountId == account.Id || t.ToAccountId == account.Id) && t.OccurredAtUtc <= atUtc)
+            .Select(t => new { t.FromAccountId, t.ToAccountId, t.FromAmountMinor, t.ToAmountMinor })
+            .ToListAsync(ct);
+        var rates = await RateHistory.LoadForAsync(db, entries.Select(e => e.OccurredAtUtc), nowUtc, ct);
+
+        return account.OpeningBalanceMinor +
+               entries.Sum(e =>
+               {
+                   var amount = rates.ConvertOrZero(e.AmountMinor, e.Currency, account.Currency, e.OccurredAtUtc);
+                   return e.Type == TransactionType.Income ? amount : -amount;
+               }) -
+               transfers.Where(t => t.FromAccountId == account.Id).Sum(t => t.FromAmountMinor) +
+               transfers.Where(t => t.ToAccountId == account.Id).Sum(t => t.ToAmountMinor);
+    }
+
     /// <summary>Current balances in each account's own currency. Entries in other currencies count at the rate of their day.</summary>
     public static async Task<Dictionary<long, long>> ComputeAsync(
         ExpensesDbContext db, IReadOnlyCollection<Account> accounts, DateTime nowUtc, CancellationToken ct)
@@ -194,24 +217,28 @@ public static class LiabilityPayments
 {
     /// <summary>
     /// A regular payment: the month's interest on what is owed is paid first, the rest lowers
-    /// the balance. The last payment closes the debt. The caller saves.
+    /// the balance. The last payment closes the debt. Returns what paid the debt down (in the
+    /// debt's currency). The caller saves.
     /// </summary>
-    public static async Task ApplyScheduledAsync(
+    public static async Task<long> ApplyScheduledAsync(
         ExpensesDbContext db, long liabilityId, long paymentMinor, string paymentCurrency, DateOnly date, DateTime nowUtc, CancellationToken ct)
     {
         var liability = await db.Liabilities.FirstOrDefaultAsync(l => l.Id == liabilityId, ct);
         if (liability is null || liability.IsClosed)
-            return;
+            return 0;
 
         var payment = paymentCurrency == liability.Currency
             ? paymentMinor
             : (await RateHistory.LoadForAsync(db, [nowUtc], nowUtc, ct)).ConvertOrZero(paymentMinor, paymentCurrency, liability.Currency, nowUtc);
 
         var interest = LoanMath.Interest(liability.BalanceMinor, liability.AnnualRate);
-        liability.BalanceMinor = Math.Max(0, liability.BalanceMinor - Math.Max(0, payment - interest));
+        var principal = Math.Min(liability.BalanceMinor, Math.Max(0, payment - interest));
+        liability.BalanceMinor -= principal;
         liability.BalanceDate = date;
 
         if (liability.BalanceMinor == 0)
             liability.IsClosed = true;
+
+        return principal;
     }
 }

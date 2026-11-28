@@ -36,7 +36,8 @@
         }
 
         <h3 class="wallet-details__title">@T.ByMonth</h3>
-        <MonthBars Title="@T.KeptByMonth" Currency="@c" Values="Data.Months.Select(m => (m.Month, m.SavedMinor)).ToList()" />
+        <MonthBars Title="@T.KeptByMonth" Currency="@c" ShowChange="false"
+                   Values="Data.Months.SkipWhile(m => m.IncomeMinor == 0 && m.ExpenseMinor == 0).Select(m => (m.Month, m.SavedMinor)).ToList()" />
         <div class="capital__schedule">
             <table>
                 <thead><tr><th>@T.MonthLabel</th><th>@T.IncomeShort</th><th>@T.ExpenseShort</th><th>@T.Kept</th><th>%</th></tr></thead>
@@ -78,7 +79,7 @@
             }
         }
 
-        @if (Data.NetWorth.Count > 0)
+        @if (Data.NetWorth.Count >= 2)
         {
             <h3 class="wallet-details__title">@T.NetWorth</h3>
             <MonthBars Title="@T.NetWorthByMonth" Currency="@c" Values="Data.NetWorth.Select(n => (n.Month, n.NetWorthMinor)).ToList()" />
@@ -107,7 +108,7 @@
             <p class="muted profile-section__hint">@T.ForecastHint</p>
             <div class="capital__schedule">
                 <table>
-                    <thead><tr><th>@T.MonthLabel</th><th>@T.IncomeShort</th><th>@T.ExpenseShort</th><th>@T.Balance</th><th>@T.Free</th></tr></thead>
+                    <thead><tr><th>@T.MonthLabel</th><th>@T.IncomeShort</th><th>@T.ExpenseShort</th><th>@T.Balance</th>@if (HasReserves) { <th>@T.Free</th> }</tr></thead>
                     <tbody>
                         @foreach (var month in Data.Forecast)
                         {
@@ -116,7 +117,10 @@
                                 <td>@Money.Format(month.IncomeMinor)</td>
                                 <td>@Money.Format(month.ExpenseMinor)</td>
                                 <td class="@(month.BalanceMinor < 0 ? "month-bars__down" : null)">@Money.Format(month.BalanceMinor)</td>
-                                <td class="@(month.FreeMinor < 0 ? "month-bars__down" : null)">@Money.Format(month.FreeMinor)</td>
+                                @if (HasReserves)
+                                {
+                                    <td class="@(month.FreeMinor < 0 ? "month-bars__down" : null)">@Money.Format(month.FreeMinor)</td>
+                                }
                             </tr>
                         }
                     </tbody>
@@ -133,4 +137,7 @@
     [Parameter] public ReportsDto? Data { get; set; }
     [Parameter] public int Months { get; set; } = 12;
     [Parameter] public EventCallback<int> OnMonthsChanged { get; set; }
+
+    /// <summary>The "free" column only says something when reserves hold money back.</summary>
+    private bool HasReserves => Data?.Forecast.Any(f => f.FreeMinor != f.BalanceMinor) == true;
 }

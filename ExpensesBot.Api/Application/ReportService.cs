@@ -54,7 +54,7 @@ public sealed class ReportService(ExpensesDbContext db, CapitalService capital, 
         // The usual income and spending outside the plan: the regular payments are counted from the plan instead.
         List<MonthFlow> unplanned = [];
         if (complete.Count > 0)
-            (unplanned, _) = await MoneyReports.FlowsAsync(db, book.Where(t => t.Source != TransactionSource.Recurring), target,
+            (unplanned, _) = await MoneyReports.FlowsAsync(db, book.Where(t => t.RecurringTransactionId == null && t.Source != TransactionSource.Recurring), target,
                 complete[0].Month, complete.Count, now, ct);
         var usualIncome = unplanned.Count > 0 ? (long)unplanned.Average(f => f.IncomeMinor) : 0;
         var usualExpense = unplanned.Count > 0 ? (long)unplanned.Average(f => f.ExpenseMinor) : 0;

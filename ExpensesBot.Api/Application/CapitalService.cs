@@ -398,7 +398,9 @@ public sealed class CapitalService(ExpensesDbContext db, TimeProvider clock)
         if (request.Mode is not (null or "term" or "payment"))
             return Error.Validation(t => t.RepayModeUnknown);
 
-        var rule = await db.RecurringTransactions.FirstOrDefaultAsync(r => r.LiabilityId == id && r.IsActive, ct);
+        // The rule may have paused (its count ran out before the balance did): it's still this debt's payment.
+        var rule = await db.RecurringTransactions.OrderByDescending(r => r.IsActive)
+            .FirstOrDefaultAsync(r => r.LiabilityId == id, ct);
         var paymentsLeftBefore = rule is null ? null : RemainingOf(rule);
 
         var now = Now;
@@ -478,7 +480,8 @@ public sealed class CapitalService(ExpensesDbContext db, TimeProvider clock)
     /// <summary>The regular payment follows the debt: its amount, how many payments are left, stopped once repaid.</summary>
     private async Task SyncRuleAsync(Liability liability, CancellationToken ct)
     {
-        var rule = await db.RecurringTransactions.FirstOrDefaultAsync(r => r.LiabilityId == liability.Id, ct);
+        var rule = await db.RecurringTransactions.OrderByDescending(r => r.IsActive)
+            .FirstOrDefaultAsync(r => r.LiabilityId == liability.Id, ct);
         if (rule is null)
             return;
 
@@ -488,9 +491,12 @@ public sealed class CapitalService(ExpensesDbContext db, TimeProvider clock)
             return;
         }
 
+        // An open debt with a payment keeps being paid, even if the rule had stopped
+        // (a balance corrected upwards after the last counted payment).
         rule.AmountMinor = liability.MonthlyPaymentMinor;
         rule.MaxOccurrences = PaymentsTotal(rule, liability);
         rule.EndDate = null;
+        rule.IsActive = true;
     }
 
     /// <summary>All the payments of the rule: those made plus those still needed for the balance (null if they never repay it).</summary>
@@ -526,8 +532,12 @@ public sealed class CapitalService(ExpensesDbContext db, TimeProvider clock)
     {
         var next = NextPayment(l, rule);
         var left = l.IsClosed ? 0 : LoanMath.PaymentsLeft(l.BalanceMinor, l.AnnualRate, l.MonthlyPaymentMinor);
+        // Counted along the rule's own schedule, so a payment day of the 31st stays at the month's end.
         DateOnly? payoff = next is { } n && left is > 0
-            ? PaymentSchedule.Occurrence(RecurrencePattern.Monthly, n, left.Value - 1)
+            ? rule is not null
+                ? PaymentSchedule.Occurrence(RecurrencePattern.Monthly, rule.StartDate,
+                    PaymentSchedule.IndexOf(RecurrencePattern.Monthly, rule.StartDate, n, rule.Interval) + left.Value - 1, rule.Interval)
+                : PaymentSchedule.Occurrence(RecurrencePattern.Monthly, n, left.Value - 1)
             : null;
 
         return new LiabilityResponse(

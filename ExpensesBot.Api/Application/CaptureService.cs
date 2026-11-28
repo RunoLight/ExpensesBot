@@ -64,7 +64,7 @@ public sealed class CaptureService(ExpensesDbContext db, TimeProvider clock)
         if (request.ReconcileBalance && account is not null && bank.BalanceMinor is { } balance &&
             (bank.BalanceCurrency ?? account.Currency) == account.Currency)
         {
-            reconciled = await Capture.ReconcileAsync(db, account, balance, userId, texts.ReconcileNote, now, ct) is not null;
+            reconciled = await Capture.ReconcileAsync(db, account, balance, userId, texts.ReconcileNote, transaction.OccurredAtUtc, now, ct) is not null;
         }
 
         if (request.Notify)

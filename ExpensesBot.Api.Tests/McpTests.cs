@@ -55,6 +55,23 @@ public class McpTests(CustomWebApplicationFactory factory) : IClassFixture<Custo
     }
 
     [Fact]
+    public async Task UpdatingATransaction_KeepsWhatWasntMentioned()
+    {
+        var token = await CreateTokenAsync(880000333);
+        await using var client = await ConnectAsync(token);
+
+        var added = await client.CallToolAsync("add_transaction", new Dictionary<string, object?> { ["amount"] = 2000, ["note"] = "Lunch", ["currency"] = "AMD" });
+        var id = JsonDocument.Parse(TextOf(added)).RootElement.GetProperty("id").GetInt64();
+
+        var updated = await client.CallToolAsync("update_transaction", new Dictionary<string, object?> { ["id"] = id, ["amount"] = 2500 });
+        updated.IsError.Should().NotBe(true, TextOf(updated));
+        var entry = JsonDocument.Parse(TextOf(updated)).RootElement;
+        entry.GetProperty("amountMinor").GetInt64().Should().Be(250000);
+        entry.GetProperty("note").GetString().Should().Be("Lunch");
+        entry.GetProperty("currency").GetString().Should().Be("AMD");
+    }
+
+    [Fact]
     public async Task WithoutAValidToken_ItIsRefused()
     {
         var http = factory.CreateClient();
@@ -71,6 +88,8 @@ public class McpTests(CustomWebApplicationFactory factory) : IClassFixture<Custo
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         (await http.PostAsJsonAsync("/api/v1/profile/tokens", new { Name = "More" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await http.DeleteAsync("/api/v1/profile")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "a token can't delete the account");
+        (await http.GetAsync("/api/v1/admin/stats")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await http.GetAsync("/api/v1/accounts")).StatusCode.Should().Be(HttpStatusCode.OK, "the rest of the API works with a token");
     }
 }

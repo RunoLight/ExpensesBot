@@ -58,8 +58,8 @@ public sealed class ErrorText
 
     public string TooManyTokens(int max) => Pick($"At most {max} access tokens; delete one you don't use.",
         $"Не больше {max} токенов доступа — удалите ненужный.");
-    public string TokensFromAppOnly => Pick("Access tokens are managed in the app, not with a token.",
-        "Токены доступа управляются только в приложении, а не токеном.");
+    public string TokensFromAppOnly => Pick("Only in the app: an access token can't do this.",
+        "Только в приложении: токеном доступа этого сделать нельзя.");
 
     // Feedback
 

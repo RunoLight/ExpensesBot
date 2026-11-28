@@ -103,6 +103,10 @@ public sealed class ExpensesDbContext(
 
         modelBuilder.Entity<Account>().Property(x => x.CardSuffix).HasMaxLength(4);
 
+        // An entry outlives the rule that recorded it.
+        modelBuilder.Entity<Transaction>()
+            .HasOne<RecurringTransaction>().WithMany().HasForeignKey(x => x.RecurringTransactionId).OnDelete(DeleteBehavior.SetNull);
+
         modelBuilder.Entity<ApiToken>(token =>
         {
             token.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);

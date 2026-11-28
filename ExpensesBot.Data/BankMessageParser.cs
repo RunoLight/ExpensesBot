@@ -141,23 +141,33 @@ public static partial class BankMessageParser
         return true;
     }
 
+    // Words that sound like an operation but only describe the card or the account:
+    // "credit card", "available credit limit", "кредитная карта".
+    private static readonly string[] ContextPhrases =
+    [
+        "credit card", "credit limit", "available credit", "credit line", "debit card",
+        "кредитная карта", "кредитной карты", "кредитной карте", "кредитный лимит", "кредитного лимита", "дебетовая карта", "дебетовой карты"
+    ];
+
+    /// <summary>
+    /// The operation is the one named first: "Покупка … Кэшбэк 5р" is a purchase, "Credit 300,000 to card" an
+    /// incoming payment. At the same position the longer phrase wins ("отмена покупки" over "покупки").
+    /// </summary>
     private static TransactionType? FindType(string lower, out int index)
     {
-        foreach (var (words, type) in new[] { (IncomeWords, TransactionType.Income), (ExpenseWords, TransactionType.Expense) })
-        {
-            foreach (var word in words)
-            {
-                var at = IndexOfWord(lower, word);
-                if (at >= 0)
-                {
-                    index = at;
-                    return type;
-                }
-            }
-        }
+        foreach (var phrase in ContextPhrases)
+            lower = lower.Replace(phrase, new string(' ', phrase.Length), StringComparison.Ordinal);
 
-        index = -1;
-        return null;
+        var found = IncomeWords.Select(w => (Word: w, Type: TransactionType.Income))
+            .Concat(ExpenseWords.Select(w => (Word: w, Type: TransactionType.Expense)))
+            .Select(x => (x.Word, x.Type, At: IndexOfWord(lower, x.Word)))
+            .Where(x => x.At >= 0)
+            .OrderBy(x => x.At)
+            .ThenByDescending(x => x.Word.Length)
+            .FirstOrDefault();
+
+        index = found.Word is null ? -1 : found.At;
+        return found.Word is null ? null : found.Type;
     }
 
     /// <summary>The word as a word: "pos" in "pos 1500", not in "deposit"'s "pos".</summary>
@@ -197,7 +207,9 @@ public static partial class BankMessageParser
         else
             s = s.Replace(",", "").Replace(".", "");
 
-        return decimal.TryParse(s, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value);
+        // Twenty-nine digits overflow decimal: such a "number" isn't an amount anyway.
+        value = 0;
+        return s.Length <= 20 && decimal.TryParse(s, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value);
     }
 
     private static string? NormalizeCurrency(string word) => word.Trim().TrimEnd('.').ToLowerInvariant() switch
@@ -234,7 +246,7 @@ public static partial class BankMessageParser
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             cleaned = Regex.Replace(cleaned, @"\b(?:карта|карты|card|счёт|счет|account|по карте|с карты|на карту|uspeshno|успешно|of|from|to|at|в|на|с|от|ամսաթիվ|քարտ)\b", " ",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-            cleaned = Regex.Replace(cleaned, @"[;|•]+", ",");
+            cleaned = Regex.Replace(cleaned, @"[;|•]+|\.\s", ",");
             var parts = cleaned.Split([',', '\n'], StringSplitOptions.RemoveEmptyEntries)
                 .Select(p => p.Trim(' ', '.', ':', '-', '"', '«', '»'))
                 .Where(p => p.Length >= 2 && p.Any(char.IsLetter) &&

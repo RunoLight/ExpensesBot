@@ -29,6 +29,9 @@ public static class StatementParser
 {
     public const int MaxRows = 5000;
 
+    /// <summary>The largest amount a row may have (in major units), as anywhere else in the app.</summary>
+    public const decimal MaxAmount = 1_000_000_000m;
+
     private static readonly string[] DateHeaders = ["дата операции", "дата", "date", "transaction date", "operation date", "posting date", "ամսաթիվ", "время операции"];
     private static readonly string[] AmountHeaders = ["сумма операции", "сумма", "amount", "sum", "գումար", "сумма в валюте операции"];
     private static readonly string[] DebitHeaders = ["расход", "списание", "дебет", "debit", "withdrawal", "outflow", "ելք", "money out"];
@@ -172,7 +175,7 @@ public static class StatementParser
         var s = value.Trim().Trim('"');
         var negative = s.StartsWith('-') || s.StartsWith('−') || (s.StartsWith('(') && s.EndsWith(')'));
         s = new string(s.Where(c => char.IsDigit(c) || c is '.' or ',' or ' ' or ' ').ToArray()).Trim();
-        if (s.Length == 0 || !BankMessageParser.TryParseNumber(s, out var number))
+        if (s.Length == 0 || !BankMessageParser.TryParseNumber(s, out var number) || number > MaxAmount)
             return false;
 
         minor = (long)Math.Round(number * 100m, MidpointRounding.AwayFromZero) * (negative ? -1 : 1);

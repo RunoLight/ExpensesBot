@@ -22,9 +22,12 @@ public sealed record CategoryTotal(long? CategoryId, string? Name, string? Icon,
 /// </summary>
 public static class MoneyReports
 {
-    /// <summary>The entries a book counts: a wallet's (every member's), or all of the user's own.</summary>
+    /// <summary>
+    /// The entries a book counts: a wallet's (every member's), or the user's personal ones — not
+    /// what they recorded in wallets, since the personal plan and capital don't include those either.
+    /// </summary>
     public static IQueryable<Transaction> Book(ExpensesDbContext db, long userId, long? walletId) =>
-        WalletBooks.CountedBy(db, userId, walletId);
+        Capture.InBook(db, userId, walletId);
 
     /// <summary>
     /// Month by month from <paramref name="fromMonth"/> for <paramref name="months"/> months (a month

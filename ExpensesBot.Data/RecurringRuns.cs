@@ -27,8 +27,9 @@ public static class RecurringRuns
         DateTime nowUtc,
         CancellationToken ct)
     {
-        // An archived or deleted account isn't recorded to any more.
-        var accountId = rule.AccountId is { } id && await db.Accounts.AnyAsync(a => a.Id == id && !a.IsArchived, ct)
+        // An archived or deleted account isn't recorded to any more, nor one the recorder can no longer use
+        // (a wallet's card after leaving it, a former member's personal card).
+        var accountId = rule.AccountId is { } id && await WalletBooks.VisibleAccounts(db, recordedBy).AnyAsync(a => a.Id == id && !a.IsArchived, ct)
             ? rule.AccountId
             : null;
 
@@ -44,7 +45,8 @@ public static class RecurringRuns
             CreatedAtUtc = nowUtc,
             WalletId = rule.WalletId,
             AccountId = accountId,
-            Source = source
+            Source = source,
+            RecurringTransactionId = rule.Id
         };
 
         db.Transactions.Add(transaction);
@@ -61,7 +63,7 @@ public static class RecurringRuns
 
         if (rule.LiabilityId is { } liabilityId)
         {
-            await LiabilityPayments.ApplyScheduledAsync(db, liabilityId, rule.AmountMinor, rule.Currency,
+            transaction.PrincipalMinor = await LiabilityPayments.ApplyScheduledAsync(db, liabilityId, rule.AmountMinor, rule.Currency,
                 DateOnly.FromDateTime(occurredAtUtc), nowUtc, ct);
 
             // The debt is repaid: nothing more to pay.
@@ -70,6 +72,48 @@ public static class RecurringRuns
         }
 
         return transaction;
+    }
+
+    /// <summary>
+    /// Before a rule's entry is deleted: the payment counts as not made. The rule gets the payment back
+    /// (and resumes if that was its last), a debt gets back what the payment paid down, and an entry paid
+    /// early by hand puts the next date back where it was. A payment recorded on its day isn't recorded
+    /// again — deleting it says it didn't happen. The caller saves.
+    /// </summary>
+    public static async Task UndoAsync(ExpensesDbContext db, long transactionId, CancellationToken ct)
+    {
+        var entry = await db.Transactions.AsNoTracking()
+            .Where(t => t.Id == transactionId)
+            .Select(t => new { t.RecurringTransactionId, t.PrincipalMinor, t.Source, t.OccurredAtUtc })
+            .FirstOrDefaultAsync(ct);
+        if (entry?.RecurringTransactionId is not { } ruleId)
+            return;
+
+        var rule = await db.RecurringTransactions.FirstOrDefaultAsync(r => r.Id == ruleId, ct);
+        if (rule is null)
+            return;
+
+        rule.TimesExecuted = Math.Max(0, rule.TimesExecuted - 1);
+
+        if (entry.Source == TransactionSource.App)
+        {
+            var index = PaymentSchedule.IndexOf(rule.Pattern, rule.StartDate, rule.NextRunDate, rule.Interval);
+            if (index > 0)
+                rule.NextRunDate = PaymentSchedule.Occurrence(rule.Pattern, rule.StartDate, index - 1, rule.Interval);
+        }
+
+        if (rule.LiabilityId is { } liabilityId &&
+            await db.Liabilities.FirstOrDefaultAsync(l => l.Id == liabilityId, ct) is { } debt &&
+            entry.PrincipalMinor is > 0 and var principal)
+        {
+            debt.BalanceMinor += principal;
+            debt.IsClosed = false;
+        }
+
+        if (!PaymentSchedule.HasEnded(rule) && (rule.MaxOccurrences is not { } max || rule.TimesExecuted < max) &&
+            (rule.LiabilityId is null || await db.Liabilities.AnyAsync(l => l.Id == rule.LiabilityId && !l.IsClosed, ct) ||
+             db.Liabilities.Local.Any(l => l.Id == rule.LiabilityId && !l.IsClosed)))
+            rule.IsActive = true;
     }
 
     /// <summary>A payment day in the past is recorded at noon UTC, safely inside that day everywhere; today's at the current time.</summary>

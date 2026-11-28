@@ -762,6 +762,12 @@ namespace ExpensesBot.Data.Migrations
                     b.Property<DateTime>("OccurredAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<long?>("PrincipalMinor")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("RecurringTransactionId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("Source")
                         .HasColumnType("INTEGER");
 
@@ -779,6 +785,8 @@ namespace ExpensesBot.Data.Migrations
                     b.HasIndex("AccountId");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("RecurringTransactionId");
 
                     b.HasIndex("WalletId");
 
@@ -1246,6 +1254,11 @@ namespace ExpensesBot.Data.Migrations
                     b.HasOne("ExpensesBot.Data.Entities.Category", "Category")
                         .WithMany()
                         .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("ExpensesBot.Data.Entities.RecurringTransaction", null)
+                        .WithMany()
+                        .HasForeignKey("RecurringTransactionId")
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("ExpensesBot.Data.Entities.User", "User")

@@ -33,16 +33,20 @@ public static class WalletsEndpoints
             (await service.UpdateSettingsAsync(user.GetUserId(), id, request, ct)).ToOk());
 
         group.MapDelete("/{id:long}", async (long id, ClaimsPrincipal user, WalletService service, CancellationToken ct) =>
-            (await service.DeleteAsync(user.GetUserId(), id, ct)).ToNoContent());
+            (await service.DeleteAsync(user.GetUserId(), id, ct)).ToNoContent())
+            .AppOnly();
 
         group.MapPost("/{id:long}/invite", async (long id, ClaimsPrincipal user, WalletService service, CancellationToken ct) =>
-            (await service.RegenerateInviteAsync(user.GetUserId(), id, ct)).ToOk());
+            (await service.RegenerateInviteAsync(user.GetUserId(), id, ct)).ToOk())
+            .AppOnly();
 
         group.MapPost("/{id:long}/leave", async (long id, ClaimsPrincipal user, WalletService service, CancellationToken ct) =>
-            (await service.LeaveAsync(user.GetUserId(), id, ct)).ToNoContent());
+            (await service.LeaveAsync(user.GetUserId(), id, ct)).ToNoContent())
+            .AppOnly();
 
         group.MapDelete("/{id:long}/members/{memberId:long}", async (long id, long memberId, ClaimsPrincipal user, WalletService service, CancellationToken ct) =>
-            (await service.RemoveMemberAsync(user.GetUserId(), id, memberId, ct)).ToNoContent());
+            (await service.RemoveMemberAsync(user.GetUserId(), id, memberId, ct)).ToNoContent())
+            .AppOnly();
 
         group.MapGet("/{id:long}/transactions", async (long id, ClaimsPrincipal user, WalletService service, CancellationToken ct,
                 int limit = 50, int offset = 0) =>
