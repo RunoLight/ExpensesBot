@@ -1,0 +1,40 @@
+@using System.Globalization
+@* One series by day as thin bars, newest on the right; hovering a bar shows its day and value. *@
+<figure class="daily-bars">
+    <figcaption class="daily-bars__title">
+        <span>@Title</span>
+        <span class="muted">@T.Max @Max</span>
+    </figcaption>
+    <svg viewBox="0 0 @Width @Height" preserveAspectRatio="none" role="img" aria-label="@Title">
+        @for (var i = 0; i < Values.Count; i++)
+        {
+            var (date, value) = Values[i];
+            var height = Max == 0 ? 0 : Math.Max(value * (Height - 1.0) / Max, value > 0 ? 2 : 0);
+            var x = i * Step;
+            <g class="daily-bars__bar">
+                <rect x="@F(x)" y="0" width="@F(Step)" height="@Height" class="daily-bars__hit"><title>@T.DayMonth(date.ToDateTime(TimeOnly.MinValue)): @value</title></rect>
+                <rect x="@F(x + Gap / 2)" y="@F(Height - Math.Max(height, 1))" width="@F(Step - Gap)" height="@F(Math.Max(height, 1))" rx="1.5"
+                      class="@(value > 0 ? "daily-bars__fill" : "daily-bars__zero")" />
+            </g>
+        }
+    </svg>
+    <div class="daily-bars__axis muted">
+        <span>@(Values.Count > 0 ? T.DayMonth(Values[0].Date.ToDateTime(TimeOnly.MinValue)) : "")</span>
+        <span>@(Values.Count > 0 ? T.DayMonth(Values[^1].Date.ToDateTime(TimeOnly.MinValue)) : "")</span>
+    </div>
+</figure>
+
+@code {
+    private const double Width = 300;
+    private const double Height = 80;
+    private const double Gap = 2;
+
+    [CascadingParameter] public UiText T { get; set; } = UiText.En;
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public IReadOnlyList<(DateOnly Date, int Value)> Values { get; set; } = [];
+
+    private int Max => Values.Count == 0 ? 0 : Values.Max(v => v.Value);
+    private double Step => Values.Count == 0 ? Width : Width / Values.Count;
+
+    private static string F(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+}

@@ -1,0 +1,369 @@
+@* Where the money is: accounts with balances, transfers between them and reconciling with the bank. *@
+<section class="panel">
+    <PanelHeader Title="@T.Accounts" AddTitle="@T.NewAccount" FormOpen="form == FormKind.Account" OnToggleForm="() => Toggle(FormKind.Account)">
+        @if (Usable.Count >= 2)
+        {
+            <button type="button"
+                    class="btn-icon @(form == FormKind.Transfer ? "btn-icon--active" : null)"
+                    title="@T.NewTransfer"
+                    @onclick="() => Toggle(FormKind.Transfer)">⇄</button>
+        }
+    </PanelHeader>
+
+    @if (Items.Count == 0 && form == FormKind.None)
+    {
+        <p class="muted">@T.AccountsIntro</p>
+    }
+    else if (Items.Any(a => !a.IsArchived))
+    {
+        <div class="accounts__total">
+            <span>@T.TotalBalance</span>
+            <strong>@Money.Format(Items.Where(a => !a.IsArchived).Sum(a => a.DisplayBalanceMinor)) @DisplayCurrency</strong>
+        </div>
+        @if (UsesFallbackRates)
+        {
+            <p class="warning-text">@T.ApproximateRates</p>
+        }
+    }
+
+    @foreach (var account in Items.OrderBy(a => a.IsArchived).ThenBy(a => a.Name))
+    {
+        <article class="list-row account-row @(account.IsArchived ? "list-row--muted" : null)" @key="account.Id">
+            <span class="list-row__icon">@account.Icon</span>
+            <div class="list-row__body">
+                <strong>@account.Name</strong>
+                <span class="list-row__meta">@KindLabel(account.Kind)@(account.IsArchived ? $" · {T.Archived}" : "")</span>
+            </div>
+            @* Balance with the actions under it, so a phone-wide row leaves the name room to breathe. *@
+            <div class="account-row__balance">
+                <strong class="@(account.BalanceMinor < 0 ? "account-row__balance--negative" : null)">@Money.Format(account.BalanceMinor) @account.Currency</strong>
+                @if (account.Currency != DisplayCurrency)
+                {
+                    <span class="muted">≈ @Money.Format(account.DisplayBalanceMinor) @DisplayCurrency</span>
+                }
+                <div class="account-row__actions">
+                    <button type="button" class="btn-icon-textless" title="@T.BalanceHistory" @onclick="() => ToggleHistoryAsync(account)">📈</button>
+                    <button type="button" class="btn-icon-textless" title="@T.Reconcile" @onclick="() => StartReconcile(account)">⚖️</button>
+                    <button type="button" class="btn-icon-textless" title="@T.Edit" @onclick="() => StartEdit(account)">✏️</button>
+                    <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmAndDeleteAsync(account)">✕</button>
+                </div>
+            </div>
+        </article>
+
+        @if (historyFor == account.Id)
+        {
+            <div class="account-history">
+                @if (history is { } h)
+                {
+                    <LineChart Label="@T.BalanceHistory" Currency="@h.Currency" Values="h.Days.Select(d => (d.Date, d.BalanceMinor)).ToList()" />
+                }
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="balance-date">@T.BalanceOnDate</label>
+                        <input id="balance-date" type="date" class="form-control" value="@balanceDate.ToString("yyyy-MM-dd")"
+                               @onchange="e => BalanceOnAsync(account, e.Value?.ToString())" />
+                    </div>
+                    <div class="form-group">
+                        <label>&nbsp;</label>
+                        <strong class="account-history__value">@(balanceOnDate is { } b ? $"{Money.Format(b)} {account.Currency}" : "—")</strong>
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (reconcilingId == account.Id)
+        {
+            <EditForm Model="reconcile" OnValidSubmit="() => ReconcileAsync(account)" class="account-reconcile">
+                <label for="reconcile-amount">@T.ActualBalance(account.Currency)</label>
+                <div class="form-row">
+                    <InputNumber id="reconcile-amount" class="form-control" @bind-Value="reconcile.Amount" />
+                    <button class="btn btn--primary" type="submit" disabled="@Saving">@T.Save</button>
+                </div>
+                <p class="muted profile-section__hint">@T.ReconcileHint</p>
+            </EditForm>
+        }
+    }
+
+    @if (form == FormKind.Account)
+    {
+        <EditForm Model="accountForm" OnValidSubmit="SubmitAccountAsync">
+            <label for="account-name">@T.Name</label>
+            <InputText id="account-name" class="form-control" placeholder="@T.AccountNamePlaceholder" @bind-Value="accountForm.Name" />
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="account-kind">@T.AccountKind</label>
+                    <select id="account-kind" class="form-control" @bind="accountForm.Kind">
+                        @foreach (var kind in Kinds)
+                        {
+                            <option value="@kind">@KindLabel(kind)</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="account-currency">@T.Currency</label>
+                    @if (editingId is null)
+                    {
+                        <CurrencySelect Id="account-currency" @bind-Value="accountForm.Currency" />
+                    }
+                    else
+                    {
+                        <input id="account-currency" class="form-control" value="@accountForm.Currency" disabled />
+                    }
+                </div>
+            </div>
+
+            <label for="account-opening">@T.OpeningBalance</label>
+            <InputNumber id="account-opening" class="form-control" @bind-Value="accountForm.OpeningBalance" />
+
+            @if (accountForm.Kind == "card")
+            {
+                <label for="account-card">@T.CardLastDigits</label>
+                <InputText id="account-card" class="form-control" inputmode="numeric" maxlength="4" placeholder="1234" @bind-Value="accountForm.CardSuffix" />
+                <p class="muted profile-section__hint">@T.CardLastDigitsHint</p>
+            }
+
+            @if (editingId is not null)
+            {
+                <label class="wallet-setting">
+                    <input type="checkbox" @bind="archiving" /> @T.ArchiveAccount
+                </label>
+            }
+
+            <button class="btn btn--primary" type="submit" disabled="@Saving">@(editingId is null ? T.CreateAccount : T.Save)</button>
+        </EditForm>
+    }
+    else if (form == FormKind.Transfer)
+    {
+        <EditForm Model="transfer" OnValidSubmit="SubmitTransferAsync">
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="transfer-from">@T.TransferFrom</label>
+                    <select id="transfer-from" class="form-control" value="@transfer.FromAccountId"
+                            @onchange="e => transfer.FromAccountId = long.TryParse(e.Value?.ToString(), out var id) ? id : null">
+                        <option value="">—</option>
+                        @foreach (var account in Usable)
+                        {
+                            <option value="@account.Id">@account.Icon @account.Name (@account.Currency)</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="transfer-to">@T.TransferTo</label>
+                    <select id="transfer-to" class="form-control" value="@transfer.ToAccountId"
+                            @onchange="e => transfer.ToAccountId = long.TryParse(e.Value?.ToString(), out var id) ? id : null">
+                        <option value="">—</option>
+                        @foreach (var account in Usable.Where(a => a.Id != transfer.FromAccountId))
+                        {
+                            <option value="@account.Id">@account.Icon @account.Name (@account.Currency)</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="transfer-amount">@T.Amount @(From?.Currency)</label>
+                    <InputNumber id="transfer-amount" class="form-control" @bind-Value="transfer.Amount" />
+                </div>
+                @if (From is { } from && To is { } to && from.Currency != to.Currency)
+                {
+                    <div class="form-group">
+                        <label for="transfer-received">@T.Received(to.Currency)</label>
+                        <InputNumber id="transfer-received" class="form-control" @bind-Value="transfer.ReceivedAmount" />
+                    </div>
+                }
+            </div>
+            @if (From is { } f && To is { } t && f.Currency != t.Currency)
+            {
+                <p class="muted profile-section__hint">@T.ExchangeHint</p>
+            }
+
+            <label for="transfer-note">@T.Note</label>
+            <InputText id="transfer-note" class="form-control" @bind-Value="transfer.Note" />
+
+            <button class="btn btn--primary" type="submit"
+                    disabled="@(Saving || transfer.FromAccountId is null || transfer.ToAccountId is null)">@T.Transfer</button>
+        </EditForm>
+    }
+
+    @if (VisibleTransfers.Count > 0)
+    {
+        @* Its own container: transfer and account ids may coincide, and @key must be unique among siblings. *@
+        <div class="accounts__transfers">
+            <h3 class="wallet-details__title">@T.RecentTransfers</h3>
+            @foreach (var item in VisibleTransfers)
+            {
+                <div class="wallet-member" @key="item.Id">
+                    <span>@Describe(item)</span>
+                    <span class="muted">@T.Date(item.OccurredAtUtc.ToLocalTime())</span>
+                    <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmAndDeleteTransferAsync(item)">✕</button>
+                </div>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    private enum FormKind { None, Account, Transfer }
+
+    private static readonly string[] Kinds = ["card", "cash", "deposit", "other"];
+
+    [CascadingParameter] public UiText T { get; set; } = UiText.En;
+
+    /// <summary>The accounts of the shown book: personal ones, or a wallet's.</summary>
+    [Parameter] public List<AccountDto> Items { get; set; } = [];
+
+    /// <summary>Every account the user can use, so money can move between personal and family ones.</summary>
+    [Parameter] public List<AccountDto> AllAccounts { get; set; } = [];
+
+    [Parameter] public List<TransferDto> Transfers { get; set; } = [];
+    [Parameter] public string DisplayCurrency { get; set; } = "AMD";
+    [Parameter] public bool UsesFallbackRates { get; set; }
+    [Parameter] public bool Saving { get; set; }
+
+    [Parameter] public Func<AccountForm, Task<bool>> OnCreate { get; set; } = _ => Task.FromResult(false);
+    [Parameter] public Func<AccountUpdate, bool, Task<bool>> OnUpdate { get; set; } = (_, _) => Task.FromResult(false);
+    [Parameter] public EventCallback<long> OnDelete { get; set; }
+    [Parameter] public Func<AccountReconcile, Task<bool>> OnReconcile { get; set; } = _ => Task.FromResult(false);
+    [Parameter] public Func<TransferForm, Task<bool>> OnTransfer { get; set; } = _ => Task.FromResult(false);
+    [Parameter] public EventCallback<long> OnDeleteTransfer { get; set; }
+
+    /// <summary>End-of-day balances of an account between two days (both null: the last 90).</summary>
+    [Parameter] public Func<long, DateOnly?, DateOnly?, Task<AccountHistoryDto?>> LoadHistory { get; set; } =
+        (_, _, _) => Task.FromResult<AccountHistoryDto?>(null);
+
+    private long? historyFor;
+    private AccountHistoryDto? history;
+    private DateOnly balanceDate = DateOnly.FromDateTime(DateTime.Today);
+    private long? balanceOnDate;
+
+    private async Task ToggleHistoryAsync(AccountDto account)
+    {
+        if (historyFor == account.Id)
+        {
+            historyFor = null;
+            return;
+        }
+
+        historyFor = account.Id;
+        history = await LoadHistory(account.Id, null, null);
+        balanceDate = DateOnly.FromDateTime(DateTime.Today);
+        balanceOnDate = history?.Days.LastOrDefault()?.BalanceMinor;
+    }
+
+    private async Task BalanceOnAsync(AccountDto account, string? value)
+    {
+        if (!DateOnly.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var date))
+            return;
+
+        balanceDate = date;
+        var day = await LoadHistory(account.Id, date, date);
+        balanceOnDate = day?.Days.LastOrDefault()?.BalanceMinor;
+    }
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    private FormKind form;
+    private long? editingId;
+    private bool archiving;
+    private AccountForm accountForm = new();
+    private TransferForm transfer = new();
+    private long? reconcilingId;
+    private ReconcileInput reconcile = new();
+
+    private sealed class ReconcileInput
+    {
+        public double Amount { get; set; }
+    }
+
+    private List<AccountDto> Usable => AllAccounts.Where(a => !a.IsArchived).ToList();
+    private AccountDto? From => AllAccounts.FirstOrDefault(a => a.Id == transfer.FromAccountId);
+    private AccountDto? To => AllAccounts.FirstOrDefault(a => a.Id == transfer.ToAccountId);
+
+    /// <summary>Transfers touching the shown accounts.</summary>
+    private List<TransferDto> VisibleTransfers =>
+        Transfers.Where(t => Items.Any(a => a.Id == t.FromAccountId || a.Id == t.ToAccountId)).Take(10).ToList();
+
+    private string KindLabel(string kind) => kind switch
+    {
+        "cash" => T.KindCash,
+        "card" => T.KindCard,
+        "deposit" => T.KindDeposit,
+        _ => T.KindOther
+    };
+
+    private string Name(long? accountId) => AllAccounts.FirstOrDefault(a => a.Id == accountId)?.Name ?? "—";
+
+    private string Describe(TransferDto item)
+    {
+        var from = AllAccounts.FirstOrDefault(a => a.Id == item.FromAccountId);
+        var to = AllAccounts.FirstOrDefault(a => a.Id == item.ToAccountId);
+
+        if (item.FromAccountId is null)
+            return $"⚖️ {Name(item.ToAccountId)}: +{Money.Format(item.ToAmountMinor)} {to?.Currency}";
+        if (item.ToAccountId is null)
+            return $"⚖️ {Name(item.FromAccountId)}: −{Money.Format(item.FromAmountMinor)} {from?.Currency}";
+
+        var amount = from?.Currency == to?.Currency
+            ? $"{Money.Format(item.FromAmountMinor)} {from?.Currency}"
+            : $"{Money.Format(item.FromAmountMinor)} {from?.Currency} → {Money.Format(item.ToAmountMinor)} {to?.Currency}";
+        return $"{Name(item.FromAccountId)} → {Name(item.ToAccountId)}: {amount}" + (item.Note is { } note ? $" · {note}" : "");
+    }
+
+    private void Toggle(FormKind kind)
+    {
+        form = form == kind ? FormKind.None : kind;
+        editingId = null;
+        accountForm = new AccountForm { Currency = DisplayCurrency };
+        transfer = new TransferForm();
+    }
+
+    private void StartEdit(AccountDto account)
+    {
+        editingId = account.Id;
+        archiving = account.IsArchived;
+        accountForm = AccountForm.From(account);
+        form = FormKind.Account;
+    }
+
+    private void StartReconcile(AccountDto account)
+    {
+        reconcilingId = reconcilingId == account.Id ? null : account.Id;
+        reconcile = new ReconcileInput { Amount = account.BalanceMinor / 100.0 };
+    }
+
+    private async Task SubmitAccountAsync()
+    {
+        var saved = editingId is { } id
+            ? await OnUpdate(new AccountUpdate(id, accountForm), archiving)
+            : await OnCreate(accountForm);
+
+        if (saved)
+            Toggle(FormKind.None);
+    }
+
+    private async Task SubmitTransferAsync()
+    {
+        if (await OnTransfer(transfer))
+            Toggle(FormKind.None);
+    }
+
+    private async Task ReconcileAsync(AccountDto account)
+    {
+        if (await OnReconcile(new AccountReconcile(account.Id, Money.ToMinor(reconcile.Amount))))
+            reconcilingId = null;
+    }
+
+    private async Task ConfirmAndDeleteAsync(AccountDto account)
+    {
+        if (await JS.ConfirmAsync(T.ConfirmDeleteAccountOf(account.Name)))
+            await OnDelete.InvokeAsync(account.Id);
+    }
+
+    private async Task ConfirmAndDeleteTransferAsync(TransferDto item)
+    {
+        if (await JS.ConfirmAsync(T.ConfirmDeleteTransfer))
+            await OnDeleteTransfer.InvokeAsync(item.Id);
+    }
+}

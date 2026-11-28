@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <!--
+    The app's screens, shared by every host: the Telegram Mini App (ExpensesBot.Client,
+    Blazor WebAssembly) and the Android app (ExpensesBot.Mobile, Blazor Hybrid on .NET MAUI).
+    Hosts add only how they sign in and what the platform can do (IPhoneCapture).
+    Static files (css/, js/) are served to hosts at _content/ExpensesBot.UI/.
+  -->
+
+  <ItemGroup>
+    <SupportedPlatform Include="browser" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+  </ItemGroup>
+
+</Project>

@@ -1,6 +1,7 @@
-using ExpensesBot.Client;
-using ExpensesBot.Client.Localization;
 using ExpensesBot.Client.Services;
+using ExpensesBot.UI;
+using ExpensesBot.UI.Localization;
+using ExpensesBot.UI.Services;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 

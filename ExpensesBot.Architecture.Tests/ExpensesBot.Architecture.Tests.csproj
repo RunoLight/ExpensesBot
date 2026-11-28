@@ -7,7 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="..\ExpensesBot.Api\ExpensesBot.Api.csproj" />
     <ProjectReference Include="..\ExpensesBot.Worker\ExpensesBot.Worker.csproj" />
-    <ProjectReference Include="..\ExpensesBot.Client\ExpensesBot.Client.csproj" />
+    <ProjectReference Include="..\ExpensesBot.UI\ExpensesBot.UI.csproj" />
   </ItemGroup>
 
 </Project>

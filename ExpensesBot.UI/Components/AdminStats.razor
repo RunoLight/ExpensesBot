@@ -1,0 +1,186 @@
+@using System.Globalization
+@* The developer's view of how many people use the app and how actively. Counts only, never anyone's data. *@
+@if (report is null)
+{
+    <section class="panel">
+        @if (failed)
+        {
+            <p class="muted">@T.StatsLoadError</p>
+            <button type="button" class="btn btn--secondary" @onclick="LoadAsync">@T.Retry</button>
+        }
+        else
+        {
+            <p class="muted">@T.LoadingShort</p>
+        }
+    </section>
+}
+else
+{
+    var r = report;
+    <section class="panel admin-stats">
+        <div class="panel-heading-row">
+            <h2>@T.Stats</h2>
+            <span class="muted">@T.StatsGenerated(r.GeneratedAtUtc)</span>
+        </div>
+
+        <div class="stat-grid">
+            <div class="stat-tile">
+                <span class="stat-tile__label">@T.StatsUsers</span>
+                <strong class="stat-tile__value">@r.TotalUsers</strong>
+                <span class="stat-tile__note">+@r.NewUsers7 · @T.StatsNewIn(7)</span>
+            </div>
+            <div class="stat-tile">
+                <span class="stat-tile__label">@T.StatsActiveToday</span>
+                <strong class="stat-tile__value">@r.ActiveToday</strong>
+            </div>
+            <div class="stat-tile">
+                <span class="stat-tile__label">@T.StatsActive7</span>
+                <strong class="stat-tile__value">@r.Active7</strong>
+                <span class="stat-tile__note">@Percent(r.Active7, r.Active30) @T.StatsStickiness</span>
+            </div>
+            <div class="stat-tile">
+                <span class="stat-tile__label">@T.StatsActive30</span>
+                <strong class="stat-tile__value">@r.Active30</strong>
+                <span class="stat-tile__note">+@r.NewUsers30 · @T.StatsNewIn(30)</span>
+            </div>
+            <div class="stat-tile">
+                <span class="stat-tile__label">@T.StatsEntries30</span>
+                <strong class="stat-tile__value">@r.Entries30</strong>
+                <span class="stat-tile__note">@T.StatsEntriesTotal(r.EntriesTotal)</span>
+            </div>
+        </div>
+
+        <DailyBars Title="@T.StatsActivePerDay" Values="r.Days.Select(d => (d.Date, d.ActiveUsers)).ToList()" />
+        <DailyBars Title="@T.StatsEntriesPerDay" Values="r.Days.Select(d => (d.Date, d.Entries)).ToList()" />
+
+        <h2>@T.StatsChannels</h2>
+        <div class="bar-chart">
+            @{ var channelMax = Math.Max(r.AppUsers30, r.BotUsers30); }
+            <BarRow Label="@T.StatsChannelApp" Value="r.AppUsers30" Max="channelMax" Amount="@r.AppUsers30.ToString()" />
+            <BarRow Label="@T.StatsChannelBot" Value="r.BotUsers30" Max="channelMax" Amount="@r.BotUsers30.ToString()" />
+        </div>
+
+        @if (r.EntriesBySource30.Count > 0)
+        {
+            var sourceMax = r.EntriesBySource30.Values.Max();
+            <h2>@T.StatsEntrySources</h2>
+            <div class="bar-chart">
+                @foreach (var (key, count) in r.EntriesBySource30.OrderByDescending(s => s.Value))
+                {
+                    <BarRow Label="@T.StatsSource(key)" Value="count" Max="sourceMax" Amount="@count.ToString()" />
+                }
+            </div>
+        }
+
+        @if (r.Funnel is { Count: > 0 } funnel)
+        {
+            var first = Math.Max(1, funnel[0].Users);
+            <h2>@T.StatsFunnel</h2>
+            <div class="bar-chart">
+                @foreach (var step in funnel)
+                {
+                    <BarRow Label="@T.StatsFunnelStep(step.Step)" Value="step.Users" Max="first"
+                            Amount="@($"{step.Users} · {Math.Round(100.0 * step.Users / first):0}%")" />
+                }
+            </div>
+        }
+
+        @if (r.Cohorts.Count > 0)
+        {
+            var weeks = r.Cohorts.Max(c => c.Retention.Count);
+            <h2>@T.StatsRetention</h2>
+            <div class="cohort-table__scroll">
+                <table class="cohort-table">
+                    <thead>
+                        <tr>
+                            <th>@T.StatsCohortWeek</th>
+                            <th>@T.StatsCohortUsers</th>
+                            @for (var w = 1; w <= weeks; w++)
+                            {
+                                <th>@T.StatsWeekN(w)</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var cohort in r.Cohorts)
+                        {
+                            <tr>
+                                <td>@T.DayMonth(cohort.WeekStart.ToDateTime(TimeOnly.MinValue))</td>
+                                <td>@cohort.Users</td>
+                                @for (var w = 0; w < weeks; w++)
+                                {
+                                    if (w < cohort.Retention.Count)
+                                    {
+                                        var share = cohort.Retention[w];
+                                        <td class="cohort-table__cell" style="--share: @Share(share)">@Math.Round(share * 100)%</td>
+                                    }
+                                    else
+                                    {
+                                        <td class="cohort-table__empty"></td>
+                                    }
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="muted">@T.StatsRetentionHint</p>
+        }
+
+        @if (r.FeatureUsers.Count > 0)
+        {
+            var featureMax = Math.Max(1, r.FeatureUsers.Values.Max());
+            <h2>@T.StatsFeatures</h2>
+            <div class="bar-chart">
+                @foreach (var (key, count) in r.FeatureUsers.OrderByDescending(f => f.Value))
+                {
+                    <BarRow Label="@T.StatsFeature(key)" Value="count" Max="featureMax" Amount="@count.ToString()" />
+                }
+            </div>
+        }
+
+        <h2>@T.StatsWallets</h2>
+        <p class="admin-stats__text">@T.StatsWalletsLine(r.Wallets, r.SharedWallets, r.ActiveFamilies7)</p>
+
+        <h2>@T.StatsAudience</h2>
+        <dl class="admin-stats__audience">
+            <dt>@T.StatsLanguages</dt>
+            <dd>@Join(r.Languages)</dd>
+            <dt>@T.StatsCurrencies</dt>
+            <dd>@Join(r.DisplayCurrencies)</dd>
+        </dl>
+        <p class="muted">@T.StatsFeedback(r.Feedback30)</p>
+    </section>
+}
+
+@code {
+    [CascadingParameter] public UiText T { get; set; } = UiText.En;
+    [Inject] private ExpensesApiClient Api { get; set; } = null!;
+
+    private UsageReportDto? report;
+    private bool failed;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        failed = false;
+        try
+        {
+            report = await Api.GetUsageStatsAsync();
+        }
+        catch (Exception)
+        {
+            failed = true;
+        }
+    }
+
+    private static string Percent(int part, int whole) =>
+        whole == 0 ? "—" : $"{Math.Round(part * 100.0 / whole)}%";
+
+    private static string Share(double share) =>
+        Math.Clamp(share, 0, 1).ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static string Join(IReadOnlyDictionary<string, int> counts) =>
+        counts.Count == 0 ? "—" : string.Join(", ", counts.OrderByDescending(c => c.Value).Select(c => $"{c.Key} {c.Value}"));
+}

@@ -1,0 +1,99 @@
+<section class="panel">
+    <EditForm Model="Form" OnValidSubmit="OnSubmit">
+        <TypeToggle @bind-Value="Form.Type" />
+
+        <div class="form-row">
+            <div class="form-group">
+                <label for="amount">@T.Amount</label>
+                <InputNumber id="amount" class="form-control" @bind-Value="Form.Amount" />
+            </div>
+            <div class="form-group">
+                <label for="currency">@T.Currency</label>
+                <CurrencySelect Id="currency" @bind-Value="Form.Currency" />
+            </div>
+        </div>
+
+        <div class="form-row">
+            <div class="form-group">
+                <label for="category">@T.Category</label>
+                <CategorySelect Id="category" Categories="Categories.InBook(Form.WalletId)" @bind-Value="Form.CategoryId" />
+            </div>
+            <div class="form-group">
+                <label for="date">@T.TransactionDate</label>
+                <InputDate id="date" class="form-control" @bind-Value="Form.Date" />
+            </div>
+        </div>
+
+        @if (Wallets.Count > 0)
+        {
+            <label for="wallet">@T.RecordInto</label>
+            <select id="wallet"
+                    class="form-control"
+                    value="@(Form.WalletId?.ToString() ?? "")"
+                    @onchange="e => MoveTo(long.TryParse(e.Value?.ToString(), out var id) ? id : null)">
+                <option value="">@T.PersonalTransaction</option>
+                @foreach (var wallet in Wallets)
+                {
+                    <option value="@wallet.Id">👥 @wallet.Name</option>
+                }
+            </select>
+        }
+
+        @if (Accounts.Count > 0)
+        {
+            <label for="account">@T.AccountLabel</label>
+            <select id="account"
+                    class="form-control"
+                    value="@(Form.AccountId?.ToString() ?? "")"
+                    @onchange="e => Form.AccountId = long.TryParse(e.Value?.ToString(), out var id) ? id : null">
+                <option value="">@T.NoAccount</option>
+                @foreach (var account in Accounts)
+                {
+                    <option value="@account.Id">@account.Icon @account.Name (@account.Currency)</option>
+                }
+            </select>
+        }
+
+        <label for="note">@T.Note</label>
+        <InputText id="note" class="form-control" @bind-Value="Form.Note" placeholder="@T.NotePlaceholder" />
+
+        <TagSelector Tags="Tags"
+                     SelectedTagIds="SelectedTagIds"
+                     Saving="Saving"
+                     OnToggleTag="OnToggleTag"
+                     OnAddTag="OnAddTag"
+                     OnUpdateTag="OnUpdateTag"
+                     OnDeleteTag="OnDeleteTag" />
+
+        <button class="btn btn--primary" type="submit" disabled="@Saving">
+            @(Saving ? T.Saving : Form.Type == TransactionType.Income ? T.AddIncome : T.AddExpense)
+        </button>
+    </EditForm>
+</section>
+
+@code {
+    [CascadingParameter] public UiText T { get; set; } = UiText.En;
+    [Parameter, EditorRequired] public TransactionFormModel Form { get; set; } = new();
+    /// <summary>Every category the user can see; the form offers those of the book the entry goes into.</summary>
+    [Parameter] public List<CategoryDto> Categories { get; set; } = [];
+
+    /// <summary>Active accounts the entry can be recorded to; the choice is shown only when there are some.</summary>
+    [Parameter] public List<AccountDto> Accounts { get; set; } = [];
+
+    /// <summary>Another wallet (or personal): its categories apply, the picked one follows by name.</summary>
+    private void MoveTo(long? walletId)
+    {
+        Form.CategoryId = Categories.TwinIn(Form.CategoryId, walletId);
+        Form.WalletId = walletId;
+    }
+    [Parameter] public List<TagDto> Tags { get; set; } = [];
+    [Parameter] public List<WalletDto> Wallets { get; set; } = [];
+    [Parameter] public HashSet<long> SelectedTagIds { get; set; } = [];
+    [Parameter] public bool Saving { get; set; }
+
+    [Parameter] public EventCallback OnSubmit { get; set; }
+    [Parameter] public EventCallback<long> OnToggleTag { get; set; }
+    [Parameter] public EventCallback<NewTagForm> OnAddTag { get; set; }
+    [Parameter] public Func<TagEdit, Task<bool>> OnUpdateTag { get; set; } = _ => Task.FromResult(false);
+    [Parameter] public EventCallback<long> OnDeleteTag { get; set; }
+}

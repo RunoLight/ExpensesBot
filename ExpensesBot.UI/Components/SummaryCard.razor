@@ -1,0 +1,117 @@
+<section class="summary-card @(Loading ? "summary-card--loading" : null)" aria-busy="@(Loading ? "true" : "false")">
+    <div class="summary-card__periods" role="tablist" aria-label="@T.Period">
+        @foreach (var (value, label) in Periods())
+        {
+            <button type="button"
+                    role="tab"
+                    aria-selected="@(SummaryMode == value ? "true" : "false")"
+                    class="@(SummaryMode == value ? "active" : null)"
+                    @onclick="() => OnModeChanged.InvokeAsync(value)">
+                @label
+            </button>
+        }
+    </div>
+
+    @if (SummaryMode == "month")
+    {
+        <div class="summary-card__month">
+            <button type="button" class="summary-card__month-step" aria-label="@T.PreviousMonth" title="@T.PreviousMonth"
+                    @onclick="() => OnMonthChanged.InvokeAsync(SelectedMonth.AddMonths(-1))">‹</button>
+            <span class="summary-card__month-title">@T.MonthTitle(SelectedMonth)</span>
+            <button type="button" class="summary-card__month-step" aria-label="@T.NextMonth" title="@T.NextMonth"
+                    disabled="@IsCurrentMonth"
+                    @onclick="() => OnMonthChanged.InvokeAsync(SelectedMonth.AddMonths(1))">›</button>
+        </div>
+    }
+
+    <div class="summary-card__balance">
+        <div class="summary-card__label">@T.Balance</div>
+        <div class="summary-card__balance-amount @(Summary.BalanceMinor >= 0 ? "positive" : "negative")">
+            @Money.Format(Summary.BalanceMinor) @Summary.Currency
+        </div>
+        <div class="summary-card__range">@RangeText · @OperationsText</div>
+    </div>
+
+    <div class="summary-card__totals">
+        <div class="summary-card__total summary-card__total--income">
+            <div class="summary-card__label">@T.IncomeTotal</div>
+            <div class="summary-card__amount">+@Money.Format(Summary.TotalIncomeMinor) @Summary.Currency</div>
+        </div>
+        <div class="summary-card__total summary-card__total--expense">
+            <div class="summary-card__label">@T.ExpenseTotal</div>
+            <div class="summary-card__amount">-@Money.Format(Summary.TotalExpenseMinor) @Summary.Currency</div>
+        </div>
+    </div>
+
+    @if (Summary.TotalExpenseMinor > 0 || SummaryMode == "all" && Summary.ProjectedMonthly > 0)
+    {
+        <dl class="summary-card__stats">
+            @switch (SummaryMode)
+            {
+                case "month" when IsCurrentMonth:
+                    <div><dt>@T.AveragePerDay</dt><dd>@FormatStat(Summary.AveragePerDay)</dd></div>
+                    <div><dt>@T.MonthlyProjection</dt><dd>@FormatStat(Summary.ProjectedMonthly)</dd></div>
+                    break;
+                case "month":
+                case "30days":
+                    <div><dt>@T.AveragePerDay</dt><dd>@FormatStat(Summary.AveragePerDay)</dd></div>
+                    break;
+                default:
+                    <div><dt>@T.Last30DaysSpending</dt><dd>@FormatStat(Summary.ProjectedMonthly)</dd></div>
+                    break;
+            }
+        </dl>
+    }
+
+    @if (Summary.UsesFallbackRates && Summary.TotalsByCurrency.Count > 1)
+    {
+        <p class="summary-card__note">@T.ApproximateRates</p>
+    }
+</section>
+
+@code {
+    [CascadingParameter] public UiText T { get; set; } = UiText.En;
+
+    private (string Value, string Label)[] Periods() =>
+    [
+        ("month", T.Month),
+        ("30days", T.Last30Days),
+        ("all", T.AllTime)
+    ];
+
+    /// <summary>All amounts are already converted to <c>Summary.Currency</c> by the API.</summary>
+    [Parameter] public UserSummaryDto Summary { get; set; } = UserSummaryDto.Empty("AMD");
+    [Parameter] public string SummaryMode { get; set; } = "month";
+
+    /// <summary>True while the summary for a newly selected period is loading.</summary>
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public EventCallback<string> OnModeChanged { get; set; }
+
+    /// <summary>First day of the month shown in month mode; the current month when null.</summary>
+    [Parameter] public DateTime? Month { get; set; }
+    [Parameter] public EventCallback<DateTime> OnMonthChanged { get; set; }
+
+    /// <summary>Overridable for tests; defaults to the device's local date.</summary>
+    [Parameter] public DateTime Today { get; set; } = DateTime.Today;
+
+    private DateTime SelectedMonth => Month ?? new DateTime(Today.Year, Today.Month, 1);
+
+    private bool IsCurrentMonth => SelectedMonth.Year == Today.Year && SelectedMonth.Month == Today.Month;
+
+    /// <summary>"1 Oct – 16 Oct 2026" for the selected period; a past month is shown whole.</summary>
+    private string RangeText => SummaryMode switch
+    {
+        "month" => $"{T.DayMonth(SelectedMonth)} – {T.DayMonth(IsCurrentMonth ? Today : SelectedMonth.AddMonths(1).AddDays(-1))} {SelectedMonth.Year}",
+        "30days" => $"{T.DayMonth(Today.AddDays(-30))} – {T.DayMonth(Today)} {Today.Year}",
+        _ => T.AllTimeRange
+    };
+
+    private string OperationsText => Summary.TotalTransactions switch
+    {
+        0 => T.NoOperations,
+        var n => T.Operations(n)
+    };
+
+    private string FormatStat(double amountMinor) =>
+        $"{Money.Format((long)amountMinor)} {Summary.Currency}";
+}

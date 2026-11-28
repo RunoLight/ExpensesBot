@@ -1,0 +1,75 @@
+<Modal Title="@T.FeedbackTitle" OnClose="OnClose">
+    <ChildContent>
+        @if (sent)
+        {
+            <p class="feedback__thanks">@T.FeedbackSent</p>
+        }
+        else
+        {
+            <div class="segmented feedback__kinds" role="group" aria-label="@T.FeedbackTitle">
+                @foreach (var (value, label) in Kinds)
+                {
+                    <button type="button" class="@(kind == value ? "active" : null)" aria-pressed="@(kind == value ? "true" : "false")"
+                            @onclick="() => kind = value">@label</button>
+                }
+            </div>
+            <textarea id="feedback-text" class="form-control feedback__text" rows="5" maxlength="@MaxLength" aria-label="@T.FeedbackTitle"
+                      placeholder="@T.FeedbackPlaceholder" @bind="text" @bind:event="oninput"></textarea>
+            @if (errorMessage is not null)
+            {
+                <p class="warning-text">@errorMessage</p>
+            }
+        }
+    </ChildContent>
+    <Actions>
+        @if (sent)
+        {
+            <button class="btn btn--primary" type="button" @onclick="OnClose">@T.Close</button>
+        }
+        else
+        {
+            <button class="btn btn--primary" type="button" disabled="@(sending || string.IsNullOrWhiteSpace(text))" @onclick="SendAsync">@T.Send</button>
+            <button class="btn btn--secondary" type="button" @onclick="OnClose">@T.Cancel</button>
+        }
+    </Actions>
+</Modal>
+
+@code {
+    /// <summary>Same limit as the API's.</summary>
+    public const int MaxLength = 2000;
+
+    [CascadingParameter] public UiText T { get; set; } = UiText.En;
+
+    /// <summary>Sends (kind, text); returns an error to show, or null when it was sent.</summary>
+    [Parameter] public Func<string, string, Task<string?>> OnSend { get; set; } = (_, _) => Task.FromResult<string?>(null);
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private string kind = "idea";
+    private string text = "";
+    private bool sending;
+    private bool sent;
+    private string? errorMessage;
+
+    private IEnumerable<(string Value, string Label)> Kinds =>
+    [
+        ("idea", T.FeedbackKindIdea),
+        ("problem", T.FeedbackKindProblem),
+        ("other", T.FeedbackKindOther)
+    ];
+
+    private async Task SendAsync()
+    {
+        sending = true;
+        errorMessage = null;
+
+        try
+        {
+            errorMessage = await OnSend(kind, text.Trim());
+            sent = errorMessage is null;
+        }
+        finally
+        {
+            sending = false;
+        }
+    }
+}

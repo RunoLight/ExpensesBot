@@ -13,7 +13,7 @@ public class LayerTests
     private static readonly Assembly Api = typeof(ExpensesBot.Api.Application.TransactionService).Assembly;
     private static readonly Assembly Data = typeof(ExpensesBot.Data.ExpensesDbContext).Assembly;
     private static readonly Assembly Worker = typeof(ExpensesBot.Worker.TelegramBotHandler).Assembly;
-    private static readonly Assembly Client = typeof(ExpensesBot.Client.Services.ExpensesApiClient).Assembly;
+    private static readonly Assembly Client = typeof(ExpensesBot.UI.Services.ExpensesApiClient).Assembly;
 
     private static void ShouldPass(TestResult result, string because) =>
         result.IsSuccessful.Should().BeTrue($"{because}; offenders: {string.Join(", ", result.FailingTypeNames ?? [])}");
@@ -21,7 +21,7 @@ public class LayerTests
     [Fact]
     public void TheDataLayer_KnowsNothingOfTheHostsAboveIt() =>
         ShouldPass(Types.InAssembly(Data).ShouldNot()
-            .HaveDependencyOnAny("ExpensesBot.Api", "ExpensesBot.Worker", "ExpensesBot.Client", "Microsoft.AspNetCore")
+            .HaveDependencyOnAny("ExpensesBot.Api", "ExpensesBot.Worker", "ExpensesBot.Client", "ExpensesBot.UI", "Microsoft.AspNetCore")
             .GetResult(), "the API and the Worker share Data, so it can't lean on either or on HTTP");
 
     [Fact]
