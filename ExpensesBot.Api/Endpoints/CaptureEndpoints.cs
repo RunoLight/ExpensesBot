@@ -17,6 +17,10 @@ public static class CaptureEndpoints
         group.MapPost("/bank-message", async (CaptureBankMessageRequest request, ClaimsPrincipal user, CaptureService service, CancellationToken ct) =>
             (await service.CaptureAsync(user.GetUserId(), request, ct)).ToOk());
 
+        // For the iPhone's Apple Pay automation in Shortcuts: amount, merchant and card as separate fields.
+        group.MapPost("/payment", async (CapturePaymentRequest request, ClaimsPrincipal user, CaptureService service, CancellationToken ct) =>
+            (await service.CapturePaymentAsync(user.GetUserId(), request, ct)).ToOk());
+
         // A bank statement (CSV): Commit=false previews new rows and duplicates, Commit=true imports them.
         var import = app.MapGroup("/import").WithTags("Capture").RequireAuthorization();
         import.MapPost("/statement", async (StatementImportRequest request, ClaimsPrincipal user, ImportService service, CancellationToken ct) =>

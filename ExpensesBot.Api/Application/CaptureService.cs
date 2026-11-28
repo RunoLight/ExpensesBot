@@ -22,8 +22,50 @@ public sealed class CaptureService(ExpensesDbContext db, TimeProvider clock)
         if (!BankMessageParser.TryParse(request.Text, out var bank))
             return new CaptureResponse("not_understood", null, null, null);
 
-        var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == userId, ct);
         var account = await Capture.AccountForCardAsync(db, userId, bank.CardSuffix, ct);
+        return await RecordAsync(userId, bank, account, request.RecordDuplicate, request.ReconcileBalance, request.Notify, ct);
+    }
+
+    /// <summary>
+    /// A card payment as the phone itself reports it — the iPhone's "Transaction" automation in
+    /// Shortcuts passes the amount ("₽1,500.00"), the merchant and the card's name. The card is
+    /// matched by its last four digits, else by an account whose name it contains or that contains it.
+    /// </summary>
+    public async Task<Result<CaptureResponse>> CapturePaymentAsync(long userId, CapturePaymentRequest request, CancellationToken ct)
+    {
+        if (!BankMessageParser.TryParseAmount(request.Amount, out var amountMinor, out var currency))
+            return new CaptureResponse("not_understood", null, null, null);
+
+        var merchant = string.IsNullOrWhiteSpace(request.Merchant) ? null : request.Merchant.Trim();
+        if (merchant is { Length: > Rules.MaxNoteLength })
+            merchant = merchant[..Rules.MaxNoteLength];
+
+        var card = request.Card?.Trim();
+        var suffix = card is null ? null : System.Text.RegularExpressions.Regex.Match(card, @"(?<!\d)\d{4}(?!\d)") is { Success: true } m ? m.Value : null;
+        var account = await Capture.AccountForCardAsync(db, userId, suffix, ct) ?? await AccountNamedAsync(userId, card, ct);
+
+        var bank = new BankMessage(amountMinor, currency, request.Income ? TransactionType.Income : TransactionType.Expense,
+            merchant, suffix, null, null, null, null);
+        return await RecordAsync(userId, bank, account, request.RecordDuplicate, false, request.Notify, ct);
+    }
+
+    private async Task<Account?> AccountNamedAsync(long userId, string? card, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(card))
+            return null;
+
+        var name = card.ToLowerInvariant();
+        var accounts = await WalletBooks.VisibleAccounts(db, userId).AsNoTracking().Where(a => !a.IsArchived).ToListAsync(ct);
+        return accounts
+            .Where(a => a.Name.Length >= 3 && (name.Contains(a.Name.ToLowerInvariant()) || a.Name.ToLowerInvariant().Contains(name)))
+            .OrderBy(a => a.WalletId == null ? 0 : 1)
+            .FirstOrDefault();
+    }
+
+    private async Task<Result<CaptureResponse>> RecordAsync(long userId, BankMessage bank, Account? account,
+        bool recordDuplicate, bool reconcileBalance, bool notify, CancellationToken ct)
+    {
+        var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == userId, ct);
         var parsed = new ParsedBankMessage(bank.AmountMinor, bank.Currency, (ContractTransactionType)bank.Type, bank.Merchant,
             bank.CardSuffix, bank.BalanceMinor, bank.OccurredAt, bank.Bank, account?.Id);
 
@@ -34,7 +76,7 @@ public sealed class CaptureService(ExpensesDbContext db, TimeProvider clock)
         var walletId = account is not null ? account.WalletId : await DefaultWallet.ResolveAsync(db, userId, WalletChoice.Default, ct);
         var occurredAt = Capture.OccurredAt(bank, now);
 
-        if (!request.RecordDuplicate &&
+        if (!recordDuplicate &&
             await Capture.FindDuplicateAsync(db, userId, walletId, bank.AmountMinor, currency, bank.Type, occurredAt, ct) is { } duplicate)
             return new CaptureResponse("duplicate", null, duplicate.Id, parsed);
 
@@ -61,13 +103,13 @@ public sealed class CaptureService(ExpensesDbContext db, TimeProvider clock)
         await db.SaveChangesAsync(ct);
 
         var reconciled = false;
-        if (request.ReconcileBalance && account is not null && bank.BalanceMinor is { } balance &&
+        if (reconcileBalance && account is not null && bank.BalanceMinor is { } balance &&
             (bank.BalanceCurrency ?? account.Currency) == account.Currency)
         {
             reconciled = await Capture.ReconcileAsync(db, account, balance, userId, texts.ReconcileNote, transaction.OccurredAtUtc, now, ct) is not null;
         }
 
-        if (request.Notify)
+        if (notify)
         {
             db.OutboxMessages.Add(OutboxMessage.Create(userId, OutboxKind.BankMessage,
                 texts.CapturedFromBank($"{Money(transaction.AmountMinor)} {currency}", bank.Merchant,

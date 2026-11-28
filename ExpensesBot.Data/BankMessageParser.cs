@@ -197,6 +197,29 @@ public static partial class BankMessageParser
         return minor is > 0 and <= MaxMinor;
     }
 
+    /// <summary>
+    /// An amount on its own, as a phone shows it: "₽1,500.00", "1 500,00 ₽", "AMD 5,000", "1500".
+    /// The currency is null when the text names none.
+    /// </summary>
+    public static bool TryParseAmount(string? text, out long minor, out string? currency)
+    {
+        minor = 0;
+        currency = null;
+        if (string.IsNullOrWhiteSpace(text) || text.Length > 60)
+            return false;
+
+        var flat = Regex.Replace(text, @"\s+", " ").Trim().TrimStart('-', '−', '+').Trim();
+        if (Amount().Match(flat) is { Success: true } match)
+            return TryRead(match, out minor, out currency) && minor > 0;
+
+        var digits = Regex.Replace(flat, @"[^\d.,  ]", "").Trim();
+        if (digits.Length == 0 || !TryParseNumber(digits, out var value) || value <= 0)
+            return false;
+
+        minor = (long)Math.Round(value * 100m, MidpointRounding.AwayFromZero);
+        return minor <= MaxMinor;
+    }
+
     /// <summary>"1 500,00", "5,000.00", "1500.5", "12 345": the last . or , with 1–2 digits after it is the decimal point.</summary>
     public static bool TryParseNumber(string raw, out decimal value)
     {

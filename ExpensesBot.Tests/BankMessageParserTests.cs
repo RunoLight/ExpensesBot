@@ -121,6 +121,19 @@ public class StatementParserTests
             TransactionType.Expense, "=lunch", "Food"));
     }
 
+    [Theory]
+    [InlineData("₽1,500.00", 150000, "RUB")]
+    [InlineData("1 500,00 ₽", 150000, "RUB")]
+    [InlineData("AMD 5,000", 500000, "AMD")]
+    [InlineData("$12.99", 1299, "USD")]
+    [InlineData("-750", 75000, null)]
+    public void APhonesAmount(string text, long minor, string? currency)
+    {
+        BankMessageParser.TryParseAmount(text, out var amount, out var code).Should().BeTrue();
+        amount.Should().Be(minor);
+        code.Should().Be(currency);
+    }
+
     [Fact]
     public void AnAbsurdAmount_IsAnError_NotACrash()
     {

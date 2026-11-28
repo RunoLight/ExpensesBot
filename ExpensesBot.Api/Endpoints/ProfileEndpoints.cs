@@ -75,6 +75,12 @@ public static class ProfileEndpoints
         group.MapPut("/reports", async (SetReportsRequest request, ClaimsPrincipal user, ProfileService service, CancellationToken ct) =>
             (await service.SetReportsAsync(user.GetUserId(), request, ct)).ToOk());
 
+        group.MapGet("/onboarding", async (ClaimsPrincipal user, ProfileService service, CancellationToken ct) =>
+            (await service.GetOnboardingAsync(user.GetUserId(), ct)).ToOk());
+
+        group.MapPut("/onboarding", async (SetOnboardingRequest request, ClaimsPrincipal user, ProfileService service, CancellationToken ct) =>
+            (await service.SetOnboardingAsync(user.GetUserId(), request, ct)).ToOk());
+
         group.MapPut("/language", async (SetLanguageRequest request, ClaimsPrincipal user, ProfileService service, CancellationToken ct) =>
         {
             var result = await service.SetLanguageAsync(user.GetUserId(), request, ct);

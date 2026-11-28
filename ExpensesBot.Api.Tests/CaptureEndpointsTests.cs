@@ -16,6 +16,37 @@ public class CaptureEndpointsTests(CustomWebApplicationFactory factory) : IClass
     }
 
     [Fact]
+    public async Task AnApplePayPayment_FindsTheCardByName_AndTheFirstStepsTickThemselves()
+    {
+        var client = Client(990000333);
+        var before = await client.GetFromJsonAsync<JsonElement>("/api/v1/profile/onboarding");
+        before.GetProperty("steps").EnumerateArray().Should().OnlyContain(s => !s.GetProperty("done").GetBoolean());
+
+        var account = await (await client.PostAsJsonAsync("/api/v1/accounts",
+            new { Name = "Tinkoff Black", Kind = "card", Currency = "RUB", OpeningBalanceMinor = 10_000_00 }))
+            .Content.ReadFromJsonAsync<JsonElement>();
+
+        var paid = await (await client.PostAsJsonAsync("/api/v1/capture/payment",
+            new { Amount = "1 234,50 ₽", Merchant = "Самокат", Card = "Tinkoff Black" })).Content.ReadFromJsonAsync<JsonElement>();
+        paid.GetProperty("status").GetString().Should().Be("created");
+        var entry = paid.GetProperty("transaction");
+        entry.GetProperty("amountMinor").GetInt64().Should().Be(1_234_50);
+        entry.GetProperty("currency").GetString().Should().Be("RUB");
+        entry.GetProperty("note").GetString().Should().Be("Самокат");
+        entry.GetProperty("accountId").GetInt64().Should().Be(account.GetProperty("id").GetInt64());
+
+        (await (await client.PostAsJsonAsync("/api/v1/capture/payment", new { Amount = "free" })).Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("status").GetString().Should().Be("not_understood");
+
+        var after = await client.GetFromJsonAsync<JsonElement>("/api/v1/profile/onboarding");
+        after.GetProperty("steps").EnumerateArray().Where(s => s.GetProperty("done").GetBoolean())
+            .Select(s => s.GetProperty("step").GetString()).Should().BeEquivalentTo(["entry", "accounts", "capture"]);
+
+        var hidden = await (await client.PutAsJsonAsync("/api/v1/profile/onboarding", new { Hidden = true })).Content.ReadFromJsonAsync<JsonElement>();
+        hidden.GetProperty("hidden").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
     public async Task ABankMessage_IsRecordedOnce_ToTheCardsAccount_WithTheRememberedCategory()
     {
         var client = Client(990000111);

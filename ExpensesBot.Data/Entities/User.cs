@@ -54,6 +54,9 @@ public sealed class User
     /// <summary>The summary of the month on the 1st, with a suggestion to reconcile, in the bot.</summary>
     public bool MonthlyReport { get; set; } = true;
 
+    /// <summary>The first-steps checklist was hidden in the app.</summary>
+    public bool OnboardingHidden { get; set; }
+
     /// <summary>When the user last checked their balances and plans against reality (the reconciliation screen).</summary>
     public DateTime? LastReconciledAtUtc { get; set; }
 

@@ -77,6 +77,15 @@ window.telegramApp = {
 };
 
 window.expensesUtils = {
+    // Brings a field into view and puts the cursor in it (the first steps' "Record an expense").
+    focus: function (id) {
+        const element = document.getElementById(id);
+        if (element) {
+            element.scrollIntoView({ behavior: "smooth", block: "center" });
+            element.focus({ preventScroll: true });
+        }
+    },
+
     readFileContent: function (fileInputElement) {
         return new Promise(function (resolve, reject) {
             const files = fileInputElement.files;

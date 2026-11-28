@@ -72,6 +72,19 @@ else
             </div>
         }
 
+        @if (r.Funnel is { Count: > 0 } funnel)
+        {
+            var first = Math.Max(1, funnel[0].Users);
+            <h2>@T.StatsFunnel</h2>
+            <div class="bar-chart">
+                @foreach (var step in funnel)
+                {
+                    <BarRow Label="@T.StatsFunnelStep(step.Step)" Value="step.Users" Max="first"
+                            Amount="@($"{step.Users} · {Math.Round(100.0 * step.Users / first):0}%")" />
+                }
+            </div>
+        }
+
         @if (r.Cohorts.Count > 0)
         {
             var weeks = r.Cohorts.Max(c => c.Retention.Count);

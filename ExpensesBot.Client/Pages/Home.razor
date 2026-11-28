@@ -22,6 +22,8 @@
         {
             <ContextSwitch Wallets="wallets" Selected="viewWalletId" OnSelected="ChangeViewAsync" />
 
+            <OnboardingCard Data="onboarding" OnStep="GoToStepAsync" OnHide="HideOnboardingAsync" />
+
             <SummaryCard Summary="summary"
                          SummaryMode="@summaryMode"
                          Month="summaryMonth"
@@ -421,9 +423,10 @@
             var ratesTask = Api.GetExchangeRatesAsync();
             var walletsTask = Api.GetWalletsAsync();
             var accountsTask = ReloadAccountsAsync();
+            var onboardingTask = RefreshOnboardingAsync();
 
             await Task.WhenAll(categoriesTask, transactionsTask, summaryTask, recurringTask,
-                budgetsTask, goalsTask, reservesTask, tagsTask, ratesTask, walletsTask, accountsTask);
+                budgetsTask, goalsTask, reservesTask, tagsTask, ratesTask, walletsTask, accountsTask, onboardingTask);
 
             categories = categoriesTask.Result;
             if (historyVersion == historyRequest)
@@ -531,7 +534,7 @@
     /// </summary>
     private Task ReloadTransactionDataAsync() =>
         Task.WhenAll(ReloadHistoryAsync(), ReloadSummaryAsync(), ReloadBudgetsAndGoalsAsync(), ReloadAccountsAsync(),
-            tab == TabReports ? ReloadReportsAsync() : Task.CompletedTask);
+            tab == TabReports ? ReloadReportsAsync() : Task.CompletedTask, RefreshOnboardingAsync());
 
     /// <summary>Balances change with every entry recorded to an account, and with transfers.</summary>
     private async Task ReloadAccountsAsync()
@@ -547,8 +550,11 @@
     }
 
     /// <summary>The net worth of the shown book: personal, or a wallet's.</summary>
-    private async Task ReloadCapitalAsync() =>
+    private async Task ReloadCapitalAsync()
+    {
         capital = await Api.GetCapitalAsync(currency, viewWalletId);
+        await RefreshOnboardingAsync();
+    }
 
     // Capital
 
@@ -774,8 +780,11 @@
         goals = goalsTask.Result;
     }
 
-    private async Task ReloadRecurringAsync() =>
+    private async Task ReloadRecurringAsync()
+    {
         recurringTransactions = await Api.GetRecurringTransactionsAsync();
+        await RefreshOnboardingAsync();
+    }
 
     /// <summary>After leaving or deleting a wallet: its entries became personal, and it may have been the one shown.</summary>
     private async Task ReloadWalletsAndHistoryAsync()
@@ -1589,6 +1598,63 @@
             case "reports":
                 await SelectTabAsync(TabReports);
                 break;
+            case "accounts":
+                tab = TabAccounts;
+                break;
+        }
+    }
+
+    // First steps
+
+    private OnboardingDto? onboarding;
+
+    /// <summary>Asked again after changes while some step is left, so a step ticks as soon as it's done.</summary>
+    private async Task RefreshOnboardingAsync()
+    {
+        if (onboarding is { } shown && (shown.Hidden || shown.Steps.All(s => s.Done)))
+            return;
+
+        try
+        {
+            onboarding = await Api.GetOnboardingAsync();
+        }
+        catch (Exception)
+        {
+            // The checklist is a hint: without it the app works the same.
+        }
+    }
+
+    private async Task GoToStepAsync(string step)
+    {
+        switch (step)
+        {
+            case "entry":
+                await TryJsAsync(async () => await JS.FocusAsync("amount"));
+                break;
+            case "accounts":
+                await SelectTabAsync(TabAccounts);
+                break;
+            case "plan":
+                await SelectTabAsync(TabPlanning);
+                break;
+            case "capture":
+                await SelectTabAsync(TabManage);
+                break;
+            case "capital":
+                await SelectTabAsync(TabCapital);
+                break;
+        }
+    }
+
+    private async Task HideOnboardingAsync()
+    {
+        try
+        {
+            onboarding = await Api.SetOnboardingHiddenAsync(true);
+        }
+        catch (Exception ex)
+        {
+            error = T.WithReason(T.OnboardingHide, ex);
         }
     }
 

@@ -1040,6 +1040,28 @@ public class CapitalTests : BunitContext
     }
 }
 
+public class OnboardingCardTests : BunitContext
+{
+    [Fact]
+    public void ShowsWhatsLeft_AndGoesThere()
+    {
+        string? went = null;
+        var data = new OnboardingDto([new("entry", true), new("accounts", false), new("plan", false), new("capture", false), new("capital", false)], false);
+        var cut = Render<OnboardingCard>(p => p.Add(x => x.Data, data).Add(x => x.OnStep, step => went = step));
+
+        cut.Markup.Should().Contain("1 of 5").And.Contain("Say where your money is");
+        cut.FindAll(".onboarding__step button")[0].Click();
+        went.Should().Be("accounts");
+    }
+
+    [Fact]
+    public void HiddenOrDone_ShowsNothing()
+    {
+        Render<OnboardingCard>(p => p.Add(x => x.Data, new OnboardingDto([new("entry", false)], true))).Markup.Trim().Should().BeEmpty();
+        Render<OnboardingCard>(p => p.Add(x => x.Data, new OnboardingDto([new("entry", true)], false))).Markup.Trim().Should().BeEmpty();
+    }
+}
+
 public class ReconcileModalTests : BunitContext
 {
     [Fact]

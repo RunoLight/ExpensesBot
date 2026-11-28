@@ -44,6 +44,20 @@ public sealed class ProfileService(ExpensesDbContext db)
         return updated == 0 ? Error.NotFound() : request;
     }
 
+    /// <summary>The first steps and which of them the data shows as done.</summary>
+    public async Task<Result<OnboardingResponse>> GetOnboardingAsync(long userId, CancellationToken ct)
+    {
+        var hidden = await db.Users.Where(u => u.Id == userId).Select(u => u.OnboardingHidden).FirstOrDefaultAsync(ct);
+        var steps = await Onboarding.StepsAsync(db, userId, ct);
+        return new OnboardingResponse(steps.Select(s => new OnboardingStepResponse(s.Step, s.Done)).ToList(), hidden);
+    }
+
+    public async Task<Result<OnboardingResponse>> SetOnboardingAsync(long userId, SetOnboardingRequest request, CancellationToken ct)
+    {
+        await db.Users.Where(u => u.Id == userId).ExecuteUpdateAsync(s => s.SetProperty(u => u.OnboardingHidden, request.Hidden), ct);
+        return await GetOnboardingAsync(userId, ct);
+    }
+
     /// <summary>The currency totals, conversions and notifications are shown in.</summary>
     public Task<Result<string>> SetDisplayCurrencyAsync(long userId, SetCurrencyRequest request, CancellationToken ct) =>
         SetCurrencyAsync(userId, request, display: true, entry: false, ct);

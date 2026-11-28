@@ -34,7 +34,11 @@ public sealed record UsageReport(
     int ActiveFamilies7,
     IReadOnlyDictionary<string, int> Languages,
     IReadOnlyDictionary<string, int> DisplayCurrencies,
-    int Feedback30);
+    int Feedback30,
+    IReadOnlyList<UsageFunnelStep> Funnel);
+
+/// <summary>How many users got as far as a first step: "signup", "entry", "accounts", "plan", "capture", "capital".</summary>
+public sealed record UsageFunnelStep(string Step, int Users);
 
 /// <summary>
 /// Counts users and how actively they use the app. A user is active on a day
@@ -174,6 +178,7 @@ public static class UsageStats
             activeFamilies,
             users.GroupBy(u => u.Language).ToDictionary(g => g.Key, g => g.Count()),
             users.GroupBy(u => u.DisplayCurrency).ToDictionary(g => g.Key, g => g.Count()),
-            await db.Feedback.CountAsync(f => f.CreatedAtUtc >= monthAgo, ct));
+            await db.Feedback.CountAsync(f => f.CreatedAtUtc >= monthAgo, ct),
+            (await Onboarding.FunnelAsync(db, ct)).Select(s => new UsageFunnelStep(s.Step, s.Users)).ToList());
     }
 }

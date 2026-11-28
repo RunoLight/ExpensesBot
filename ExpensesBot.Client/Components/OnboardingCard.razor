@@ -1,0 +1,43 @@
+@* The first steps that make the app useful; each ticks itself when the data shows it's done. *@
+@if (Data is { Hidden: false } data && data.Steps.Any(s => !s.Done))
+{
+    var done = data.Steps.Count(s => s.Done);
+    <section class="panel onboarding" aria-label="@T.OnboardingTitle">
+        <div class="onboarding__head">
+            <h2>@T.OnboardingTitle</h2>
+            <span class="muted">@T.OnboardingProgress(done, data.Steps.Count)</span>
+            <button type="button" class="btn-icon-textless" title="@T.OnboardingHide" @onclick="OnHide">✕</button>
+        </div>
+        <ProgressBar Value="done" Max="data.Steps.Count" Color="ProgressBar.ProgressColor.Success" />
+        <ol class="onboarding__steps">
+            @foreach (var step in data.Steps)
+            {
+                <li class="onboarding__step @(step.Done ? "onboarding__step--done" : null)" @key="step.Step">
+                    <span class="onboarding__mark">@(step.Done ? "✅" : "⬜")</span>
+                    <span class="onboarding__text">
+                        <strong>@T.OnboardingStep(step.Step)</strong>
+                        @if (!step.Done)
+                        {
+                            <span class="muted">@T.OnboardingStepHint(step.Step)</span>
+                        }
+                    </span>
+                    @if (!step.Done)
+                    {
+                        <button type="button" class="btn btn--secondary btn--small" @onclick="() => OnStep.InvokeAsync(step.Step)">@T.OnboardingGo</button>
+                    }
+                </li>
+            }
+        </ol>
+    </section>
+}
+
+@code {
+    [CascadingParameter] public UiText T { get; set; } = UiText.En;
+
+    [Parameter] public OnboardingDto? Data { get; set; }
+
+    /// <summary>Takes the user to where a step is done: "entry", "accounts", "plan", "capture", "capital".</summary>
+    [Parameter] public EventCallback<string> OnStep { get; set; }
+
+    [Parameter] public EventCallback OnHide { get; set; }
+}

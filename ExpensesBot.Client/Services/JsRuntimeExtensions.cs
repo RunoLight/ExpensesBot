@@ -11,4 +11,8 @@ public static class JsRuntimeExtensions
     /// </summary>
     public static ValueTask<bool> ConfirmAsync(this IJSRuntime js, string message) =>
         js.InvokeAsync<bool>("telegramApp.confirm", message);
+
+    /// <summary>Scrolls to the element with <paramref name="id"/> and focuses it.</summary>
+    public static ValueTask FocusAsync(this IJSRuntime js, string id) =>
+        js.InvokeVoidAsync("expensesUtils.focus", id);
 }

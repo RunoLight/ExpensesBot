@@ -44,6 +44,52 @@ public sealed class BankMessageBotTests : IDisposable
     });
 
     [Fact]
+    public async Task ANewcomer_GetsFirstSteps_AndATipAfterTheFirstEntryOnly()
+    {
+        await _bot.ProcessUpdateAsync(Token, Message(1, "/start"), default);
+        var welcome = _telegram.Calls.Single(c => c.Method == "sendMessage");
+        welcome.Body["text"]!.Value<string>().Should().Contain("1500 кофе").And.Contain("/help");
+        welcome.Body["reply_markup"]!.ToString().Should().Contain("web_app");
+
+        for (var i = 0; i < 2; i++)
+        {
+            await _bot.ProcessUpdateAsync(Token, Message(2 + i, "1500 кофе"), default);
+            for (var tap = 0; tap < 3; tap++)
+            {
+                await using var check = Db();
+                if (await check.Transactions.CountAsync() > i)
+                    break;
+
+                // The bot asks (the type, then the category): answer with the first choice.
+                var asked = _telegram.Calls.Where(c => c.Body.SelectToken("reply_markup.inline_keyboard") != null).ToList();
+                var record = asked[^1].Body["reply_markup"]!["inline_keyboard"]!.SelectMany(r => r)
+                    .First(b => b["callback_data"]?.Value<string>() is { } data && (data.StartsWith("tx:") || data.StartsWith("ty:")));
+                await _bot.ProcessUpdateAsync(Token, JObject.FromObject(new
+                {
+                    update_id = 10 + i * 3 + tap,
+                    callback_query = new
+                    {
+                        id = $"cb{i}{tap}",
+                        data = record["callback_data"]!.Value<string>(),
+                        from = new { id = TelegramUserId, first_name = "Vasya", language_code = "ru" },
+                        message = new { message_id = 20 + i, chat = new { id = TelegramUserId }, reply_to_message = new { message_id = 2 + i, text = "1500 кофе" } }
+                    }
+                }), default);
+            }
+        }
+
+        await using var db = Db();
+        (await db.Transactions.CountAsync()).Should().Be(2);
+        var tip = await db.OutboxMessages.SingleAsync(m => m.Kind == OutboxKind.Onboarding);
+        tip.Text.Should().Contain("Первая запись");
+        tip.ButtonScreen.Should().Be("accounts");
+
+        _telegram.Calls.Clear();
+        await _bot.ProcessUpdateAsync(Token, Message(30, "/start"), default);
+        _telegram.Calls.Single(c => c.Method == "sendMessage").Body["text"]!.Value<string>().Should().Contain("/undo", "an old hand gets every command");
+    }
+
+    [Fact]
     public async Task AForwardedSms_GoesToTheCardsAccount_InOneTap_AndOffersTheBankBalance()
     {
         await _bot.ProcessUpdateAsync(Token, Message(1, "1 кофе"), default); // creates the user

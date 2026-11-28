@@ -445,6 +445,12 @@ public sealed class ExpensesApiClient(HttpClient http)
 
     /// <summary>The account new entries go to in the bot and the add form; null for none.</summary>
     /// <summary>Which summaries the bot sends: the week's on Sundays, the month's on the 1st.</summary>
+    public async Task<OnboardingDto?> GetOnboardingAsync(CancellationToken ct = default) =>
+        await GetAsync<OnboardingDto>("api/v1/profile/onboarding", ct);
+
+    public Task<OnboardingDto> SetOnboardingHiddenAsync(bool hidden, CancellationToken ct = default) =>
+        SendAsync<OnboardingDto>(HttpMethod.Put, "api/v1/profile/onboarding", new { Hidden = hidden }, ct);
+
     public Task SetReportsAsync(bool weekly, bool monthly, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Put, "api/v1/profile/reports", new { Weekly = weekly, Monthly = monthly }, ct);
 

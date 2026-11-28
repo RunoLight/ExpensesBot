@@ -17,6 +17,14 @@ public sealed record SetLanguageRequest(string Language);
 /// <param name="Monthly">The summary of the month on the 1st, with a suggestion to reconcile.</param>
 public sealed record SetReportsRequest(bool Weekly, bool Monthly);
 
+/// <param name="Steps">"entry", "accounts", "plan", "capture", "capital" — in the order they pay off.</param>
+/// <param name="Hidden">The user hid the checklist.</param>
+public sealed record OnboardingResponse(List<OnboardingStepResponse> Steps, bool Hidden);
+
+public sealed record OnboardingStepResponse(string Step, bool Done);
+
+public sealed record SetOnboardingRequest(bool Hidden);
+
 public sealed record UserProfileResponse(
     long Id,
     string? DisplayName,

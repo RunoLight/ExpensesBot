@@ -1,5 +1,8 @@
 namespace ExpensesBot.Client.Models;
 
+/// <summary>How many users got as far as a first step ("signup", "entry", "accounts", "plan", "capture", "capital").</summary>
+public sealed record UsageFunnelStepDto(string Step, int Users);
+
 public sealed record UsageDayDto(DateOnly Date, int ActiveUsers, int AppUsers, int BotUsers, int NewUsers, int Entries);
 
 /// <param name="Retention">Share of the cohort active in week 1, 2, … after signing up.</param>
@@ -27,4 +30,5 @@ public sealed record UsageReportDto(
     int ActiveFamilies7,
     Dictionary<string, int> Languages,
     Dictionary<string, int> DisplayCurrencies,
-    int Feedback30);
+    int Feedback30,
+    List<UsageFunnelStepDto>? Funnel = null);

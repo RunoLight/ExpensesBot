@@ -960,6 +960,9 @@ namespace ExpensesBot.Data.Migrations
                     b.Property<bool>("MonthlyReport")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("OnboardingHidden")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long>("TelegramUserId")
                         .HasColumnType("INTEGER");
 

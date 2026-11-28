@@ -46,10 +46,28 @@ public sealed class BotText
 
     public string TooManyMessages => Pick("⏳ Too many messages in a row — please wait a little.", "⏳ Слишком много сообщений подряд — подождите немного.");
 
+    /// <summary>/start for someone new: three steps, not every command (those are in /help).</summary>
+    public string Welcome(string? firstName) => Pick(
+        $"Hi, {firstName ?? "there"}! 👋 I keep track of your money — spending, income, plans and capital.\n\n" +
+        "Start right here: send me an amount with a word, like “1500 coffee”. I'll pick a category and record it. " +
+        "Income goes with a plus: “+50000 salary”.\n\n" +
+        "Then:\n" +
+        "• forward me a bank SMS — I'll record it myself;\n" +
+        "• open the app below for accounts, budgets, regular payments and capital.\n\n" +
+        "All commands: /help",
+        $"Привет, {firstName ?? "друг"}! 👋 Я веду учёт денег — траты, доходы, планы и капитал.\n\n" +
+        "Начните прямо здесь: пришлите сумму со словом, например «1500 кофе». Я подберу категорию и запишу. " +
+        "Доход — с плюсом: «+50000 зарплата».\n\n" +
+        "Дальше:\n" +
+        "• перешлите мне SMS банка — запишу сам;\n" +
+        "• откройте приложение кнопкой ниже: счета, бюджеты, регулярные платежи и капитал.\n\n" +
+        "Все команды: /help");
+
     public string Start(string? firstName) => Pick(
         $"Hi, {firstName ?? "there"}! 👋\n\n" +
         "I'm a personal finance tracker. Here's what I can do:\n\n" +
         "/menu — main menu\n" +
+        "/help — this list\n" +
         "/expenses — open the app\n" +
         "/report — summary for 7 days\n" +
         "/undo — delete the latest entry\n" +
@@ -64,6 +82,7 @@ public sealed class BotText
         $"Привет, {firstName ?? "друг"}! 👋\n\n" +
         "Я — трекер личных финансов. Вот что я умею:\n\n" +
         "/menu — главное меню\n" +
+        "/help — этот список\n" +
         "/expenses — открыть приложение\n" +
         "/report — сводка за 7 дней\n" +
         "/undo — удалить последнюю запись\n" +
@@ -174,8 +193,21 @@ public sealed class BotText
                    ? ""
                    : Pick($"↩️ Came back the week after signing up: {Math.Round(lastWeek.Retention[0] * 100):0}% of {lastWeek.Users} (week of {lastWeek.WeekStart:dd.MM})\n",
                           $"↩️ Вернулись через неделю после регистрации: {Math.Round(lastWeek.Retention[0] * 100):0}% из {lastWeek.Users} (неделя {lastWeek.WeekStart:dd.MM})\n")) +
+               Pick("🪜 First steps: ", "🪜 Первые шаги: ") +
+               string.Join(" → ", r.Funnel.Select(s => $"{FunnelStep(s.Step)} {s.Users}")) + "\n" +
                Pick($"💡 Feedback in 30 days: {r.Feedback30}", $"💡 Отзывов за 30 дней: {r.Feedback30}");
     }
+
+    private string FunnelStep(string step) => step switch
+    {
+        "signup" => Pick("signed up", "пришли"),
+        "entry" => Pick("recorded", "записали"),
+        "accounts" => Pick("accounts", "счета"),
+        "plan" => Pick("plan", "план"),
+        "capture" => Pick("auto-capture", "автосбор"),
+        "capital" => Pick("capital", "капитал"),
+        _ => step
+    };
 
     // Feedback
 

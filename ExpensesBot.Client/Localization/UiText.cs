@@ -585,6 +585,50 @@ public sealed class UiText
     public string SmsAutomationHint => Pick(
         "On iPhone: a Shortcuts automation “When I get a message from the bank” → “Get contents of URL” with this request. On Android: MacroDroid or Tasker, “SMS received” → HTTP request. The entry goes to the account with the card's last digits, a duplicate is skipped, and the bot tells you what was recorded. Or just forward the SMS to the bot.",
         "На iPhone: автоматизация в «Командах» «Когда получаю сообщение от банка» → «Получить содержимое URL» с этим запросом. На Android: MacroDroid или Tasker, «Получено SMS» → HTTP-запрос. Запись попадёт на счёт с последними цифрами карты, дубль пропустится, а бот напишет, что записано. Или просто перешлите SMS боту.");
+    public string StatsFunnel => Pick("How far people get", "Докуда доходят");
+    public string StatsFunnelStep(string step) => step == "signup" ? Pick("Signed up", "Пришли") : OnboardingStep(step);
+
+    // First steps
+    public string OnboardingTitle => Pick("First steps", "Первые шаги");
+    public string OnboardingProgress(int done, int all) => Pick($"{done} of {all}", $"{done} из {all}");
+    public string OnboardingHide => Pick("Hide the checklist", "Скрыть список");
+    public string OnboardingGo => Pick("Go", "Перейти");
+    public string OnboardingStep(string step) => step switch
+    {
+        "entry" => Pick("Record an expense", "Записать трату"),
+        "accounts" => Pick("Say where your money is", "Указать, где лежат деньги"),
+        "plan" => Pick("Plan regular payments or a budget", "Запланировать платежи или бюджет"),
+        "capture" => Pick("Let the bank's messages record themselves", "Подключить автосбор трат"),
+        "capital" => Pick("Add what you own and owe", "Добавить имущество и долги"),
+        _ => step
+    };
+    public string OnboardingStepHint(string step) => step switch
+    {
+        "entry" => Pick("Here, or send “1500 coffee” to the bot.", "Здесь или отправьте боту «1500 кофе»."),
+        "accounts" => Pick("Cards, cash, deposits with today's balances.", "Карты, наличные, вклады с сегодняшними остатками."),
+        "plan" => Pick("Rent, a loan, subscriptions record themselves on their day.", "Аренда, кредит, подписки запишутся сами в свой день."),
+        "capture" => Pick("Forward a bank SMS to the bot, or set up SMS / Apple Pay automation.", "Перешлите SMS банка боту или настройте автоматизацию SMS / Apple Pay."),
+        "capital" => Pick("A flat, a car, shares by ticker, a mortgage — your net worth.", "Квартира, машина, акции по тикеру, ипотека — ваш капитал."),
+        _ => ""
+    };
+
+    public string ApplePayTitle => Pick("Record Apple Pay payments automatically (iPhone)", "Записывать оплаты Apple Pay автоматически (iPhone)");
+    public IReadOnlyList<string> ApplePaySteps => IsRussian
+        ? [
+            "Создайте токен выше и скопируйте его.",
+            "«Команды» → «Автоматизация» → «+» → «Транзакция»: выберите карты, «Запускать сразу».",
+            "Действие «Получить содержимое URL»: метод POST, заголовок Authorization «Bearer ваш_токен», тело JSON с полями ниже — подставьте переменные «Сумма», «Продавец» и «Карта или пропуск».",
+            "Готово: после каждой оплаты телефоном бот напишет, что записано, с категорией, как у этого магазина в прошлый раз. Карта найдёт счёт по названию или последним цифрам."
+        ]
+        : [
+            "Create a token above and copy it.",
+            "Shortcuts → Automation → + → Transaction: pick your cards, “Run Immediately”.",
+            "Add “Get Contents of URL”: method POST, header Authorization “Bearer your_token”, a JSON body with the fields below — insert the Amount, Merchant and Card or Pass variables.",
+            "Done: after each phone payment the bot tells you what was recorded, with the category this merchant had last time. The card finds its account by name or last digits."
+        ];
+    public string ApplePayAmount => Pick("Amount", "Сумма");
+    public string ApplePayMerchant => Pick("Merchant", "Продавец");
+    public string ApplePayCard => Pick("Card or Pass", "Карта или пропуск");
     public string McpServerUrl => Pick("MCP server address", "Адрес MCP-сервера");
     public string TokenName => Pick("What it is for", "Для чего");
     public string Create => Pick("Create", "Создать");

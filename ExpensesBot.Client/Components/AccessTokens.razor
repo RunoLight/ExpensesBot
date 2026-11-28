@@ -39,6 +39,21 @@ Content-Type: application/json
 { "text": "&lt;SMS&gt;", "reconcileBalance": true }</pre>
     </details>
 
+    <details class="tokens__sms">
+        <summary>@T.ApplePayTitle</summary>
+        <ol class="muted profile-section__hint tokens__steps">
+            @foreach (var step in T.ApplePaySteps)
+            {
+                <li>@step</li>
+            }
+        </ol>
+        <pre class="tokens__config">POST @PaymentUrl
+Authorization: Bearer eb_…
+Content-Type: application/json
+
+{ "amount": "&lt;@T.ApplePayAmount&gt;", "merchant": "&lt;@T.ApplePayMerchant&gt;", "card": "&lt;@T.ApplePayCard&gt;" }</pre>
+    </details>
+
     @foreach (var token in Items)
     {
         <div class="wallet-member" @key="token.Id">
@@ -61,7 +76,11 @@ Content-Type: application/json
 
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
-    private string CaptureUrl => McpUrl.EndsWith("/mcp", StringComparison.Ordinal) ? McpUrl[..^4] + "/api/v1/capture/bank-message" : McpUrl;
+    private string CaptureUrl => ApiUrl("bank-message");
+    private string PaymentUrl => ApiUrl("payment");
+
+    private string ApiUrl(string capture) =>
+        McpUrl.EndsWith("/mcp", StringComparison.Ordinal) ? McpUrl[..^4] + "/api/v1/capture/" + capture : McpUrl;
 
     private bool showForm;
     private string name = "";

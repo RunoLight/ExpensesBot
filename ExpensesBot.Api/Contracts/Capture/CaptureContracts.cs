@@ -8,6 +8,14 @@ namespace ExpensesBot.Api.Contracts.Capture;
 /// <param name="Notify">Tell the user in the bot what was recorded (default true).</param>
 public sealed record CaptureBankMessageRequest(string Text, bool RecordDuplicate = false, bool ReconcileBalance = false, bool Notify = true);
 
+/// <summary>A card payment from the phone's own automation (Apple Pay in Shortcuts), field by field.</summary>
+/// <param name="Amount">As the phone formats it: "₽1,500.00", "1 500,00 ₽", "AMD 5,000"; without a currency the entry currency is used.</param>
+/// <param name="Merchant">Where it was paid; becomes the note and picks the category used last time.</param>
+/// <param name="Card">The card's name in Wallet or its last four digits; picks the account.</param>
+/// <param name="Income">A refund or a top-up rather than a payment.</param>
+public sealed record CapturePaymentRequest(string Amount, string? Merchant = null, string? Card = null, bool Income = false,
+    bool RecordDuplicate = false, bool Notify = true);
+
 /// <param name="Status">"created", "duplicate" (nothing recorded; see <paramref name="DuplicateOfId"/>) or "not_understood".</param>
 /// <param name="Parsed">What was read from the message.</param>
 /// <param name="Reconciled">The account was set to the balance the bank reported.</param>

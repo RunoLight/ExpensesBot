@@ -2042,3 +2042,56 @@ label,
 .capital__found--error {
     color: var(--color-error-text);
 }
+
+/* First steps: a checklist on top until it's done or hidden. */
+.onboarding__head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.onboarding__head h2 {
+    margin: 0;
+    flex: 1;
+    font-size: 1.05rem;
+}
+
+.onboarding__steps {
+    list-style: none;
+    margin: 0.75rem 0 0;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+}
+
+.onboarding__step {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.onboarding__text {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    font-size: 0.9rem;
+}
+
+.onboarding__text .muted {
+    font-size: 0.8rem;
+}
+
+.onboarding__step--done .onboarding__text strong {
+    color: var(--color-text-muted);
+    text-decoration: line-through;
+    font-weight: 500;
+}
+
+.tokens__steps {
+    padding-left: 1.2rem;
+}
+
+.tokens__steps li + li {
+    margin-top: 0.3rem;
+}

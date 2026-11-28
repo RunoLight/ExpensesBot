@@ -51,6 +51,19 @@ public sealed class MessageText
 
     public string EarlyRepaymentNote(string debtName) => Pick($"Early repayment: {debtName}", $"Досрочное погашение: {debtName}");
 
+    /// <summary>Right after the very first entry: what makes the next ones worth it.</summary>
+    public string FirstEntryTip => Pick(
+        "🎉 Your first entry is in! Three things make the rest effortless:\n\n" +
+        "1. 💳 Tell the app where your money is — cards, cash, deposits — so balances stay true.\n" +
+        "2. 🗓 Add regular payments (rent, loan, subscriptions): they record themselves on their day.\n" +
+        "3. 🏦 Forward me a bank SMS or push — I'll read the amount, the shop and the card. On a phone this can be automatic: the app's Manage tab has a recipe for SMS and Apple Pay.",
+        "🎉 Первая запись есть! Чтобы дальше было без усилий:\n\n" +
+        "1. 💳 Укажите в приложении, где лежат деньги — карты, наличные, вклады, — тогда балансы будут честными.\n" +
+        "2. 🗓 Добавьте регулярные платежи (аренда, кредит, подписки): они запишутся сами в свой день.\n" +
+        "3. 🏦 Перешлите мне SMS или пуш банка — я пойму сумму, магазин и карту. На телефоне это можно автоматизировать: рецепт для SMS и Apple Pay — во вкладке «Управление».");
+
+    public string FirstEntryButton => Pick("💳 Add accounts", "💳 Указать счета");
+
     public string BuyNote(string name) => Pick($"Bought: {name}", $"Покупка: {name}");
 
     public string SellNote(string name) => Pick($"Sold: {name}", $"Продажа: {name}");

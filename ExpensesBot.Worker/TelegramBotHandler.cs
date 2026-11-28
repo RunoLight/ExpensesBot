@@ -193,8 +193,14 @@ public sealed class TelegramBotHandler(
                 // t.me/<bot>?start=join_CODE arrives as "/start join_CODE".
                 if (TryReadJoinCode(text, out var inviteCode) && telegramUserId.HasValue)
                     await JoinWalletAsync(botToken, t, chatId.Value, telegramUserId.Value, firstName, languageCode, inviteCode, ct);
+                else if (telegramUserId.HasValue && await IsNewcomerAsync(telegramUserId.Value, ct))
+                    await SendWebAppMessageAsync(botToken, chatId.Value, t.Welcome(firstName), t.OpenAppButton, WebAppUrl, ct);
                 else
                     await SendMessageAsync(botToken, chatId.Value, t.Start(firstName), null, ct);
+                return true;
+
+            case "/help":
+                await SendMessageAsync(botToken, chatId.Value, t.Start(firstName), null, ct);
                 return true;
 
             case "/expenses":
@@ -882,6 +888,14 @@ public sealed class TelegramBotHandler(
                             : null)
         };
 
+        // The very first entry: a word on what makes the next ones worth it, after the confirmation.
+        if (!await db.Transactions.AnyAsync(x => x.UserId == user.Id && x.Source != TransactionSource.Recurring, ct))
+        {
+            var texts = MessageText.For(user.Language);
+            db.OutboxMessages.Add(OutboxMessage.Create(user.Id, OutboxKind.Onboarding, texts.FirstEntryTip, now.AddSeconds(2))
+                .WithButton(texts.FirstEntryButton, MiniAppLinks.Accounts));
+        }
+
         db.Transactions.Add(transaction);
 
         // The other members hear about it in the same commit, as with entries from the app.
@@ -893,6 +907,14 @@ public sealed class TelegramBotHandler(
             new KeyValuePair<string, object?>("type", transaction.Type.ToString()));
 
         return new RecordedEntry(transaction, category);
+    }
+
+    /// <summary>Someone who hasn't recorded anything yet gets the first steps rather than every command.</summary>
+    private async Task<bool> IsNewcomerAsync(long telegramUserId, CancellationToken ct)
+    {
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+        return !await db.Transactions.AnyAsync(t => t.User.TelegramUserId == telegramUserId && t.Source != TransactionSource.Recurring, ct);
     }
 
     /// <summary>/stats for the developer: who uses the app and how much. The Mini App's statistics tab has the details.</summary>
