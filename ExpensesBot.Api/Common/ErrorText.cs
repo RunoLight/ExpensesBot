@@ -188,5 +188,9 @@ public sealed class ErrorText
 
     public string MemberNotFound => Pick("Member not found.", "Участник не найден.");
 
+    public string SplitWeightInvalid => Pick("A share is a whole number from 0 to 100, for members of this wallet.",
+        "Доля — целое число от 0 до 100, и только для участников этого кошелька.");
+    public string SettlementInvalid => Pick("Both sides must be members of the wallet, and different people.",
+        "Обе стороны должны быть участниками кошелька, и это должны быть разные люди.");
     public string OwnerOnly => Pick("Only the wallet owner can do this.", "Это может сделать только владелец кошелька.");
 }

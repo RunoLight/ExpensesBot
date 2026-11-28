@@ -1040,6 +1040,28 @@ public class CapitalTests : BunitContext
     }
 }
 
+public class WalletSplitPanelTests : BunitContext
+{
+    [Fact]
+    public void ShowsWhoOwesWhom_AndRecordsAPayback()
+    {
+        var split = new WalletSplitDto(true, new DateOnly(2026, 11, 1), "AMD", 14_000_00,
+            [new(1, "Vasya", true, 1, 10_000_00, 7_000_00, 0, 3_000_00), new(2, "Arina", false, 1, 4_000_00, 7_000_00, 0, -3_000_00)],
+            [new(2, "Arina", 1, "Vasya", 3_000_00)], [], false);
+        WalletSettlementInput? sent = null;
+        var cut = Render<WalletSplitPanel>(p => p
+            .Add(x => x.WalletId, 5)
+            .Add(x => x.Load, _ => Task.FromResult<WalletSplitDto?>(split))
+            .Add(x => x.OnSettle, input => { sent = input; return Task.FromResult<WalletSplitDto?>(split with { ToSettle = [] }); }));
+
+        cut.Markup.Should().Contain("Arina → Vasya: 3,000.00 AMD").And.Contain("+3,000.00 AMD");
+        cut.Find(".split-payment button").Click();
+
+        sent.Should().Be(new WalletSettlementInput(5, 2, 1, 3_000_00, "AMD"));
+        cut.Markup.Should().Contain("All square");
+    }
+}
+
 public class OnboardingCardTests : BunitContext
 {
     [Fact]

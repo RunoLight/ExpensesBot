@@ -498,6 +498,64 @@ public class WalletServiceTests : IDisposable
         (await DefaultWallet.ResolveAsync(db, owner.Id, WalletChoice.Shared, default)).Should().Be(wallet.Id, "\"shared\" still finds a wallet");
     }
 
+    [Fact]
+    public async Task Split_CountsWhoOwesWhom_ByShares_AndSettlementsEvenItOut()
+    {
+        var owner = await _database.AddUserAsync(1);
+        var member = await _database.AddUserAsync(2);
+        await using var db = _database.CreateContext();
+        var service = CreateService(db);
+        var wallet = (await service.CreateAsync(owner.Id, new CreateWalletRequest("Семья"), default)).Value!;
+        await service.JoinAsync(member.Id, new JoinWalletRequest(wallet.InviteCode!), default);
+
+        (await service.UpdateSplitAsync(member.Id, wallet.Id, new WalletSplitSettingsRequest(true), default)).Error!.Kind
+            .Should().Be(ErrorKind.Forbidden, "only the owner decides");
+        var enabled = (await service.UpdateSplitAsync(owner.Id, wallet.Id, new WalletSplitSettingsRequest(true), default)).Value!;
+        enabled.Since.Should().Be(DateOnly.FromDateTime(Now));
+
+        db.Transactions.AddRange(
+            new Transaction { UserId = owner.Id, WalletId = wallet.Id, Type = ExpensesBot.Data.Entities.TransactionType.Expense, AmountMinor = 10_000_00, Currency = "AMD", OccurredAtUtc = Now },
+            new Transaction { UserId = member.Id, WalletId = wallet.Id, Type = ExpensesBot.Data.Entities.TransactionType.Expense, AmountMinor = 4_000_00, Currency = "AMD", OccurredAtUtc = Now },
+            new Transaction { UserId = member.Id, WalletId = wallet.Id, Type = ExpensesBot.Data.Entities.TransactionType.Income, AmountMinor = 99_000_00, Currency = "AMD", OccurredAtUtc = Now },
+            new Transaction { UserId = owner.Id, WalletId = wallet.Id, Type = ExpensesBot.Data.Entities.TransactionType.Expense, AmountMinor = 50_000_00, Currency = "AMD", OccurredAtUtc = Now.AddDays(-3) });
+        await db.SaveChangesAsync();
+
+        var split = (await service.GetSplitAsync(owner.Id, wallet.Id, "AMD", default)).Value!;
+        split.TotalMinor.Should().Be(14_000_00, "income and spending before the start aren't split");
+        split.Members.Single(m => m.IsYou).BalanceMinor.Should().Be(3_000_00);
+        split.ToSettle.Should().ContainSingle().Which.Should().Be(new WalletSplitPaymentResponse(member.Id, "User 2", owner.Id, "User 1", 3_000_00));
+
+        // 60/40: the owner's part is 8 400, so the member owes 1 600.
+        await service.UpdateSplitAsync(owner.Id, wallet.Id, new WalletSplitSettingsRequest(true, new() { [owner.Id] = 3, [member.Id] = 2 }), default);
+        (await service.GetSplitAsync(member.Id, wallet.Id, "AMD", default)).Value!.ToSettle.Single().AmountMinor.Should().Be(1_600_00);
+
+        (await service.SettleAsync(member.Id, wallet.Id, new WalletSettlementRequest(owner.Id, 1_600_00, "AMD"), default)).Value!
+            .ToSettle.Should().BeEmpty();
+        (await db.OutboxMessages.SingleAsync(m => m.UserId == owner.Id)).Text.Should().Contain("1,600.00");
+
+        (await service.SettleAsync(member.Id, wallet.Id, new WalletSettlementRequest(member.Id, 1, "AMD"), default)).IsSuccess
+            .Should().BeFalse("nobody pays themselves");
+    }
+
+    [Fact]
+    public void Shares_AddUpToTheTotal_ToTheLastUnit()
+    {
+        WalletSplit.Shares(100, [1, 1, 1]).Should().Equal(34, 33, 33);
+        WalletSplit.Shares(1_000, [3, 2]).Should().Equal(600, 400);
+        WalletSplit.Shares(7, [0, 1]).Should().Equal(0, 7);
+    }
+
+    [Fact]
+    public void ThreePeople_SettleInAtMostTwoPayments()
+    {
+        var payments = WalletSplit.Simplify([
+            new WalletSplit.Member(1, "A", 1, 9_000, 3_000, 0),
+            new WalletSplit.Member(2, "B", 1, 0, 3_000, 0),
+            new WalletSplit.Member(3, "C", 1, 0, 3_000, 0)]);
+
+        payments.Should().BeEquivalentTo([new WalletSplit.Payment(2, 1, 3_000), new WalletSplit.Payment(3, 1, 3_000)]);
+    }
+
     public void Dispose() => _database.Dispose();
 }
 

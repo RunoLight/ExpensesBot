@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Json;
 using ExpensesBot.Client.Models;
 
@@ -585,6 +586,20 @@ public sealed class ExpensesApiClient(HttpClient http)
         SendAsync<WalletDto>(HttpMethod.Post, "api/v1/wallets/join", new { Code = code }, ct);
 
     /// <summary>Whether members may edit and delete each other's entries (owner only).</summary>
+    public async Task<WalletSplitDto?> GetWalletSplitAsync(long walletId, CancellationToken ct = default) =>
+        await GetAsync<WalletSplitDto>($"api/v1/wallets/{walletId}/split", ct);
+
+    public Task<WalletSplitDto> UpdateWalletSplitAsync(WalletSplitSettings settings, CancellationToken ct = default) =>
+        SendAsync<WalletSplitDto>(HttpMethod.Put, $"api/v1/wallets/{settings.WalletId}/split",
+            new { settings.Enabled, Weights = settings.Weights.ToDictionary(x => x.Key.ToString(CultureInfo.InvariantCulture), x => x.Value) }, ct);
+
+    public Task<WalletSplitDto> SettleAsync(WalletSettlementInput input, CancellationToken ct = default) =>
+        SendAsync<WalletSplitDto>(HttpMethod.Post, $"api/v1/wallets/{input.WalletId}/settlements",
+            new { input.FromUserId, input.ToUserId, input.AmountMinor, input.Currency }, ct);
+
+    public Task DeleteSettlementAsync(long walletId, long settlementId, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Delete, $"api/v1/wallets/{walletId}/settlements/{settlementId}", null, ct);
+
     public Task<WalletDto> UpdateWalletSettingsAsync(long id, bool membersEditAll, CancellationToken ct = default) =>
         SendAsync<WalletDto>(HttpMethod.Put, $"api/v1/wallets/{id}/settings", new { MembersEditAll = membersEditAll }, ct);
 

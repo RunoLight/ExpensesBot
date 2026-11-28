@@ -15,6 +15,7 @@ public static class BotAccounts
     public const string SetPrefix = "ac:";
     public const string DefaultPrefix = "da:";
     public const string SetAsidePrefix = "rs:";
+    public const string SettlePrefix = "st:";
     public const string BalancePrefix = "rb:";
 
     /// <summary>"rb:{transactionId}:{balanceMinor}": the entry's account takes the balance the bank reported after it.</summary>
@@ -45,6 +46,28 @@ public static class BotAccounts
 
     /// <summary>"rs:{reserveId}" sets this month's share of the reserve aside.</summary>
     public static string SetAside(long reserveId) => Invariant($"{SetAsidePrefix}{reserveId}");
+
+    /// <summary>"I paid them back": wallet, whom, how much and in what (≤ 64 bytes for any real ids).</summary>
+    public static string Settle(long walletId, long toUserId, long amountMinor, string currency) =>
+        Invariant($"{SettlePrefix}{walletId}:{toUserId}:{amountMinor}:{currency}");
+
+    public static bool TryParseSettle(string data, out long walletId, out long toUserId, out long amountMinor, out string currency)
+    {
+        walletId = toUserId = amountMinor = 0;
+        currency = "";
+        if (!data.StartsWith(SettlePrefix, StringComparison.Ordinal))
+            return false;
+
+        var parts = data[SettlePrefix.Length..].Split(':');
+        if (parts.Length != 4 ||
+            !long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out walletId) ||
+            !long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out toUserId) ||
+            !long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out amountMinor) ||
+            !Currencies.TryNormalize(parts[3], out currency))
+            return false;
+
+        return walletId > 0 && toUserId > 0 && amountMinor > 0;
+    }
 
     public static bool TryParsePick(string data, out long transactionId) =>
         TryParseId(data, PickPrefix, out transactionId) && transactionId > 0;

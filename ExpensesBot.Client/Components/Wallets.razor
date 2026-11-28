@@ -76,6 +76,9 @@
                         </div>
                     }
 
+                    <WalletSplitPanel WalletId="wallet.Id" IsOwner="wallet.IsOwner" Saving="Saving"
+                                      Load="LoadSplit" OnSettings="OnSplitSettings" OnSettle="OnSettle" OnDeleteSettlement="OnDeleteSettlement" />
+
                     @if (summary.ByCategory.Count > 0)
                     {
                         <h3 class="wallet-details__title">@T.ExpensesByCategory</h3>
@@ -175,6 +178,11 @@
     /// <summary>The owner changed whether members may edit each other's entries.</summary>
     [Parameter] public EventCallback<WalletSettings> OnSettingsChanged { get; set; }
     [Parameter] public EventCallback<long> OnDelete { get; set; }
+
+    [Parameter] public Func<long, Task<WalletSplitDto?>> LoadSplit { get; set; } = _ => Task.FromResult<WalletSplitDto?>(null);
+    [Parameter] public Func<WalletSplitSettings, Task<WalletSplitDto?>> OnSplitSettings { get; set; } = _ => Task.FromResult<WalletSplitDto?>(null);
+    [Parameter] public Func<WalletSettlementInput, Task<WalletSplitDto?>> OnSettle { get; set; } = _ => Task.FromResult<WalletSplitDto?>(null);
+    [Parameter] public Func<long, long, Task<bool>> OnDeleteSettlement { get; set; } = (_, _) => Task.FromResult(false);
 
     [Inject] private IJSRuntime JS { get; set; } = default!;
 

@@ -11,6 +11,7 @@ using ExpensesBot.Api.Contracts.Reserves;
 using ExpensesBot.Api.Contracts.Transactions;
 using ExpensesBot.Api.Contracts.Accounts;
 using ExpensesBot.Api.Contracts.Capture;
+using ExpensesBot.Api.Contracts.Wallets;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 
@@ -37,6 +38,20 @@ public static class FinanceTools
         var profile = Unwrap(http, await profiles.GetAsync(userId, ct));
         return new { profile, wallets = await wallets.GetAllAsync(userId, ct) };
     }
+
+    [McpServerTool(Name = "get_wallet_split", ReadOnly = true, Title = "Who owes whom in a shared wallet")]
+    [Description("For a wallet whose spending is split: what each member paid, their share, their balance (positive: the others owe them) and the payments that even everybody out.")]
+    public static async Task<WalletSplitResponse> GetWalletSplit(
+        IHttpContextAccessor http, WalletService wallets, long walletId, string? currency = null, CancellationToken ct = default) =>
+        Unwrap(http, await wallets.GetSplitAsync(UserId(http), walletId, currency, ct));
+
+    [McpServerTool(Name = "record_settlement", Title = "Record that one member paid another back")]
+    [Description("In a split wallet: fromUserId (the user when omitted) paid toUserId this amount. One side must be the user. Not spending: it evens out the count.")]
+    public static async Task<WalletSplitResponse> RecordSettlement(
+        IHttpContextAccessor http, WalletService wallets, long walletId, long toUserId, decimal amount, string currency,
+        long? fromUserId = null, CancellationToken ct = default) =>
+        Unwrap(http, await wallets.SettleAsync(UserId(http), walletId,
+            new WalletSettlementRequest(toUserId, Minor(amount), currency, fromUserId), ct));
 
     [McpServerTool(Name = "get_summary", ReadOnly = true, Title = "Spending summary")]
     [Description("Income, expenses and balance with totals by category and by period. mode: 'month' (this month, default), '30days' or 'all'.")]

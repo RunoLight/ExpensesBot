@@ -52,6 +52,18 @@ public static class WalletsEndpoints
                 int limit = 50, int offset = 0) =>
             (await service.GetTransactionsAsync(user.GetUserId(), id, limit, offset, ct)).ToOk());
 
+        group.MapGet("/{id:long}/split", async (long id, ClaimsPrincipal user, WalletService service, CancellationToken ct, string? currency = null) =>
+            (await service.GetSplitAsync(user.GetUserId(), id, currency, ct)).ToOk());
+
+        group.MapPut("/{id:long}/split", async (long id, WalletSplitSettingsRequest request, ClaimsPrincipal user, WalletService service, CancellationToken ct) =>
+            (await service.UpdateSplitAsync(user.GetUserId(), id, request, ct)).ToOk());
+
+        group.MapPost("/{id:long}/settlements", async (long id, WalletSettlementRequest request, ClaimsPrincipal user, WalletService service, CancellationToken ct) =>
+            (await service.SettleAsync(user.GetUserId(), id, request, ct)).ToOk());
+
+        group.MapDelete("/{id:long}/settlements/{settlementId:long}", async (long id, long settlementId, ClaimsPrincipal user, WalletService service, CancellationToken ct) =>
+            (await service.DeleteSettlementAsync(user.GetUserId(), id, settlementId, ct)).ToNoContent());
+
         group.MapGet("/{id:long}/summary", async (long id, ClaimsPrincipal user, WalletService service, CancellationToken ct,
                 string? currency = null, string? mode = null) =>
             (await service.GetSummaryAsync(user.GetUserId(), id, currency, mode, ct)).ToOk());

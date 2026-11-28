@@ -1026,6 +1026,12 @@ namespace ExpensesBot.Data.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("SplitEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly?>("SplitSince")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("InviteCode")
@@ -1048,11 +1054,53 @@ namespace ExpensesBot.Data.Migrations
                     b.Property<int>("Role")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("ShareWeight")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("WalletId", "UserId");
 
                     b.HasIndex("UserId");
 
                     b.ToTable("WalletMembers");
+                });
+
+            modelBuilder.Entity("ExpensesBot.Data.Entities.WalletSettlement", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("AmountMinor")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("FromUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("ToUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("WalletId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WalletId", "OccurredAtUtc");
+
+                    b.ToTable("WalletSettlements");
                 });
 
             modelBuilder.Entity("ExpensesBot.Data.Entities.Account", b =>
@@ -1437,6 +1485,17 @@ namespace ExpensesBot.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+
+                    b.Navigation("Wallet");
+                });
+
+            modelBuilder.Entity("ExpensesBot.Data.Entities.WalletSettlement", b =>
+                {
+                    b.HasOne("ExpensesBot.Data.Entities.Wallet", "Wallet")
+                        .WithMany()
+                        .HasForeignKey("WalletId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("Wallet");
                 });

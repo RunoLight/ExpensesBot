@@ -194,6 +194,12 @@ public class BotAccountsTests
         BotAccounts.TryParsePick(BotAccounts.Pick(42), out var pick).Should().BeTrue();
         pick.Should().Be(42);
 
+        var settle = BotAccounts.Settle(123456, 987654321, 1_500_000_00, "AMD");
+        System.Text.Encoding.UTF8.GetByteCount(settle).Should().BeLessThanOrEqualTo(64);
+        BotAccounts.TryParseSettle(settle, out var wallet, out var to, out var minor, out var currency).Should().BeTrue();
+        (wallet, to, minor, currency).Should().Be((123456L, 987654321L, 1_500_000_00L, "AMD"));
+        BotAccounts.TryParseSettle("st:1:2:3:XYZ", out _, out _, out _, out _).Should().BeFalse();
+
         BotAccounts.TryParseSet(BotAccounts.Set(42, 7), out var tx, out var account).Should().BeTrue();
         (tx, account).Should().Be((42L, (long?)7));
         BotAccounts.TryParseSet(BotAccounts.Set(42, null), out _, out var none).Should().BeTrue();

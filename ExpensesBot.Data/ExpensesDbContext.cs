@@ -28,6 +28,7 @@ public sealed class ExpensesDbContext(
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<AssetValuation> AssetValuations => Set<AssetValuation>();
     public DbSet<SecurityQuote> SecurityQuotes => Set<SecurityQuote>();
+    public DbSet<WalletSettlement> WalletSettlements => Set<WalletSettlement>();
     public DbSet<Liability> Liabilities => Set<Liability>();
     public DbSet<NetWorthSnapshot> NetWorthSnapshots => Set<NetWorthSnapshot>();
     public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
@@ -84,6 +85,15 @@ public sealed class ExpensesDbContext(
             asset.Property(x => x.Ticker).HasMaxLength(Asset.MaxTickerLength);
             asset.HasIndex(x => x.Ticker);
             asset.Property(x => x.Currency).HasMaxLength(3);
+        });
+
+        modelBuilder.Entity<WalletSettlement>(settlement =>
+        {
+            // Settlements go with their wallet; the members' ids stay plain numbers (a member who left
+            // simply drops out of the count).
+            settlement.HasOne(x => x.Wallet).WithMany().HasForeignKey(x => x.WalletId).OnDelete(DeleteBehavior.Cascade);
+            settlement.HasIndex(x => new { x.WalletId, x.OccurredAtUtc });
+            settlement.Property(x => x.Currency).HasMaxLength(3);
         });
 
         modelBuilder.Entity<SecurityQuote>(quote =>

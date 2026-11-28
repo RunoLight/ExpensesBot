@@ -248,6 +248,11 @@ public sealed class TelegramBotHandler(
                     await ShowDefaultAccountChoiceAsync(botToken, t, chatId.Value, telegramUserId.Value, firstName, languageCode, ct);
                 return true;
 
+            case "/split":
+                if (telegramUserId.HasValue)
+                    await ShowSplitAsync(botToken, t, chatId.Value, null, telegramUserId.Value, firstName, languageCode, ct);
+                return true;
+
             case "/reserves":
                 if (telegramUserId.HasValue)
                     await ShowReservesAsync(botToken, t, chatId.Value, null, telegramUserId.Value, firstName, languageCode, ct);
@@ -457,6 +462,13 @@ public sealed class TelegramBotHandler(
             if (telegramUserId is not null && BotAccounts.TryParseBalance(data, out var balanceEntry, out var balanceMinor))
             {
                 await ReconcileToBankAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, balanceEntry, balanceMinor, ct);
+                return true;
+            }
+
+            if (telegramUserId is not null && BotAccounts.TryParseSettle(data, out var splitWallet, out var settleTo, out var settleMinor, out var settleCurrency))
+            {
+                await SettleFromBotAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, firstName, languageCode,
+                    splitWallet, settleTo, settleMinor, settleCurrency, ct);
                 return true;
             }
 
@@ -1314,6 +1326,93 @@ public sealed class TelegramBotHandler(
     /// /reserves: what each reserve asks to set aside this month, with a button that records it
     /// as set aside (money moving into a savings account is done in the app).
     /// </summary>
+    /// <summary>
+    /// /split: in every wallet that splits its spending, who owes whom, in the user's display currency,
+    /// with a "✅ I paid them back" button for each payment the user owes.
+    /// </summary>
+    private async Task ShowSplitAsync(
+        string botToken, BotText t, long chatId, long? messageId, long telegramUserId, string? firstName, string? languageCode, CancellationToken ct)
+    {
+        var user = await GetOrCreateUserAsync(telegramUserId, firstName, languageCode, ct);
+
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+
+        var wallets = await db.Wallets.AsNoTracking()
+            .Where(w => w.SplitEnabled && w.Members.Any(m => m.UserId == user.Id))
+            .OrderBy(w => w.Name)
+            .Select(w => new { w.Id, w.Name })
+            .ToListAsync(ct);
+
+        if (wallets.Count == 0)
+        {
+            await SendWebAppMessageAsync(botToken, chatId, t.NoSplitWallets, t.SplitButton, WebAppUrl, ct);
+            return;
+        }
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        var lines = new List<string> { t.SplitTitle };
+        var buttons = new List<object[]>();
+        foreach (var wallet in wallets)
+        {
+            var split = (await WalletSplit.ComputeAsync(db, wallet.Id, user.DisplayCurrency, now, ct))!;
+            string Name(long id) => split.Members.FirstOrDefault(m => m.UserId == id)?.Name is { Length: > 0 } n ? n : $"#{id}";
+
+            lines.Add(t.SplitWallet(wallet.Name));
+            if (split.ToSettle.Count == 0)
+                lines.Add(t.SplitEven);
+
+            foreach (var p in split.ToSettle)
+            {
+                var amount = FormatAmount(p.AmountMinor / 100m);
+                if (p.FromUserId == user.Id)
+                {
+                    lines.Add(t.SplitYouOwe(Name(p.ToUserId), amount, split.Currency));
+                    buttons.Add([new { text = t.SettleButton(Name(p.ToUserId), amount, split.Currency), callback_data = BotAccounts.Settle(wallet.Id, p.ToUserId, p.AmountMinor, split.Currency) }]);
+                }
+                else if (p.ToUserId == user.Id)
+                    lines.Add(t.SplitOwesYou(Name(p.FromUserId), amount, split.Currency));
+                else
+                    lines.Add(t.SplitOthers(Name(p.FromUserId), Name(p.ToUserId), amount, split.Currency));
+            }
+        }
+
+        var keyboard = buttons.Count > 0 ? new { inline_keyboard = buttons.ToArray() } : null;
+        if (messageId is { } id)
+            await EditMessageAsync(botToken, chatId, id, string.Join("\n", lines), keyboard ?? (object)new { inline_keyboard = Array.Empty<object[]>() }, ct);
+        else
+            await SendMessageAsync(botToken, chatId, string.Join("\n", lines), keyboard, ct);
+    }
+
+    /// <summary>"✅ I paid them back" under /split: the settlement is recorded, the other side told, the count redrawn.</summary>
+    private async Task SettleFromBotAsync(
+        string botToken, BotText t, long chatId, long? messageId, long telegramUserId, string? firstName, string? languageCode,
+        long walletId, long toUserId, long amountMinor, string currency, CancellationToken ct)
+    {
+        var user = await GetOrCreateUserAsync(telegramUserId, firstName, languageCode, ct);
+
+        await using (var scope = serviceProvider.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+            var members = await db.WalletMembers.Where(m => m.WalletId == walletId && m.Wallet.SplitEnabled)
+                .Select(m => m.UserId).ToListAsync(ct);
+            if (members.Contains(user.Id) && members.Contains(toUserId) && toUserId != user.Id)
+            {
+                var now = clock.GetUtcNow().UtcDateTime;
+                var settlement = new WalletSettlement
+                {
+                    WalletId = walletId, FromUserId = user.Id, ToUserId = toUserId, AmountMinor = amountMinor, Currency = currency,
+                    OccurredAtUtc = now, CreatedByUserId = user.Id, CreatedAtUtc = now
+                };
+                db.WalletSettlements.Add(settlement);
+                await WalletNotifications.QueueSettlementAsync(db, settlement, now, ct);
+                await db.SaveChangesAsync(ct);
+            }
+        }
+
+        await ShowSplitAsync(botToken, t, chatId, messageId, telegramUserId, firstName, languageCode, ct);
+    }
+
     private async Task ShowReservesAsync(
         string botToken, BotText t, long chatId, long? messageId, long telegramUserId, string? firstName, string? languageCode, CancellationToken ct)
     {

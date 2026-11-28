@@ -593,6 +593,22 @@ public sealed class UiText
         "Демо: выдуманная семья, данные обновляются каждый день. Смотрите всё — менять здесь ничего нельзя.");
     public string DemoOpenBot => Pick("Keep your own", "Вести свои");
 
+    // Splitting a wallet's spending
+    public string SplitTitle => Pick("Who owes whom", "Кто кому должен");
+    public string SplitOffHint => Pick(
+        "Off: one shared pot, nobody counts. Turn it on to split spending by shares and see who owes whom.",
+        "Выключено: общий котёл, никто не считает. Включите, чтобы делить траты по долям и видеть, кто кому должен.");
+    public string SplitSince(DateOnly? since, string total, string currency) => since is { } d
+        ? Pick($"Since {Date(d.ToDateTime(TimeOnly.MinValue))}: {total} {currency} of shared spending", $"С {Date(d.ToDateTime(TimeOnly.MinValue))}: общих трат на {total} {currency}")
+        : Pick($"Shared spending: {total} {currency}", $"Общих трат: {total} {currency}");
+    public string SplitPaidShare(string paid, string share) => Pick($"paid {paid}, share {share}", $"заплатил(а) {paid}, доля {share}");
+    public string SplitEven => Pick("All square ✅", "Все в расчёте ✅");
+    public string SplitPays(string from, string to, string amount, string currency) => $"{from} → {to}: {amount} {currency}";
+    public string SplitMarkPaid => Pick("Paid back", "Вернул(а)");
+    public string SplitHistory(int count) => Pick($"Paid back: {count}", $"Возвраты: {count}");
+    public string SplitEnable => Pick("Split spending between members", "Делить траты между участниками");
+    public string SplitShares => Pick("Shares (1 and 1 = halves, 3 and 2 = 60/40):", "Доли (1 и 1 = пополам, 3 и 2 = 60/40):");
+
     // First steps
     public string OnboardingTitle => Pick("First steps", "Первые шаги");
     public string OnboardingProgress(int done, int all) => Pick($"{done} of {all}", $"{done} из {all}");

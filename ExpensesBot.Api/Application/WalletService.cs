@@ -359,6 +359,119 @@ public sealed class WalletService(ExpensesDbContext db, ExchangeRateProvider exc
     }
 
     /// <summary>The caller's role in the wallet, or null when they are not a member.</summary>
+    // Splitting the spending
+
+    /// <summary>Who owes whom, in the currency asked for (the user's display currency by default).</summary>
+    public async Task<Result<WalletSplitResponse>> GetSplitAsync(long userId, long walletId, string? currency, CancellationToken ct)
+    {
+        if (await RoleAsync(userId, walletId, ct) is null)
+            return Error.NotFound();
+
+        var target = Currencies.TryNormalize(currency, out var requested)
+            ? requested
+            : await db.Users.Where(u => u.Id == userId).Select(u => u.DisplayCurrency).FirstAsync(ct);
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        var split = (await WalletSplit.ComputeAsync(db, walletId, target, now, ct))!;
+        string Name(long id) => split.Members.FirstOrDefault(m => m.UserId == id)?.Name is { Length: > 0 } name ? name : $"#{id}";
+
+        var since = (split.Since ?? DateOnly.FromDateTime(now)).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var settlements = await db.WalletSettlements.AsNoTracking()
+            .Where(s => s.WalletId == walletId && s.OccurredAtUtc >= since)
+            .OrderByDescending(s => s.OccurredAtUtc).ThenByDescending(s => s.Id)
+            .Take(20)
+            .ToListAsync(ct);
+
+        return new WalletSplitResponse(
+            split.Enabled, split.Since, split.Currency, split.TotalMinor,
+            split.Members.Select(m => new WalletSplitMemberResponse(m.UserId, Name(m.UserId), m.UserId == userId, m.Weight,
+                m.PaidMinor, m.ShareMinor, m.SettledMinor, m.BalanceMinor)).ToList(),
+            split.ToSettle.Select(p => new WalletSplitPaymentResponse(p.FromUserId, Name(p.FromUserId), p.ToUserId, Name(p.ToUserId), p.AmountMinor)).ToList(),
+            settlements.Select(s => new WalletSettlementResponse(s.Id, s.FromUserId, Name(s.FromUserId), s.ToUserId, Name(s.ToUserId),
+                s.AmountMinor, s.Currency, s.OccurredAtUtc, CanDelete(s, userId))).ToList(),
+            split.UsedApproximateRates);
+    }
+
+    /// <summary>The owner turns splitting on or off and sets the shares.</summary>
+    public async Task<Result<WalletSplitResponse>> UpdateSplitAsync(long userId, long walletId, WalletSplitSettingsRequest request, CancellationToken ct)
+    {
+        if (await RequireOwnerAsync(userId, walletId, ct) is { } accessError)
+            return accessError;
+
+        var wallet = await db.Wallets.Include(w => w.Members).FirstAsync(w => w.Id == walletId, ct);
+        foreach (var (memberId, weight) in request.Weights ?? [])
+        {
+            var member = wallet.Members.FirstOrDefault(m => m.UserId == memberId);
+            if (member is null || weight is < 0 or > 100)
+                return Error.Validation(t => t.SplitWeightInvalid);
+            member.ShareWeight = weight;
+        }
+
+        if (wallet.Members.All(m => m.ShareWeight == 0))
+            return Error.Validation(t => t.SplitWeightInvalid);
+
+        wallet.SplitEnabled = request.Enabled;
+        if (request.Since is { } since)
+            wallet.SplitSince = since;
+        else if (request.Enabled && wallet.SplitSince is null)
+            wallet.SplitSince = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+
+        await db.SaveChangesAsync(ct);
+        return await GetSplitAsync(userId, walletId, null, ct);
+    }
+
+    /// <summary>"I paid Arina back 15 000" — or Arina notes she got it. The other side is told.</summary>
+    public async Task<Result<WalletSplitResponse>> SettleAsync(long userId, long walletId, WalletSettlementRequest request, CancellationToken ct)
+    {
+        if (await RoleAsync(userId, walletId, ct) is null)
+            return Error.NotFound();
+
+        var from = request.FromUserId ?? userId;
+        var members = await db.WalletMembers.Where(m => m.WalletId == walletId).Select(m => m.UserId).ToListAsync(ct);
+        if (from == request.ToUserId || !members.Contains(from) || !members.Contains(request.ToUserId) ||
+            (from != userId && request.ToUserId != userId))
+            return Error.Validation(t => t.SettlementInvalid);
+
+        if (Rules.ValidateAmount(request.AmountMinor) is { } amountError)
+            return amountError;
+
+        if (!Currencies.TryNormalize(request.Currency, out var currency))
+            return Error.Validation(t => t.UnsupportedCurrency);
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        var settlement = new WalletSettlement
+        {
+            WalletId = walletId,
+            FromUserId = from,
+            ToUserId = request.ToUserId,
+            AmountMinor = request.AmountMinor,
+            Currency = currency,
+            OccurredAtUtc = request.Date is { } d && d != DateOnly.FromDateTime(now) ? d.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc) : now,
+            CreatedByUserId = userId,
+            CreatedAtUtc = now
+        };
+
+        db.WalletSettlements.Add(settlement);
+        await WalletNotifications.QueueSettlementAsync(db, settlement, now, ct);
+        await db.SaveChangesAsync(ct);
+        return await GetSplitAsync(userId, walletId, currency, ct);
+    }
+
+    /// <summary>A settlement recorded by mistake: either side, or whoever recorded it, takes it back.</summary>
+    public async Task<Result> DeleteSettlementAsync(long userId, long walletId, long settlementId, CancellationToken ct)
+    {
+        var settlement = await db.WalletSettlements.FirstOrDefaultAsync(s => s.Id == settlementId && s.WalletId == walletId, ct);
+        if (settlement is null || !CanDelete(settlement, userId) || await RoleAsync(userId, walletId, ct) is null)
+            return Error.NotFound();
+
+        db.WalletSettlements.Remove(settlement);
+        await db.SaveChangesAsync(ct);
+        return Result.Success();
+    }
+
+    private static bool CanDelete(WalletSettlement s, long userId) =>
+        s.FromUserId == userId || s.ToUserId == userId || s.CreatedByUserId == userId;
+
     public async Task<WalletRole?> RoleAsync(long userId, long walletId, CancellationToken ct)
     {
         var membership = await db.WalletMembers

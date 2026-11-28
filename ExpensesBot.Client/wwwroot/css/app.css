@@ -2146,3 +2146,50 @@ label,
     white-space: nowrap;
     text-decoration: none;
 }
+
+/* Who owes whom in a shared wallet. */
+.split-payment {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.35rem 0;
+    font-size: 0.9rem;
+}
+
+.split-payment .btn {
+    width: auto;
+    margin-top: 0;
+    padding: 6px 12px;
+    white-space: nowrap;
+}
+
+.split-even {
+    margin: 0.4rem 0;
+    font-size: 0.9rem;
+}
+
+.split-history summary {
+    cursor: pointer;
+    margin: 0.4rem 0;
+    font-size: 0.85rem;
+}
+
+.split-weights {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin: 0.25rem 0 0.75rem;
+    font-size: 0.85rem;
+}
+
+.split-weight {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.split-weight input {
+    width: 4.5rem;
+}

@@ -69,3 +69,29 @@ public sealed record WalletView(
 
 /// <summary>A member the owner wants to remove.</summary>
 public sealed record WalletMemberRemoval(long WalletId, long UserId);
+
+/// <summary>Who owes whom in a wallet whose spending is split.</summary>
+public sealed record WalletSplitDto(
+    bool Enabled,
+    DateOnly? Since,
+    string Currency,
+    long TotalMinor,
+    List<WalletSplitMemberDto> Members,
+    List<WalletSplitPaymentDto> ToSettle,
+    List<WalletSettlementDto> Settlements,
+    bool UsesFallbackRates);
+
+/// <param name="BalanceMinor">Positive: the others owe this member; negative: they owe.</param>
+public sealed record WalletSplitMemberDto(
+    long UserId, string DisplayName, bool IsYou, int Weight, long PaidMinor, long ShareMinor, long SettledMinor, long BalanceMinor);
+
+public sealed record WalletSplitPaymentDto(long FromUserId, string FromName, long ToUserId, string ToName, long AmountMinor);
+
+public sealed record WalletSettlementDto(
+    long Id, long FromUserId, string FromName, long ToUserId, string ToName, long AmountMinor, string Currency, DateTime OccurredAtUtc, bool CanDelete);
+
+/// <summary>The owner's settings: on or off, and each member's share weight.</summary>
+public sealed record WalletSplitSettings(long WalletId, bool Enabled, Dictionary<long, int> Weights);
+
+/// <summary>A member paid another back.</summary>
+public sealed record WalletSettlementInput(long WalletId, long FromUserId, long ToUserId, long AmountMinor, string Currency);

@@ -74,6 +74,7 @@ public sealed class BotText
         "/wallet — personal or shared: where new entries go\n" +
         "/account — which account new entries come from\n" +
         "/reserves — what to set aside for rare payments\n" +
+        "/split — who owes whom in shared wallets\n" +
         "/capital — net worth, assets and debts\n" +
         "/reconcile — check balances and plans against reality\n" +
         "/idea — suggest an idea or report a problem\n" +
@@ -89,6 +90,7 @@ public sealed class BotText
         "/wallet — лично или в общий кошелёк: куда записывать\n" +
         "/account — с какого счёта записывать\n" +
         "/reserves — сколько отложить на редкие платежи\n" +
+        "/split — кто кому должен в общих кошельках\n" +
         "/capital — капитал, активы и долги\n" +
         "/reconcile — сверить балансы и планы с реальностью\n" +
         "/idea — предложить идею или сообщить о проблеме\n" +
@@ -292,6 +294,17 @@ public sealed class BotText
         ? Pick("New entries won't be tied to an account.", "Новые операции не будут привязаны к счёту.")
         : Pick($"New entries come from 💳 {name}.", $"Новые операции — со счёта 💳 {name}.");
 
+    public string SplitTitle => Pick("👥 Who owes whom:", "👥 Кто кому должен:");
+    public string NoSplitWallets => Pick(
+        "No shared wallet splits its spending yet. The wallet's owner turns it on in the app: Manage → Wallets → open the wallet.",
+        "Ни в одном общем кошельке траты пока не делятся. Владелец кошелька включает это в приложении: «Управление» → кошелёк → «Кто кому должен».");
+    public string SplitWallet(string wallet) => $"\n«{wallet}»";
+    public string SplitYouOwe(string to, string amount, string currency) => Pick($"you owe {to} {amount} {currency}", $"вы должны {to}: {amount} {currency}");
+    public string SplitOwesYou(string from, string amount, string currency) => Pick($"{from} owes you {amount} {currency}", $"{from} должен(а) вам: {amount} {currency}");
+    public string SplitOthers(string from, string to, string amount, string currency) => $"{from} → {to}: {amount} {currency}";
+    public string SplitEven => Pick("all square ✅", "все в расчёте ✅");
+    public string SettleButton(string to, string amount, string currency) => Pick($"✅ I paid {to} {amount} {currency}", $"✅ Я вернул(а) {to} {amount} {currency}");
+    public string SplitButton => Pick("👥 Open wallets", "👥 Открыть кошельки");
     public string ReservesTitle => Pick("🗓 Reserves for rare payments:", "🗓 Резервы на редкие платежи:");
     public string ReserveLine(string name, string saved, string amount, string currency, DateTime due, string? thisMonth) =>
         Pick($"• {name}: {saved} of {amount} {currency}, due {Date(due)}" + (thisMonth is null ? " ✅" : $" — set aside {thisMonth} this month"),

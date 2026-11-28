@@ -58,4 +58,25 @@ public static class WalletNotifications
             db.OutboxMessages.Add(OutboxMessage.Create(recipient.UserId, OutboxKind.WalletTransaction, message, nowUtc));
         }
     }
+
+    /// <summary>The other side of a settlement hears about it (whoever recorded it, the other one is told).</summary>
+    public static async Task QueueSettlementAsync(ExpensesDbContext db, WalletSettlement settlement, DateTime nowUtc, CancellationToken ct)
+    {
+        var otherId = settlement.CreatedByUserId == settlement.FromUserId ? settlement.ToUserId : settlement.FromUserId;
+        var names = await db.Users.AsNoTracking()
+            .Where(u => u.Id == settlement.FromUserId || u.Id == settlement.ToUserId || u.Id == otherId)
+            .Select(u => new { u.Id, u.DisplayName, u.Language })
+            .ToListAsync(ct);
+        var walletName = await db.Wallets.Where(w => w.Id == settlement.WalletId).Select(w => w.Name).FirstOrDefaultAsync(ct);
+        var other = names.FirstOrDefault(u => u.Id == otherId);
+        if (other is null || walletName is null)
+            return;
+
+        var text = MessageText.For(other.Language);
+        string Name(long id) => names.FirstOrDefault(u => u.Id == id)?.DisplayName ?? text.MemberFallbackName(id);
+        var message = text.SettlementRecorded(Name(settlement.FromUserId), Name(settlement.ToUserId), otherId == settlement.ToUserId,
+            walletName, settlement.AmountMinor, settlement.Currency);
+
+        db.OutboxMessages.Add(OutboxMessage.Create(otherId, OutboxKind.WalletTransaction, message, nowUtc));
+    }
 }

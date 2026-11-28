@@ -1,0 +1,141 @@
+@* Who owes whom in a shared wallet: each member's balance, the payments that even everybody out,
+   "paid back" records, and the owner's switch and shares. *@
+<h3 class="wallet-details__title">@T.SplitTitle</h3>
+
+@if (split is null)
+{
+    <p class="muted">@T.LoadingShort</p>
+}
+else
+{
+    var data = split;
+    @if (!data.Enabled)
+    {
+        <p class="muted">@T.SplitOffHint</p>
+    }
+    else
+    {
+        <p class="muted">@T.SplitSince(data.Since, Money.Format(data.TotalMinor), data.Currency)</p>
+        @if (data.UsesFallbackRates)
+        {
+            <p class="warning-text">@T.WalletApproximateRates</p>
+        }
+
+        @foreach (var member in data.Members)
+        {
+            <div class="wallet-member split-member">
+                <span>
+                    @member.DisplayName@(member.IsYou ? T.YouSuffix : "")
+                    <span class="muted">· @T.SplitPaidShare(Money.Format(member.PaidMinor), Money.Format(member.ShareMinor))</span>
+                </span>
+                <strong class="transaction-row__amount @(member.BalanceMinor > 0 ? "transaction-row__amount--income" : null)">
+                    @(member.BalanceMinor > 0 ? "+" : member.BalanceMinor < 0 ? "−" : "")@Money.Format(Math.Abs(member.BalanceMinor)) @data.Currency
+                </strong>
+            </div>
+        }
+
+        @if (data.ToSettle.Count == 0)
+        {
+            <p class="split-even">@T.SplitEven</p>
+        }
+        @foreach (var payment in data.ToSettle)
+        {
+            var mine = data.Members.Any(m => m.IsYou && (m.UserId == payment.FromUserId || m.UserId == payment.ToUserId));
+            <div class="split-payment">
+                <span>@T.SplitPays(payment.FromName, payment.ToName, Money.Format(payment.AmountMinor), data.Currency)</span>
+                @if (mine)
+                {
+                    <button type="button" class="btn btn--secondary btn--small" disabled="@Saving"
+                            @onclick="() => SettleAsync(payment, data.Currency)">@T.SplitMarkPaid</button>
+                }
+            </div>
+        }
+
+        @if (data.Settlements.Count > 0)
+        {
+            <details class="split-history">
+                <summary class="muted">@T.SplitHistory(data.Settlements.Count)</summary>
+                @foreach (var s in data.Settlements)
+                {
+                    <div class="wallet-member">
+                        <span class="muted">@T.Date(s.OccurredAtUtc) · @s.FromName → @s.ToName</span>
+                        <span>
+                            @Money.Format(s.AmountMinor) @s.Currency
+                            @if (s.CanDelete)
+                            {
+                                <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Delete"
+                                        @onclick="() => DeleteAsync(s.Id)">✕</button>
+                            }
+                        </span>
+                    </div>
+                }
+            </details>
+        }
+    }
+
+    @if (IsOwner)
+    {
+        <label class="wallet-setting">
+            <input type="checkbox" checked="@data.Enabled" disabled="@Saving" @onchange="e => ToggleAsync(e.Value is true)" />
+            @T.SplitEnable
+        </label>
+        @if (data.Enabled && data.Members.Count > 1)
+        {
+            <div class="split-weights">
+                <span class="muted">@T.SplitShares</span>
+                @foreach (var member in data.Members)
+                {
+                    <label class="split-weight">
+                        @member.DisplayName
+                        <input type="number" min="0" max="100" class="form-control" value="@member.Weight" disabled="@Saving"
+                               @onchange="e => WeightAsync(member.UserId, e.Value)" />
+                    </label>
+                }
+            </div>
+        }
+    }
+}
+
+@code {
+    [CascadingParameter] public UiText T { get; set; } = UiText.En;
+
+    [Parameter] public long WalletId { get; set; }
+    [Parameter] public bool IsOwner { get; set; }
+    [Parameter] public bool Saving { get; set; }
+
+    [Parameter] public Func<long, Task<WalletSplitDto?>> Load { get; set; } = _ => Task.FromResult<WalletSplitDto?>(null);
+    [Parameter] public Func<WalletSplitSettings, Task<WalletSplitDto?>> OnSettings { get; set; } = _ => Task.FromResult<WalletSplitDto?>(null);
+    [Parameter] public Func<WalletSettlementInput, Task<WalletSplitDto?>> OnSettle { get; set; } = _ => Task.FromResult<WalletSplitDto?>(null);
+    [Parameter] public Func<long, long, Task<bool>> OnDeleteSettlement { get; set; } = (_, _) => Task.FromResult(false);
+
+    private WalletSplitDto? split;
+    private long loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedFor == WalletId)
+            return;
+
+        loadedFor = WalletId;
+        split = await Load(WalletId);
+    }
+
+    private async Task ToggleAsync(bool enabled) =>
+        split = await OnSettings(new WalletSplitSettings(WalletId, enabled, [])) ?? split;
+
+    private async Task WeightAsync(long userId, object? value)
+    {
+        if (!int.TryParse(value?.ToString(), out var weight))
+            return;
+        split = await OnSettings(new WalletSplitSettings(WalletId, true, new Dictionary<long, int> { [userId] = weight })) ?? split;
+    }
+
+    private async Task SettleAsync(WalletSplitPaymentDto payment, string currency) =>
+        split = await OnSettle(new WalletSettlementInput(WalletId, payment.FromUserId, payment.ToUserId, payment.AmountMinor, currency)) ?? split;
+
+    private async Task DeleteAsync(long settlementId)
+    {
+        if (await OnDeleteSettlement(WalletId, settlementId))
+            split = await Load(WalletId);
+    }
+}

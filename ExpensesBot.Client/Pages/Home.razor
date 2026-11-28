@@ -164,7 +164,11 @@
                              OnRemoveMember="RemoveWalletMemberAsync"
                              OnLeave="LeaveWalletAsync"
                              OnDelete="DeleteWalletAsync"
-                             OnSettingsChanged="ChangeWalletSettingsAsync" />
+                             OnSettingsChanged="ChangeWalletSettingsAsync"
+                             LoadSplit="LoadWalletSplitAsync"
+                             OnSplitSettings="UpdateWalletSplitAsync"
+                             OnSettle="SettleAsync"
+                             OnDeleteSettlement="DeleteSettlementAsync" />
 
                     <AccessTokens Items="apiTokens"
                                   McpUrl="@Api.McpUrl"
@@ -1625,6 +1629,32 @@
                 break;
         }
     }
+
+    // Splitting a wallet's spending
+
+    private async Task<WalletSplitDto?> LoadWalletSplitAsync(long walletId)
+    {
+        WalletSplitDto? split = null;
+        await RunAsync(async () => split = await Api.GetWalletSplitAsync(walletId), T.ErrorWalletSettings);
+        return split;
+    }
+
+    private async Task<WalletSplitDto?> UpdateWalletSplitAsync(WalletSplitSettings settings)
+    {
+        WalletSplitDto? split = null;
+        await RunAsync(async () => split = await Api.UpdateWalletSplitAsync(settings), T.ErrorWalletSettings);
+        return split;
+    }
+
+    private async Task<WalletSplitDto?> SettleAsync(WalletSettlementInput input)
+    {
+        WalletSplitDto? split = null;
+        await RunAsync(async () => split = await Api.SettleAsync(input), T.ErrorWalletSettings);
+        return split;
+    }
+
+    private Task<bool> DeleteSettlementAsync(long walletId, long settlementId) =>
+        RunAsync(() => Api.DeleteSettlementAsync(walletId, settlementId), T.ErrorWalletSettings);
 
     // First steps
 

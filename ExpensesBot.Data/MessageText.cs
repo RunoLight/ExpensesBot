@@ -51,6 +51,13 @@ public sealed class MessageText
 
     public string EarlyRepaymentNote(string debtName) => Pick($"Early repayment: {debtName}", $"Досрочное погашение: {debtName}");
 
+    /// <summary>A member paid another back in a split wallet; <paramref name="toYou"/> when the reader received it.</summary>
+    public string SettlementRecorded(string from, string to, bool toYou, string wallet, long amountMinor, string currency) => toYou
+        ? Pick($"💸 {from} paid you back {Money(amountMinor, currency)} in “{wallet}”. The count of who owes whom is updated.",
+            $"💸 {from} вернул(а) вам {Money(amountMinor, currency)} в «{wallet}». Счёт «кто кому должен» обновлён.")
+        : Pick($"💸 {to} noted that you paid them back {Money(amountMinor, currency)} in “{wallet}”. The count is updated.",
+            $"💸 {to} отметил(а), что вы вернули {Money(amountMinor, currency)} в «{wallet}». Счёт обновлён.");
+
     /// <summary>Right after the very first entry: what makes the next ones worth it.</summary>
     public string FirstEntryTip => Pick(
         "🎉 Your first entry is in! Three things make the rest effortless:\n\n" +
