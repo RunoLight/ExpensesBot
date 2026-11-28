@@ -129,3 +129,59 @@ public class MiniAppLinksTests
     public void Open_AddsTheScreenToTheAppsUrl(string url, string expected) =>
         MiniAppLinks.Open(url, MiniAppLinks.Reconcile).Should().Be(expected);
 }
+
+public sealed class MonthlyReportTests : IDisposable
+{
+    private static readonly DateTime Now = new(2026, 12, 1, 17, 5, 0, DateTimeKind.Utc);
+    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+
+    public MonthlyReportTests()
+    {
+        _connection.Open();
+        using var db = CreateContext();
+        db.Database.Migrate();
+    }
+
+    private ExpensesDbContext CreateContext() =>
+        new(new DbContextOptionsBuilder<ExpensesDbContext>().UseSqlite(_connection).Options);
+
+    private static Transaction Entry(long userId, TransactionType type, long amount, int month, int day) => new()
+    {
+        UserId = userId,
+        Type = type,
+        AmountMinor = amount,
+        Currency = "AMD",
+        OccurredAtUtc = new DateTime(2026, month, day, 12, 0, 0, DateTimeKind.Utc),
+        CreatedAtUtc = Now
+    };
+
+    [Fact]
+    public async Task OnTheFirst_TheMonthIsSummed_WithAReconcileButton_Once()
+    {
+        await using var db = CreateContext();
+        var user = UserFactory.Create(1, "Vasya", "ru");
+        var quiet = UserFactory.Create(2, "Quiet");
+        db.Users.AddRange(user, quiet);
+        await db.SaveChangesAsync();
+        quiet.MonthlyReport = false;
+        db.Transactions.AddRange(
+            Entry(user.Id, TransactionType.Income, 500_000_00, 11, 5),
+            Entry(user.Id, TransactionType.Expense, 300_000_00, 11, 10),
+            Entry(user.Id, TransactionType.Expense, 200_000_00, 10, 10),
+            Entry(quiet.Id, TransactionType.Expense, 1_000_00, 11, 10));
+        await db.SaveChangesAsync();
+
+        var ledger = new NotificationLedger(db);
+        (await Worker.QueueMonthlyReportsAsync(db, ledger, Now, default)).Should().Be(1);
+        (await Worker.QueueMonthlyReportsAsync(db, ledger, Now.AddMinutes(5), default)).Should().Be(0);
+
+        var message = await db.OutboxMessages.SingleAsync();
+        message.UserId.Should().Be(user.Id);
+        message.Kind.Should().Be(OutboxKind.MonthlyReport);
+        message.Text.Should().Contain("Итоги ноября").And.Contain("Доходы: 500").And.Contain("40% дохода")
+            .And.Contain("на 50% больше").And.Contain("Сверьте");
+        message.ButtonScreen.Should().Be(MiniAppLinks.Reconcile);
+    }
+
+    public void Dispose() => _connection.Dispose();
+}

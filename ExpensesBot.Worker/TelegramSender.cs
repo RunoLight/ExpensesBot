@@ -22,13 +22,22 @@ public sealed class TelegramSender(
     ILogger<TelegramSender> logger,
     IHttpClientFactory httpClientFactory)
 {
-    public async Task<DeliveryResult> SendTextAsync(string botToken, long chatId, string text, CancellationToken ct)
+    /// <param name="button">A button under the message that opens the Mini App at this address.</param>
+    public async Task<DeliveryResult> SendTextAsync(string botToken, long chatId, string text, CancellationToken ct,
+        (string Text, string Url)? button = null)
     {
         try
         {
             var http = httpClientFactory.CreateClient();
             var url = $"https://api.telegram.org/bot{botToken}/sendMessage";
-            var payload = JsonConvert.SerializeObject(new { chat_id = chatId, text });
+            var payload = button is { } b
+                ? JsonConvert.SerializeObject(new
+                {
+                    chat_id = chatId,
+                    text,
+                    reply_markup = new { inline_keyboard = new[] { new[] { new { text = b.Text, web_app = new { url = b.Url } } } } }
+                })
+                : JsonConvert.SerializeObject(new { chat_id = chatId, text });
 
             using var content = new StringContent(payload, System.Text.Encoding.UTF8, "application/json");
             using var response = await http.PostAsync(url, content, ct);

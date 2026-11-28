@@ -23,6 +23,7 @@ public static class OutboxKind
     public const string WalletDigest = "wallet-digest";
     public const string FeedbackReply = "feedback-reply";
     public const string ReserveReminder = "reserve-reminder";
+    public const string MonthlyReport = "monthly-report";
 }
 
 public sealed class OutboxMessage
@@ -56,6 +57,22 @@ public sealed class OutboxMessage
     public DateTime? SentAtUtc { get; set; }
 
     public string? LastError { get; set; }
+
+    public const int MaxButtonTextLength = 64;
+
+    /// <summary>A button under the message that opens a screen of the Mini App; null for none.</summary>
+    public string? ButtonText { get; set; }
+
+    /// <summary>The screen the button opens ("reconcile", "reports"); the Worker knows the app's address.</summary>
+    public string? ButtonScreen { get; set; }
+
+    /// <summary>Adds a button that opens <paramref name="screen"/> of the Mini App.</summary>
+    public OutboxMessage WithButton(string text, string screen)
+    {
+        ButtonText = text.Length > MaxButtonTextLength ? text[..MaxButtonTextLength] : text;
+        ButtonScreen = screen;
+        return this;
+    }
 
     public static OutboxMessage Create(long userId, string kind, string text, DateTime nowUtc) => new()
     {

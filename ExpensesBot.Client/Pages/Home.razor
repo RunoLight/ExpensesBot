@@ -193,6 +193,9 @@
                           DefaultAccountId="defaultAccountId"
                           OnDefaultAccountChanged="ChangeDefaultAccountAsync"
                           OnWalletAlertsChanged="ChangeWalletAlertsAsync"
+                          WeeklyReport="weeklyReport"
+                          MonthlyReport="monthlyReport"
+                          OnReportsChanged="ChangeReportsAsync"
                           OnLanguageChanged="ChangeLanguageAsync"
                           OnToggleTheme="ToggleThemeAsync"
                           OnImport="() => dialog = Dialog.Import"
@@ -304,6 +307,10 @@
     /// <summary>"each", "digest" or "off": messages about other members' entries.</summary>
     private string walletAlerts = "each";
 
+    /// <summary>Which summaries the bot sends: the week's on Sundays, the month's on the 1st.</summary>
+    private bool weeklyReport = true;
+    private bool monthlyReport = true;
+
     /// <summary>The account the add form starts with; null for none.</summary>
     private long? defaultAccountId;
     private string summaryMode = "month";
@@ -342,6 +349,8 @@
             viewWalletId = defaultWalletId;
             currentUserId = profile.Id;
             walletAlerts = profile.WalletAlerts ?? "each";
+            weeklyReport = profile.WeeklyReport;
+            monthlyReport = profile.MonthlyReport;
             defaultAccountId = profile.DefaultAccountId;
             form.AccountId = defaultAccountId;
             isAdmin = profile.IsAdmin;
@@ -698,6 +707,14 @@
             defaultAccountId = accountId;
             form.AccountId = accountId;
         }, T.ErrorAccounts);
+
+    private Task ChangeReportsAsync((bool Weekly, bool Monthly) reports) =>
+        RunAsync(async () =>
+        {
+            await Api.SetReportsAsync(reports.Weekly, reports.Monthly);
+            weeklyReport = reports.Weekly;
+            monthlyReport = reports.Monthly;
+        }, T.ErrorChangeReports);
 
     private Task ChangeWalletAlertsAsync(string mode) =>
         RunAsync(async () =>

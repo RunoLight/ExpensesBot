@@ -385,6 +385,10 @@ public sealed class ExpensesApiClient(HttpClient http)
         SendAsync(HttpMethod.Put, "api/v1/profile/default-wallet", new { WalletId = walletId }, ct);
 
     /// <summary>The account new entries go to in the bot and the add form; null for none.</summary>
+    /// <summary>Which summaries the bot sends: the week's on Sundays, the month's on the 1st.</summary>
+    public Task SetReportsAsync(bool weekly, bool monthly, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Put, "api/v1/profile/reports", new { Weekly = weekly, Monthly = monthly }, ct);
+
     public Task SetDefaultAccountAsync(long? accountId, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Put, "api/v1/profile/default-account", new { AccountId = accountId }, ct);
 

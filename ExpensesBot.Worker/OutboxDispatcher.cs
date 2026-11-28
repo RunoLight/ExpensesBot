@@ -46,11 +46,15 @@ public sealed class OutboxDispatcher(
                 using var scope = serviceProvider.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
 
+                var webAppUrl = configuration["Telegram:WebAppUrl"] ?? "https://runolight.github.io/ExpensesBot/";
                 var processed = await DispatchDueAsync(
                     db,
-                    async (chatId, text, ct) =>
+                    async (message, ct) =>
                     {
-                        var result = await sender.SendTextAsync(botToken, chatId, text, ct);
+                        var button = message.ButtonText is { } buttonText && message.ButtonScreen is { } screen
+                            ? (buttonText, MiniAppLinks.Open(webAppUrl, screen))
+                            : ((string, string)?)null;
+                        var result = await sender.SendTextAsync(botToken, message.User.TelegramUserId, message.Text, ct, button);
                         await Task.Delay(DelayBetweenMessages, ct);
                         return result;
                     },
@@ -86,9 +90,18 @@ public sealed class OutboxDispatcher(
     /// so a crash mid-batch re-sends at most the message in flight.
     /// </summary>
     /// <returns>How many messages were attempted.</returns>
-    public static async Task<int> DispatchDueAsync(
+    public static Task<int> DispatchDueAsync(
         ExpensesDbContext db,
         Func<long, string, CancellationToken, Task<DeliveryResult>> send,
+        DateTime nowUtc,
+        ILogger logger,
+        CancellationToken ct) =>
+        DispatchDueAsync(db, (message, token) => send(message.User.TelegramUserId, message.Text, token), nowUtc, logger, ct);
+
+    /// <param name="send">Gets the whole message, with its button.</param>
+    public static async Task<int> DispatchDueAsync(
+        ExpensesDbContext db,
+        Func<OutboxMessage, CancellationToken, Task<DeliveryResult>> send,
         DateTime nowUtc,
         ILogger logger,
         CancellationToken ct)
@@ -108,7 +121,7 @@ public sealed class OutboxDispatcher(
             activity?.SetTag("outbox.message.kind", message.Kind);
             activity?.SetTag("outbox.message.attempt", message.Attempts + 1);
 
-            var result = await send(message.User.TelegramUserId, message.Text, ct);
+            var result = await send(message, ct);
             Apply(message, result, nowUtc);
             await db.SaveChangesAsync(ct);
 

@@ -462,6 +462,14 @@ namespace ExpensesBot.Data.Migrations
                     b.Property<int>("Attempts")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ButtonScreen")
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ButtonText")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("TEXT");
 
@@ -828,10 +836,16 @@ namespace ExpensesBot.Data.Migrations
                     b.Property<DateTime?>("LastReconciledAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("MonthlyReport")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long>("TelegramUserId")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("WalletAlerts")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("WeeklyReport")
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");

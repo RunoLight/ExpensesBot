@@ -273,7 +273,7 @@ public class Worker(
             {
                 var weekStart = tomorrow.AddDays(-7);
 
-                foreach (var user in activeUsers)
+                foreach (var user in activeUsers.Where(u => u.WeeklyReport))
                 {
                     if (await ledger.WasSentAsync(user.Id, NotificationKind.WeeklyReport, todayKey, ct))
                         continue;
@@ -305,6 +305,9 @@ public class Worker(
 
             await QueueWalletDigestsAsync(db, ledger, today, tomorrow, now, ct);
 
+            if (now.Day == 1)
+                await QueueMonthlyReportsAsync(db, ledger, now, ct);
+
             await ledger.PruneAsync(now, ct);
         }
 
@@ -312,6 +315,112 @@ public class Worker(
 
         if (isReminderHour)
             await QueueReserveRemindersAsync(db, now, ct);
+    }
+
+    /// <summary>
+    /// On the 1st: the month that ended in numbers for everyone who wants it — income, expenses,
+    /// what was kept, where it went, budgets gone over, the net worth and what the plan expects
+    /// next — with a button to reconcile, since the start of a month is when things change.
+    /// </summary>
+    public static async Task<int> QueueMonthlyReportsAsync(ExpensesDbContext db, NotificationLedger ledger, DateTime now, CancellationToken ct)
+    {
+        var thisMonth = new DateOnly(now.Year, now.Month, 1);
+        var month = thisMonth.AddMonths(-1);
+        var monthStart = month.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var monthEnd = thisMonth.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var key = NotificationLog.DateKey(monthStart);
+
+        var users = await db.Users
+            .AsNoTracking()
+            .Where(u => u.MonthlyReport &&
+                        (u.Transactions.Any(t => t.OccurredAtUtc >= monthStart && t.OccurredAtUtc < monthEnd) ||
+                         db.Accounts.Any(a => a.UserId == u.Id && a.WalletId == null) ||
+                         db.Assets.Any(a => a.UserId == u.Id && a.WalletId == null) ||
+                         db.Liabilities.Any(l => l.UserId == u.Id && l.WalletId == null)))
+            .ToListAsync(ct);
+
+        var queued = 0;
+        foreach (var user in users)
+        {
+            if (await ledger.WasSentAsync(user.Id, NotificationKind.MonthlyReport, key, ct))
+                continue;
+
+            var currency = user.DisplayCurrency;
+            var book = MoneyReports.Book(db, user.Id, null);
+            var (flows, _) = await MoneyReports.FlowsAsync(db, book, currency, month.AddMonths(-1), 2, now, ct);
+            var (_, categories) = await MoneyReports.FlowsAsync(db, book, currency, month, 1, now, ct);
+            var texts = MessageText.For(user.Language);
+
+            var capital = await CapitalBook.LoadAsync(db, user.Id, null, now, ct);
+            long? worth = capital.IsEmpty ? null : capital.NetWorthIn(currency);
+            long? change = null;
+            if (worth is not null)
+            {
+                var bookKey = NetWorthSnapshot.KeyFor(user.Id, null);
+                var before = await db.NetWorthSnapshots.AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.BookKey == bookKey && s.Month == month.AddMonths(-1), ct);
+                if (before is not null)
+                {
+                    var rates = await RateHistory.LoadForAsync(db, [before.UpdatedAtUtc], now, ct);
+                    change = worth - rates.ConvertOrZero(before.NetWorthMinor, Currencies.Default, currency, before.UpdatedAtUtc);
+                }
+            }
+
+            var overBudgets = await OverBudgetsAsync(db, user.Id, monthEnd.AddTicks(-1), now, texts, ct);
+            var next = (await MoneyReports.PlannedAsync(db, user.Id, null, currency, thisMonth, 1, now, ct)).FirstOrDefault();
+
+            if (flows[1].IncomeMinor == 0 && flows[1].ExpenseMinor == 0 && worth is null)
+                continue;
+
+            var data = new MessageText.MonthlyReportData(
+                month,
+                flows[1],
+                flows[0].IncomeMinor > 0 || flows[0].ExpenseMinor > 0 ? flows[0] : null,
+                categories.Take(5).Select(c => (c.Name ?? texts.NoCategory, c.AmountMinor)).ToList(),
+                overBudgets,
+                worth,
+                change,
+                next,
+                user.LastReconciledAtUtc is { } last ? (int)(now - last).TotalDays : null,
+                currency);
+
+            var message = OutboxMessage.Create(user.Id, OutboxKind.MonthlyReport,
+                    texts.MonthlyReport(user.DisplayName ?? texts.FallbackName, data), now)
+                .WithButton(texts.ReconcileButton, MiniAppLinks.Reconcile);
+
+            if (await ledger.EnqueueOnceAsync(user.Id, NotificationKind.MonthlyReport, key, message, ct))
+                queued++;
+        }
+
+        return queued;
+    }
+
+    /// <summary>The user's own budgets that went over their limit in the window that held <paramref name="atUtc"/>.</summary>
+    private static async Task<List<string>> OverBudgetsAsync(
+        ExpensesDbContext db, long userId, DateTime atUtc, DateTime now, MessageText texts, CancellationToken ct)
+    {
+        var budgets = await db.Budgets.AsNoTracking()
+            .Include(b => b.Category)
+            .Where(b => b.UserId == userId && b.WalletId == null && b.IsActive && b.StartDateUtc <= atUtc && b.EndDateUtc >= atUtc)
+            .ToListAsync(ct);
+
+        var over = new List<string>();
+        foreach (var budget in budgets)
+        {
+            var (start, end) = budget.WindowAt(atUtc);
+            var spent = await ConvertedTotals.LoadAsync(db,
+                db.Transactions.Where(t => t.UserId == userId &&
+                                           t.Type == TransactionType.Expense &&
+                                           t.OccurredAtUtc >= start &&
+                                           t.OccurredAtUtc <= end &&
+                                           (budget.CategoryId == null || t.CategoryId == budget.CategoryId)),
+                budget.Currency, now, ct);
+
+            if (spent.Sum(e => e.AmountMinor) > budget.AmountMinor)
+                over.Add(budget.Category?.Name ?? texts.OverallBudget);
+        }
+
+        return over;
     }
 
     /// <summary>

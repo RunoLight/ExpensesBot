@@ -72,6 +72,9 @@ public static class ProfileEndpoints
                 : result.Error!.ToProblem();
         });
 
+        group.MapPut("/reports", async (SetReportsRequest request, ClaimsPrincipal user, ProfileService service, CancellationToken ct) =>
+            (await service.SetReportsAsync(user.GetUserId(), request, ct)).ToOk());
+
         group.MapPut("/language", async (SetLanguageRequest request, ClaimsPrincipal user, ProfileService service, CancellationToken ct) =>
         {
             var result = await service.SetLanguageAsync(user.GetUserId(), request, ct);

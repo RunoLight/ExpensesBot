@@ -23,10 +23,25 @@ public sealed class ProfileService(ExpensesDbContext db)
                 x.Language,
                 x.DefaultWalletId,
                 x.WalletAlerts == WalletAlertMode.Digest ? "digest" : x.WalletAlerts == WalletAlertMode.Off ? "off" : "each",
-                x.DefaultAccountId))
+                x.DefaultAccountId,
+                false,
+                x.WeeklyReport,
+                x.MonthlyReport))
             .FirstOrDefaultAsync(ct);
 
         return profile is null ? Error.NotFound() : profile;
+    }
+
+    /// <summary>Which summaries the bot sends: the week's on Sundays, the month's on the 1st.</summary>
+    public async Task<Result<SetReportsRequest>> SetReportsAsync(long userId, SetReportsRequest request, CancellationToken ct)
+    {
+        var updated = await db.Users
+            .Where(x => x.Id == userId)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.WeeklyReport, request.Weekly)
+                .SetProperty(x => x.MonthlyReport, request.Monthly), ct);
+
+        return updated == 0 ? Error.NotFound() : request;
     }
 
     /// <summary>The currency totals, conversions and notifications are shown in.</summary>

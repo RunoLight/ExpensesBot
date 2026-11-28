@@ -13,6 +13,10 @@ public sealed record SetWalletAlertsRequest(string Mode);
 
 public sealed record SetLanguageRequest(string Language);
 
+/// <param name="Weekly">The Sunday summary of the week.</param>
+/// <param name="Monthly">The summary of the month on the 1st, with a suggestion to reconcile.</param>
+public sealed record SetReportsRequest(bool Weekly, bool Monthly);
+
 public sealed record UserProfileResponse(
     long Id,
     string? DisplayName,
@@ -24,7 +28,9 @@ public sealed record UserProfileResponse(
     long? DefaultWalletId = null,
     string WalletAlerts = "each",
     long? DefaultAccountId = null,
-    bool IsAdmin = false)
+    bool IsAdmin = false,
+    bool WeeklyReport = true,
+    bool MonthlyReport = true)
 {
     /// <summary>The display currency under its old name, for Mini App builds from before the split.</summary>
     public string DefaultCurrency => DisplayCurrency;

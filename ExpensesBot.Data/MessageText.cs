@@ -127,6 +127,108 @@ public sealed class MessageText
         return string.Join("\n", lines);
     }
 
+    private static readonly string[] MonthsEn = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    private static readonly string[] MonthsRuNominative = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"];
+    private static readonly string[] MonthsRuGenitive = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+
+    /// <summary>What the monthly message is made of.</summary>
+    /// <param name="Previous">The month before, to compare spending with; null when there was nothing.</param>
+    /// <param name="OverBudgets">Budgets whose limit the month went over.</param>
+    /// <param name="NetWorthMinor">The net worth now; null without accounts, assets or debts.</param>
+    /// <param name="NetWorthChangeMinor">Since the end of the month before; null without history.</param>
+    /// <param name="Next">What the plan expects in the coming month.</param>
+    /// <param name="DaysSinceReconciled">Days since the last reconciliation; null if never.</param>
+    public sealed record MonthlyReportData(
+        DateOnly Month,
+        MonthFlow Flow,
+        MonthFlow? Previous,
+        IReadOnlyList<(string Name, long AmountMinor)> TopCategories,
+        IReadOnlyList<string> OverBudgets,
+        long? NetWorthMinor,
+        long? NetWorthChangeMinor,
+        MoneyReports.PlannedMonth? Next,
+        int? DaysSinceReconciled,
+        string Currency);
+
+    public string MonthlyReport(string displayName, MonthlyReportData d)
+    {
+        var c = d.Currency;
+        var lines = new List<string>
+        {
+            Pick($"📅 {MonthsEn[d.Month.Month - 1]} in numbers, {displayName}",
+                $"📅 Итоги {MonthsRuGenitive[d.Month.Month - 1]}, {displayName}"),
+            "",
+            Pick($"📈 Income: {Money(d.Flow.IncomeMinor, c)}", $"📈 Доходы: {Money(d.Flow.IncomeMinor, c)}"),
+            Pick($"📉 Expenses: {Money(d.Flow.ExpenseMinor, c)}", $"📉 Расходы: {Money(d.Flow.ExpenseMinor, c)}")
+        };
+
+        if (d.Flow.SavingsRate is { } rate)
+        {
+            var saved = Money(d.Flow.SavedMinor, c);
+            var percent = rate.ToString("0.#", CultureInfo.InvariantCulture);
+            lines.Add(d.Flow.SavedMinor >= 0
+                ? Pick($"💰 Kept: {saved} ({percent}% of income)", $"💰 Осталось: {saved} ({percent}% дохода)")
+                : Pick($"⚠️ Spent more than earned by {Money(-d.Flow.SavedMinor, c)}", $"⚠️ Потрачено больше, чем заработано, на {Money(-d.Flow.SavedMinor, c)}"));
+        }
+
+        if (d.Previous is { ExpenseMinor: > 0 } previous && d.Flow.ExpenseMinor > 0)
+        {
+            var change = (d.Flow.ExpenseMinor - previous.ExpenseMinor) * 100.0 / previous.ExpenseMinor;
+            var text = Math.Abs(change).ToString("0", CultureInfo.InvariantCulture);
+            lines.Add(change >= 0
+                ? Pick($"   Spending is {text}% higher than the month before.", $"   Расходы на {text}% больше, чем месяцем раньше.")
+                : Pick($"   Spending is {text}% lower than the month before.", $"   Расходы на {text}% меньше, чем месяцем раньше."));
+        }
+
+        if (d.TopCategories.Count > 0)
+        {
+            lines.Add("");
+            lines.Add(Pick("📂 Where it went:", "📂 Куда ушло:"));
+            lines.AddRange(d.TopCategories.Select(x => $"  • {x.Name}: {Money(x.AmountMinor, c)}"));
+        }
+
+        if (d.OverBudgets.Count > 0)
+        {
+            lines.Add("");
+            lines.Add(Pick($"🚨 Over budget: {string.Join(", ", d.OverBudgets)}", $"🚨 Превышены бюджеты: {string.Join(", ", d.OverBudgets)}"));
+        }
+
+        if (d.NetWorthMinor is { } worth)
+        {
+            lines.Add("");
+            var change = d.NetWorthChangeMinor is { } delta
+                ? $" ({(delta >= 0 ? "+" : "−")}{Money(Math.Abs(delta), c)})"
+                : "";
+            lines.Add(Pick($"💼 Net worth: {Money(worth, c)}{change}", $"💼 Капитал: {Money(worth, c)}{change}"));
+        }
+
+        if (d.Next is { } next && (next.PaymentsMinor > 0 || next.ReservesMinor > 0 || next.IncomeMinor > 0))
+        {
+            var month = d.Month.AddMonths(1).Month - 1;
+            lines.Add("");
+            lines.Add(Pick($"🗓 Planned for {MonthsEn[month]}:", $"🗓 В плане на {MonthsRuNominative[month]}:"));
+            if (next.IncomeMinor > 0)
+                lines.Add(Pick($"  • regular income: {Money(next.IncomeMinor, c)}", $"  • регулярные доходы: {Money(next.IncomeMinor, c)}"));
+            if (next.PaymentsMinor > 0)
+                lines.Add(Pick($"  • regular payments: {Money(next.PaymentsMinor, c)}", $"  • регулярные платежи: {Money(next.PaymentsMinor, c)}"));
+            if (next.ReservesMinor > 0)
+                lines.Add(Pick($"  • set aside for reserves: {Money(next.ReservesMinor, c)}", $"  • отложить в резервы: {Money(next.ReservesMinor, c)}"));
+        }
+
+        lines.Add("");
+        lines.Add(d.DaysSinceReconciled switch
+        {
+            null => Pick("⚖️ Did anything change? Check balances, what assets are worth and planned amounts — it takes a minute.",
+                "⚖️ Что-то поменялось? Сверьте остатки, оценку активов и суммы в планах — это минута."),
+            var days => Pick($"⚖️ The last reconciliation was {days} days ago. Did anything change — balances, prices, insurance?",
+                $"⚖️ Последняя сверка — {days} дн. назад. Что-то поменялось: остатки, цены, страховка?")
+        });
+
+        return string.Join("\n", lines);
+    }
+
+    public string ReconcileButton => Pick("⚖️ Reconcile", "⚖️ Сверка");
+
     public string BudgetAlert(string categoryName, long spentMinor, long budgetMinor, string currency)
     {
         var percent = (budgetMinor > 0 ? spentMinor * 100m / budgetMinor : 0m).ToString("F0", CultureInfo.InvariantCulture);

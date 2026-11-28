@@ -361,6 +361,9 @@ public sealed class ExpensesDbContext(
             .Property(x => x.LastError)
             .HasMaxLength(OutboxMessage.MaxErrorLength);
 
+        modelBuilder.Entity<OutboxMessage>().Property(x => x.ButtonText).HasMaxLength(OutboxMessage.MaxButtonTextLength);
+        modelBuilder.Entity<OutboxMessage>().Property(x => x.ButtonScreen).HasMaxLength(16);
+
         // The dispatcher's query: pending messages that are due, oldest first.
         modelBuilder.Entity<OutboxMessage>()
             .HasIndex(x => new { x.Status, x.NextAttemptAtUtc });

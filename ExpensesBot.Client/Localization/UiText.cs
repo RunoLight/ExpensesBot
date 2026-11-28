@@ -534,6 +534,11 @@ public sealed class UiText
     public string ConfirmDeleteLiability(string name) => Pick(
         $"Delete the debt “{name}” and its regular payment? Payments already recorded stay.",
         $"Удалить долг «{name}» и его регулярный платёж? Уже записанные платежи останутся.");
+    public string ReportsInBot => Pick("Reports in the bot", "Отчёты в боте");
+    public string WeeklyReportOption => Pick("Weekly — on Sundays", "Еженедельный — по воскресеньям");
+    public string MonthlyReportOption => Pick("Monthly — on the 1st, with a reconciliation reminder", "Ежемесячный — 1-го числа, с напоминанием о сверке");
+    public string ReportsHint => Pick("The full reports are on the Reports tab at any time.", "Подробные отчёты всегда на вкладке «Отчёты».");
+    public string ErrorChangeReports => Pick("Couldn't change the reports", "Не удалось изменить отчёты");
     public string ReconcileTitle => Pick("Reconciliation", "Сверка");
     public string ReconcileOpen => Pick("Check balances and plans", "Сверить балансы и планы");
     public string ReconcileIntro => Pick(
