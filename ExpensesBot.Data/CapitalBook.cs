@@ -39,6 +39,58 @@ public static class AccountBalances
     }
 }
 
+/// <summary>An account's balance at the end of one day.</summary>
+public readonly record struct DailyBalance(DateOnly Date, long BalanceMinor);
+
+public static class AccountHistory
+{
+    /// <summary>The longest history drawn at once.</summary>
+    public const int MaxDays = 366;
+
+    /// <summary>
+    /// The account's balance at the end of each day from <paramref name="from"/> to <paramref name="to"/>:
+    /// the opening balance plus every entry and transfer up to that day, entries in other
+    /// currencies at the rate of their own day.
+    /// </summary>
+    public static async Task<List<DailyBalance>> DailyAsync(
+        ExpensesDbContext db, Account account, DateOnly from, DateOnly to, DateTime nowUtc, CancellationToken ct)
+    {
+        var entries = await db.Transactions.AsNoTracking()
+            .Where(t => t.AccountId == account.Id)
+            .Select(t => new { t.Type, t.AmountMinor, t.Currency, t.OccurredAtUtc })
+            .ToListAsync(ct);
+
+        var transfers = await db.Transfers.AsNoTracking()
+            .Where(t => t.FromAccountId == account.Id || t.ToAccountId == account.Id)
+            .Select(t => new { t.FromAccountId, t.ToAccountId, t.FromAmountMinor, t.ToAmountMinor, t.OccurredAtUtc })
+            .ToListAsync(ct);
+
+        var rates = await RateHistory.LoadForAsync(db, entries.Select(e => e.OccurredAtUtc), nowUtc, ct);
+
+        var moves = entries
+            .Select(e =>
+            {
+                var amount = rates.ConvertOrZero(e.AmountMinor, e.Currency, account.Currency, e.OccurredAtUtc);
+                return (Day: DateOnly.FromDateTime(e.OccurredAtUtc), Amount: e.Type == TransactionType.Income ? amount : -amount);
+            })
+            .Concat(transfers.Select(t => (
+                Day: DateOnly.FromDateTime(t.OccurredAtUtc),
+                Amount: (t.ToAccountId == account.Id ? t.ToAmountMinor : 0) - (t.FromAccountId == account.Id ? t.FromAmountMinor : 0))))
+            .GroupBy(m => m.Day)
+            .ToDictionary(g => g.Key, g => g.Sum(m => m.Amount));
+
+        var balance = account.OpeningBalanceMinor + moves.Where(m => m.Key < from).Sum(m => m.Value);
+        var result = new List<DailyBalance>();
+        for (var day = from; day <= to; day = day.AddDays(1))
+        {
+            balance += moves.GetValueOrDefault(day);
+            result.Add(new DailyBalance(day, balance));
+        }
+
+        return result;
+    }
+}
+
 /// <summary>
 /// Everything one book owns and owes: its accounts, assets and debts, with today's values.
 /// A personal book is the user's own (not their wallets'); a wallet's is shared by its members.

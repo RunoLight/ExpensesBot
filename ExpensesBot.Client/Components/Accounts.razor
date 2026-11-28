@@ -42,12 +42,34 @@
                     <span class="muted">≈ @Money.Format(account.DisplayBalanceMinor) @DisplayCurrency</span>
                 }
                 <div class="account-row__actions">
+                    <button type="button" class="btn-icon-textless" title="@T.BalanceHistory" @onclick="() => ToggleHistoryAsync(account)">📈</button>
                     <button type="button" class="btn-icon-textless" title="@T.Reconcile" @onclick="() => StartReconcile(account)">⚖️</button>
                     <button type="button" class="btn-icon-textless" title="@T.Edit" @onclick="() => StartEdit(account)">✏️</button>
                     <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmAndDeleteAsync(account)">✕</button>
                 </div>
             </div>
         </article>
+
+        @if (historyFor == account.Id)
+        {
+            <div class="account-history">
+                @if (history is { } h)
+                {
+                    <LineChart Label="@T.BalanceHistory" Currency="@h.Currency" Values="h.Days.Select(d => (d.Date, d.BalanceMinor)).ToList()" />
+                }
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="balance-date">@T.BalanceOnDate</label>
+                        <input id="balance-date" type="date" class="form-control" value="@balanceDate.ToString("yyyy-MM-dd")"
+                               @onchange="e => BalanceOnAsync(account, e.Value?.ToString())" />
+                    </div>
+                    <div class="form-group">
+                        <label>&nbsp;</label>
+                        <strong class="account-history__value">@(balanceOnDate is { } b ? $"{Money.Format(b)} {account.Currency}" : "—")</strong>
+                    </div>
+                </div>
+            </div>
+        }
 
         @if (reconcilingId == account.Id)
         {
@@ -199,6 +221,39 @@
     [Parameter] public Func<AccountReconcile, Task<bool>> OnReconcile { get; set; } = _ => Task.FromResult(false);
     [Parameter] public Func<TransferForm, Task<bool>> OnTransfer { get; set; } = _ => Task.FromResult(false);
     [Parameter] public EventCallback<long> OnDeleteTransfer { get; set; }
+
+    /// <summary>End-of-day balances of an account between two days (both null: the last 90).</summary>
+    [Parameter] public Func<long, DateOnly?, DateOnly?, Task<AccountHistoryDto?>> LoadHistory { get; set; } =
+        (_, _, _) => Task.FromResult<AccountHistoryDto?>(null);
+
+    private long? historyFor;
+    private AccountHistoryDto? history;
+    private DateOnly balanceDate = DateOnly.FromDateTime(DateTime.Today);
+    private long? balanceOnDate;
+
+    private async Task ToggleHistoryAsync(AccountDto account)
+    {
+        if (historyFor == account.Id)
+        {
+            historyFor = null;
+            return;
+        }
+
+        historyFor = account.Id;
+        history = await LoadHistory(account.Id, null, null);
+        balanceDate = DateOnly.FromDateTime(DateTime.Today);
+        balanceOnDate = history?.Days.LastOrDefault()?.BalanceMinor;
+    }
+
+    private async Task BalanceOnAsync(AccountDto account, string? value)
+    {
+        if (!DateOnly.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var date))
+            return;
+
+        balanceDate = date;
+        var day = await LoadHistory(account.Id, date, date);
+        balanceOnDate = day?.Days.LastOrDefault()?.BalanceMinor;
+    }
 
     [Inject] private IJSRuntime JS { get; set; } = default!;
 

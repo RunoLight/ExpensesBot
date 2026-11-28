@@ -143,6 +143,13 @@ public static class FinanceTools
     public static async Task<AccountResponse> SetAccountBalance(IHttpContextAccessor http, AccountService accounts, long accountId, decimal balance, CancellationToken ct) =>
         Unwrap(http, await accounts.ReconcileAsync(UserId(http), accountId, new ReconcileAccountRequest(Minor(balance)), ct));
 
+    [McpServerTool(Name = "get_account_history", ReadOnly = true, Title = "Account balance by day")]
+    [Description("An account's balance at the end of each day (the last 90 by default, up to a year); from = to gives one day's balance.")]
+    public static async Task<AccountHistoryResponse> GetAccountHistory(
+        IHttpContextAccessor http, AccountService accounts, long accountId,
+        [Description("yyyy-MM-dd")] DateOnly? from = null, [Description("yyyy-MM-dd")] DateOnly? to = null, CancellationToken ct = default) =>
+        Unwrap(http, await accounts.GetHistoryAsync(UserId(http), accountId, from, to, ct));
+
     [McpServerTool(Name = "transfer", Title = "Move money between accounts")]
     [Description("Moves money between two accounts (not an expense). Between currencies, 'received' is what arrived; the day's rate when omitted.")]
     public static async Task<TransferResponse> Transfer(
@@ -223,9 +230,10 @@ public static class FinanceTools
         [Description("No payments after this day, yyyy-MM-dd.")] DateOnly? endDate = null,
         long? accountId = null,
         [Description(BookHint)] long? walletId = null,
+        [Description("Every this many periods: 3 with Monthly is quarterly.")] int every = 1,
         CancellationToken ct = default) =>
         Unwrap(http, await rules.CreateAsync(UserId(http), new CreateRecurringTransactionRequest(
-            Minor(amount), currency, categoryId, note, pattern, firstDate, ParseType(type), walletId, count, endDate, accountId), ct));
+            Minor(amount), currency, categoryId, note, pattern, firstDate, ParseType(type), walletId, count, endDate, accountId, every), ct));
 
     [McpServerTool(Name = "update_recurring", Title = "Change a regular payment")]
     [Description("Changes the amount, the day (firstDate), how it ends or pauses it. end: 'never', 'count' (with count) or 'date' (with endDate); omit to keep.")]
@@ -239,9 +247,10 @@ public static class FinanceTools
         string? end = null,
         int? count = null,
         DateOnly? endDate = null,
+        [Description("Every this many periods; unchanged when omitted.")] int? every = null,
         CancellationToken ct = default) =>
         Unwrap(http, await rules.UpdateAsync(UserId(http), id, new UpdateRecurringTransactionRequest(
-            Minor(amount), currency, null, note, active, pattern, null, firstDate, end, count, endDate), ct));
+            Minor(amount), currency, null, note, active, pattern, null, firstDate, end, count, endDate, Interval: every), ct));
 
     [McpServerTool(Name = "delete_recurring", Destructive = true, Title = "Delete a regular payment")]
     public static async Task<string> DeleteRecurring(IHttpContextAccessor http, RecurringTransactionService rules, long id, CancellationToken ct)

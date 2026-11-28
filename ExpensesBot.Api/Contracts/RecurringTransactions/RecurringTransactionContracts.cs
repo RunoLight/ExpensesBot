@@ -32,12 +32,14 @@ public sealed record RecurringTransactionResponse(
     TransactionType Type,
     long? WalletId,
     long? AccountId,
-    long? LiabilityId = null);
+    long? LiabilityId = null,
+    int Interval = 1);
 
 /// <param name="StartDate">The first payment; one period from today when omitted.</param>
 /// <param name="MaxOccurrences">Stop after this many payments (30 for a 30-month loan).</param>
 /// <param name="EndDate">Stop after this date.</param>
 /// <param name="AccountId">Record each entry to this account.</param>
+/// <param name="Interval">Every this many periods: 3 with Monthly is quarterly (1 by default).</param>
 public sealed record CreateRecurringTransactionRequest(
     long AmountMinor,
     string Currency,
@@ -49,7 +51,8 @@ public sealed record CreateRecurringTransactionRequest(
     long? WalletId = null,
     int? MaxOccurrences = null,
     DateOnly? EndDate = null,
-    long? AccountId = null);
+    long? AccountId = null,
+    int Interval = 1);
 
 /// <param name="Pattern">New schedule, or null to keep it.</param>
 /// <param name="Type">Expense or income, or null to keep it.</param>
@@ -68,4 +71,5 @@ public sealed record UpdateRecurringTransactionRequest(
     string? End = null,
     int? MaxOccurrences = null,
     DateOnly? EndDate = null,
-    long? AccountId = null);
+    long? AccountId = null,
+    int? Interval = null);

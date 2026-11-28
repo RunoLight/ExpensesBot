@@ -102,6 +102,34 @@ public sealed class AccountService(ExpensesDbContext db, ExchangeRateProvider ex
     }
 
     /// <summary>Records the difference between the actual and the counted balance as a correction.</summary>
+    /// <summary>
+    /// The balance at the end of each day from <paramref name="from"/> to <paramref name="to"/>
+    /// (the last 90 days by default; a single day answers "how much was there on the 1st").
+    /// </summary>
+    public async Task<Result<AccountHistoryResponse>> GetHistoryAsync(long userId, long id, DateOnly? from, DateOnly? to, CancellationToken ct)
+    {
+        var account = await WalletBooks.VisibleAccounts(db, userId).AsNoTracking().FirstOrDefaultAsync(a => a.Id == id, ct);
+        if (account is null)
+            return Error.NotFound();
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        var last = to ?? DateOnly.FromDateTime(now);
+        var first = from ?? last.AddDays(-89);
+        if (first > last)
+            return Error.Validation(t => t.EndBeforeStart);
+
+        if (last.DayNumber - first.DayNumber >= AccountHistory.MaxDays)
+            first = last.AddDays(-(AccountHistory.MaxDays - 1));
+
+        var days = await AccountHistory.DailyAsync(db, account, first, last, now, ct);
+        return new AccountHistoryResponse(
+            account.Id,
+            account.Currency,
+            days.Select(d => new AccountBalancePoint(d.Date, d.BalanceMinor)).ToList(),
+            days.Min(d => d.BalanceMinor),
+            days.Max(d => d.BalanceMinor));
+    }
+
     public async Task<Result<AccountResponse>> ReconcileAsync(long userId, long id, ReconcileAccountRequest request, CancellationToken ct)
     {
         var account = await WalletBooks.VisibleAccounts(db, userId).FirstOrDefaultAsync(a => a.Id == id, ct);

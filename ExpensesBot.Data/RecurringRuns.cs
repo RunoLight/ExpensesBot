@@ -54,7 +54,7 @@ public static class RecurringRuns
 
         rule.TimesExecuted++;
         rule.LastExecutedAtUtc = nowUtc;
-        rule.NextRunDate = PaymentSchedule.After(rule.Pattern, rule.StartDate, rule.NextRunDate);
+        rule.NextRunDate = PaymentSchedule.After(rule.Pattern, rule.StartDate, rule.NextRunDate, rule.Interval);
 
         if (PaymentSchedule.HasEnded(rule) || (rule.MaxOccurrences is { } max && rule.TimesExecuted >= max))
             rule.IsActive = false;

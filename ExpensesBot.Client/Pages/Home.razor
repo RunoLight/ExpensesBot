@@ -58,7 +58,8 @@
                               OnDelete="DeleteMoneyAccountAsync"
                               OnReconcile="ReconcileMoneyAccountAsync"
                               OnTransfer="TransferAsync"
-                              OnDeleteTransfer="DeleteTransferAsync" />
+                              OnDeleteTransfer="DeleteTransferAsync"
+                              LoadHistory="LoadAccountHistoryAsync" />
                     break;
 
                 case TabCapital:
@@ -615,6 +616,20 @@
         catch (Exception ex)
         {
             error = T.WithReason(T.ErrorLoadCapital, ex);
+            StateHasChanged();
+            return null;
+        }
+    }
+
+    private async Task<AccountHistoryDto?> LoadAccountHistoryAsync(long id, DateOnly? from, DateOnly? to)
+    {
+        try
+        {
+            return await Api.GetAccountHistoryAsync(id, from, to);
+        }
+        catch (Exception ex)
+        {
+            error = T.WithReason(T.ErrorLoadAccounts, ex);
             StateHasChanged();
             return null;
         }

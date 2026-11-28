@@ -26,6 +26,11 @@ public static class AccountsEndpoints
         accounts.MapDelete("/{id:long}", async (long id, ClaimsPrincipal user, AccountService service, CancellationToken ct) =>
             (await service.DeleteAsync(user.GetUserId(), id, ct)).ToNoContent());
 
+        // ?from=2026-09-01&to=2026-11-28 (the last 90 days by default, up to a year); from=to gives one day's balance.
+        accounts.MapGet("/{id:long}/history", async (long id, ClaimsPrincipal user, AccountService service, CancellationToken ct,
+                DateOnly? from = null, DateOnly? to = null) =>
+            (await service.GetHistoryAsync(user.GetUserId(), id, from, to, ct)).ToOk());
+
         accounts.MapPost("/{id:long}/reconcile", async (long id, ReconcileAccountRequest request, ClaimsPrincipal user, AccountService service, CancellationToken ct) =>
             (await service.ReconcileAsync(user.GetUserId(), id, request, ct)).ToOk());
 

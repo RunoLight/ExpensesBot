@@ -185,3 +185,26 @@ public sealed class MonthlyReportTests : IDisposable
 
     public void Dispose() => _connection.Dispose();
 }
+
+public class BotAccountsTests
+{
+    [Fact]
+    public void Callbacks_RoundTrip()
+    {
+        BotAccounts.TryParsePick(BotAccounts.Pick(42), out var pick).Should().BeTrue();
+        pick.Should().Be(42);
+
+        BotAccounts.TryParseSet(BotAccounts.Set(42, 7), out var tx, out var account).Should().BeTrue();
+        (tx, account).Should().Be((42L, (long?)7));
+        BotAccounts.TryParseSet(BotAccounts.Set(42, null), out _, out var none).Should().BeTrue();
+        none.Should().BeNull();
+
+        BotAccounts.TryParseDefault(BotAccounts.Default(null), out var noDefault).Should().BeTrue();
+        noDefault.Should().BeNull();
+        BotAccounts.TryParseSetAside(BotAccounts.SetAside(5), out var reserve).Should().BeTrue();
+        reserve.Should().Be(5);
+
+        BotAccounts.TryParseSet("ac:1", out _, out _).Should().BeFalse();
+        BotAccounts.TryParsePick("mv:1:2", out _).Should().BeFalse();
+    }
+}

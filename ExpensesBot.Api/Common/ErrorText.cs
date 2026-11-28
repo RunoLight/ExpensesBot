@@ -133,6 +133,9 @@ public sealed class ErrorText
     public string RecurringEndBeforeStart => Pick("The last payment can't be before the first one.",
         "Последний платёж не может быть раньше первого.");
 
+    public string RecurringIntervalInvalid(int max) => Pick($"A payment repeats every 1–{max} periods.",
+        $"Платёж повторяется каждые 1–{max} периодов.");
+
     public string RecurringInactive => Pick("The recurring rule is paused.", "Повторяющееся правило приостановлено.");
 
     public string RecurringEnded => Pick("The recurring rule has ended.", "Повторяющееся правило завершилось.");

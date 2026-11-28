@@ -57,6 +57,15 @@
                         }
                     </InputSelect>
                 </div>
+                @if (form.Pattern is "Monthly" or "Weekly" or "Yearly")
+                {
+                    <div class="form-group">
+                        <label for="rec-every">@T.EveryN(form.Pattern)</label>
+                        <InputNumber id="rec-every" class="form-control" @bind-Value="form.Interval" min="1" max="99" />
+                    </div>
+                }
+            </div>
+            <div class="form-row">
                 <div class="form-group">
                     <label for="rec-start">@T.FirstPayment</label>
                     <InputDate id="rec-start" class="form-control" @bind-Value="form.StartDate" />
@@ -146,7 +155,7 @@
         get
         {
             var start = form.Start;
-            var index = Math.Max(0, form.Count - 1);
+            var index = Math.Max(0, form.Count - 1) * Math.Max(1, form.Interval);
             return form.Pattern switch
             {
                 "Daily" => start.AddDays(index),
@@ -164,7 +173,7 @@
             <span class="list-row__icon">@(rule.LiabilityId is not null ? "🏦" : Categories.IconFor(rule.CategoryId))</span>
             <div class="list-row__body">
                 <strong>@name</strong>
-                <span class="list-row__meta">@Money.FormatSigned(rule.AmountMinor, rule.Currency, rule.Type) · @T.ScheduleLabel(rule.Pattern, rule.StartDate)</span>
+                <span class="list-row__meta">@Money.FormatSigned(rule.AmountMinor, rule.Currency, rule.Type) · @T.ScheduleLabel(rule.Pattern, rule.StartDate, rule.Interval)</span>
                 <span class="list-row__meta">@Describe(rule)</span>
             </div>
             <button type="button" class="btn-icon-textless" title="@T.Edit" @onclick="() => StartEdit(rule)">✏️</button>

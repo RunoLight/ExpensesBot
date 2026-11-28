@@ -183,6 +183,11 @@ public sealed class ExpensesApiClient(HttpClient http)
     public Task<byte[]> ExportCsvAsync(CancellationToken ct = default) =>
         http.GetByteArrayAsync("api/v1/transactions/export", ct);
 
+    /// <summary>End-of-day balances of an account; the last 90 days without dates, one day with from = to.</summary>
+    public async Task<AccountHistoryDto?> GetAccountHistoryAsync(long id, DateOnly? from = null, DateOnly? to = null, CancellationToken ct = default) =>
+        await GetAsync<AccountHistoryDto>($"api/v1/accounts/{id}/history" +
+            (from is { } f ? $"?from={f:yyyy-MM-dd}&to={(to ?? f):yyyy-MM-dd}" : ""), ct);
+
     // Capital: assets, debts, net worth
 
     public async Task<CapitalDto> GetCapitalAsync(string currency, long? walletId, CancellationToken ct = default) =>
@@ -297,7 +302,8 @@ public sealed class ExpensesApiClient(HttpClient http)
             StartDate = form.Start,
             form.MaxOccurrences,
             EndDate = form.EndDateOnly,
-            form.AccountId
+            form.AccountId,
+            Interval = Math.Max(1, form.Interval)
         }, ct);
 
     public Task<RecurringTransactionDto> UpdateRecurringTransactionAsync(
@@ -320,7 +326,8 @@ public sealed class ExpensesApiClient(HttpClient http)
             form.MaxOccurrences,
             EndDate = form.EndDateOnly,
             // 0 takes the account away; null would keep it.
-            AccountId = form.AccountId ?? 0
+            AccountId = form.AccountId ?? 0,
+            Interval = Math.Max(1, form.Interval)
         }, ct);
 
     public Task ExecuteRecurringTransactionAsync(long id, CancellationToken ct = default) =>

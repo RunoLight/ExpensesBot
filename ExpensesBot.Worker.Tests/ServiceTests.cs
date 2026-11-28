@@ -46,6 +46,18 @@ public class RecurrenceScheduleTests
     }
 
     [Fact]
+    public void Quarterly_SkipsTwoMonthsBetweenPayments()
+    {
+        var start = D(2026, 1, 31);
+
+        PaymentSchedule.Occurrence(RecurrencePattern.Monthly, start, 1, 3).Should().Be(D(2026, 4, 30));
+        PaymentSchedule.After(RecurrencePattern.Monthly, start, D(2026, 4, 30), 3).Should().Be(D(2026, 7, 31));
+        PaymentSchedule.FirstOnOrAfter(RecurrencePattern.Monthly, start, D(2026, 5, 1), 3).Should().Be(D(2026, 7, 31));
+        PaymentSchedule.LastDate(RecurrencePattern.Monthly, start, 4, null, 3).Should().Be(D(2026, 10, 31));
+        PaymentSchedule.Remaining(RecurrencePattern.Monthly, start, D(2026, 7, 31), 4, null, 3).Should().Be(2);
+    }
+
+    [Fact]
     public void EndDate_EndsOnTheLastPaymentBeforeIt() =>
         PaymentSchedule.LastDate(RecurrencePattern.Monthly, D(2026, 1, 20), null, D(2026, 6, 10)).Should().Be(D(2026, 5, 20));
 

@@ -77,3 +77,8 @@ public sealed record AccountReconcile(long AccountId, long BalanceMinor);
 
 /// <summary>Changes to an account from its edit form.</summary>
 public sealed record AccountUpdate(long AccountId, AccountForm Form);
+
+/// <summary>An account's balance at the end of each day of a period, in its own currency.</summary>
+public sealed record AccountHistoryDto(long AccountId, string Currency, List<AccountBalancePointDto> Days, long MinMinor, long MaxMinor);
+
+public sealed record AccountBalancePointDto(DateOnly Date, long BalanceMinor);

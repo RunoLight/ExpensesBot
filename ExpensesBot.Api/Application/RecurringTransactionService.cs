@@ -60,7 +60,11 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
         var today = Today;
 
         // Without a date the first payment comes one period from now, as before dates could be picked.
-        var start = request.StartDate ?? PaymentSchedule.Occurrence(pattern, today, 1);
+        if (request.Interval is < 1 or > PaymentSchedule.MaxInterval)
+            return Error.Validation(t => t.RecurringIntervalInvalid(PaymentSchedule.MaxInterval));
+
+        var every = request.Interval;
+        var start = request.StartDate ?? PaymentSchedule.Occurrence(pattern, today, 1, every);
 
         if (ValidateEnd(start, request.MaxOccurrences, request.EndDate) is { } endError)
             return endError;
@@ -80,7 +84,8 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
             Type = (TransactionType)request.Type,
             StartDate = start,
             // A first date in the past isn't recorded backwards: the schedule starts from today.
-            NextRunDate = PaymentSchedule.FirstOnOrAfter(pattern, start, today),
+            Interval = every,
+            NextRunDate = PaymentSchedule.FirstOnOrAfter(pattern, start, today, every),
             MaxOccurrences = request.MaxOccurrences,
             EndDate = request.EndDate,
             AccountId = request.AccountId,
@@ -89,7 +94,7 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
         };
 
         // Payments before today count as made, so "30 payments" started a year ago has 18 left.
-        recurring.TimesExecuted = PaymentSchedule.IndexOf(pattern, start, recurring.NextRunDate);
+        recurring.TimesExecuted = PaymentSchedule.IndexOf(pattern, start, recurring.NextRunDate, every);
         if (PaymentSchedule.HasEnded(recurring))
             recurring.IsActive = false;
 
@@ -163,6 +168,10 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
             _ => ((int?)null, (DateOnly?)null)
         };
 
+        var every = request.Interval ?? recurring.Interval;
+        if (every is < 1 or > PaymentSchedule.MaxInterval)
+            return Error.Validation(t => t.RecurringIntervalInvalid(PaymentSchedule.MaxInterval));
+
         var start = request.StartDate ?? recurring.StartDate;
         if (ValidateEnd(start, maxOccurrences, endDate) is { } endError)
             return endError;
@@ -176,7 +185,7 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
         }
 
         // A new day or frequency: the next payment is the first one of the new schedule that is still ahead.
-        if (start != recurring.StartDate || pattern != recurring.Pattern)
+        if (start != recurring.StartDate || pattern != recurring.Pattern || every != recurring.Interval)
         {
             var lastRun = recurring.LastExecutedAtUtc > DateTime.MinValue
                 ? DateOnly.FromDateTime(recurring.LastExecutedAtUtc).AddDays(1)
@@ -184,7 +193,8 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
             var from = Today > lastRun ? Today : lastRun;
             recurring.StartDate = start;
             recurring.Pattern = pattern;
-            recurring.NextRunDate = PaymentSchedule.FirstOnOrAfter(pattern, start, from);
+            recurring.Interval = every;
+            recurring.NextRunDate = PaymentSchedule.FirstOnOrAfter(pattern, start, from, every);
         }
 
         recurring.MaxOccurrences = maxOccurrences;
@@ -297,7 +307,7 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
             r.NextRunDate,
             r.MaxOccurrences,
             r.EndDate,
-            PaymentSchedule.LastDate(r.Pattern, r.StartDate, r.MaxOccurrences, r.EndDate),
+            PaymentSchedule.LastDate(r.Pattern, r.StartDate, r.MaxOccurrences, r.EndDate, r.Interval),
             r.IsActive ? RemainingOf(r) : 0,
             r.TimesExecuted,
             r.LastExecutedAtUtc,
@@ -306,12 +316,13 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
             (ContractTransactionType)r.Type,
             r.WalletId,
             r.AccountId,
-            r.LiabilityId);
+            r.LiabilityId,
+            r.Interval);
 
     /// <summary>Payments left: by the schedule's last date, and never more than the count allows.</summary>
     private static int? RemainingOf(RecurringTransaction r)
     {
-        var bySchedule = PaymentSchedule.Remaining(r.Pattern, r.StartDate, r.NextRunDate, r.MaxOccurrences, r.EndDate);
+        var bySchedule = PaymentSchedule.Remaining(r.Pattern, r.StartDate, r.NextRunDate, r.MaxOccurrences, r.EndDate, r.Interval);
         return r.MaxOccurrences is { } max && bySchedule is { } left ? Math.Min(left, Math.Max(0, max - r.TimesExecuted)) : bySchedule;
     }
 }

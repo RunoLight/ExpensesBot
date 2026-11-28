@@ -1,5 +1,12 @@
 namespace ExpensesBot.Api.Contracts.Accounts;
 
+/// <summary>An account's balance at the end of each day of a period, in its own currency.</summary>
+/// <param name="MinMinor">The lowest end-of-day balance in the period.</param>
+/// <param name="MaxMinor">The highest.</param>
+public sealed record AccountHistoryResponse(long AccountId, string Currency, IReadOnlyList<AccountBalancePoint> Days, long MinMinor, long MaxMinor);
+
+public sealed record AccountBalancePoint(DateOnly Date, long BalanceMinor);
+
 /// <param name="Kind">"cash", "card", "deposit" or "other".</param>
 /// <param name="BalanceMinor">Now, in the account's currency.</param>
 /// <param name="DisplayBalanceMinor">The same, converted into the display currency at today's rate.</param>

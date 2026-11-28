@@ -53,6 +53,8 @@ public sealed class BotText
         "/report — summary for 7 days\n" +
         "/undo — delete the latest entry\n" +
         "/wallet — personal or shared: where new entries go\n" +
+        "/account — which account new entries come from\n" +
+        "/reserves — what to set aside for rare payments\n" +
         "/capital — net worth, assets and debts\n" +
         "/reconcile — check balances and plans against reality\n" +
         "/idea — suggest an idea or report a problem\n" +
@@ -65,6 +67,8 @@ public sealed class BotText
         "/report — сводка за 7 дней\n" +
         "/undo — удалить последнюю запись\n" +
         "/wallet — лично или в общий кошелёк: куда записывать\n" +
+        "/account — с какого счёта записывать\n" +
+        "/reserves — сколько отложить на редкие платежи\n" +
         "/capital — капитал, активы и долги\n" +
         "/reconcile — сверить балансы и планы с реальностью\n" +
         "/idea — предложить идею или сообщить о проблеме\n" +
@@ -211,6 +215,32 @@ public sealed class BotText
     public string DefaultWalletPrompt(string current) => Pick(
         $"Where should new entries go? Now: {current}.\n\nFor one entry, start or end the message with “personal” or “shared”: «personal 500 coffee».",
         $"Куда записывать новые операции? Сейчас: {current}.\n\nДля одной записи начните или закончите сообщение словом «лично» или «общее»: «лично 500 кофе».");
+
+    // Accounts and reserves in the bot
+
+    public string AccountButton => Pick("💳 Account", "💳 Счёт");
+    public string NoAccountButton => Pick("No account", "Без счёта");
+    public string PickAccount => Pick("Which account was it?", "С какого счёта?");
+    public string AccountUnavailable => Pick("That account isn't available any more.", "Этот счёт больше недоступен.");
+    public string NoAccountsYet => Pick(
+        "You have no accounts yet. Add your cards and cash in the app — then entries can be recorded to them.",
+        "Счетов пока нет. Добавьте карты и наличные в приложении — тогда записи можно будет привязывать к ним.");
+    public string AccountsButton => Pick("💳 Open accounts", "💳 Открыть счета");
+    public string DefaultAccountPrompt => Pick("Which account do new entries come from?", "С какого счёта записывать новые операции?");
+    public string DefaultAccountSet(string? name) => name is null
+        ? Pick("New entries won't be tied to an account.", "Новые операции не будут привязаны к счёту.")
+        : Pick($"New entries come from 💳 {name}.", $"Новые операции — со счёта 💳 {name}.");
+
+    public string ReservesTitle => Pick("🗓 Reserves for rare payments:", "🗓 Резервы на редкие платежи:");
+    public string ReserveLine(string name, string saved, string amount, string currency, DateTime due, string? thisMonth) =>
+        Pick($"• {name}: {saved} of {amount} {currency}, due {Date(due)}" + (thisMonth is null ? " ✅" : $" — set aside {thisMonth} this month"),
+            $"• {name}: {saved} из {amount} {currency}, к {Date(due)}" + (thisMonth is null ? " ✅" : $" — отложить {thisMonth} в этом месяце"));
+    public string SetAsideButton(string name, string amount, string currency) =>
+        Pick($"✅ Set aside {amount} {currency}: {name}", $"✅ Отложил {amount} {currency}: {name}");
+    public string NoReservesYet => Pick(
+        "No reserves yet. Add insurance, a car service or a new laptop in the app's Planning — it will say how much to set aside each month.",
+        "Резервов пока нет. Добавьте страховку, ТО или новый ноутбук в «Планировании» приложения — оно подскажет, сколько откладывать в месяц.");
+    public string ReservesButton => Pick("🗓 Open planning", "🗓 Открыть планирование");
 
     public string NoWalletsYet => Pick(
         "Everything you record is personal: you have no shared wallets yet. Create one in the app and send the invite to your partner.",

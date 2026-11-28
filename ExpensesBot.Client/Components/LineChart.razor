@@ -1,0 +1,43 @@
+@using System.Globalization
+@* A balance over time as a line with its lowest and highest values; hovering a point shows its day and value. *@
+<figure class="line-chart">
+    <svg viewBox="0 0 @Width @Height" preserveAspectRatio="none" role="img" aria-label="@Label">
+        @if (Min < 0 && Max > 0)
+        {
+            <line x1="0" x2="@Width" y1="@F(Y(0))" y2="@F(Y(0))" class="month-bars__zero" />
+        }
+        <polyline points="@Points" class="line-chart__line" />
+        @for (var i = 0; i < Values.Count; i++)
+        {
+            var (date, value) = Values[i];
+            <rect x="@F(X(i) - Step / 2)" y="0" width="@F(Math.Max(Step, 1))" height="@Height" class="daily-bars__hit">
+                <title>@T.Date(date.ToDateTime(TimeOnly.MinValue)): @Money.Format(value) @Currency</title>
+            </rect>
+        }
+    </svg>
+    <div class="daily-bars__axis muted">
+        <span>@(Values.Count > 0 ? T.Date(Values[0].Date.ToDateTime(TimeOnly.MinValue)) : "")</span>
+        <span>@T.MinMax(Money.Format(Min), Money.Format(Max), Currency)</span>
+        <span>@(Values.Count > 0 ? T.Date(Values[^1].Date.ToDateTime(TimeOnly.MinValue)) : "")</span>
+    </div>
+</figure>
+
+@code {
+    private const double Width = 300;
+    private const double Height = 70;
+
+    [CascadingParameter] public UiText T { get; set; } = UiText.En;
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string Currency { get; set; } = "";
+    [Parameter] public IReadOnlyList<(DateOnly Date, long Value)> Values { get; set; } = [];
+
+    private long Min => Values.Count == 0 ? 0 : Values.Min(v => v.Value);
+    private long Max => Values.Count == 0 ? 0 : Values.Max(v => v.Value);
+    private double Step => Values.Count <= 1 ? Width : Width / (Values.Count - 1);
+    private double X(int i) => Values.Count <= 1 ? Width / 2 : i * Step;
+    private double Y(long value) => Max == Min ? Height / 2 : 2 + (Max - value) * (Height - 4) / (double)(Max - Min);
+
+    private string Points => string.Join(" ", Values.Select((v, i) => $"{F(X(i))},{F(Y(v.Value))}"));
+
+    private static string F(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+}

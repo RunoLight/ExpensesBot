@@ -42,6 +42,9 @@ public sealed class RecurringTransaction
     /// </summary>
     public DateOnly StartDate { get; set; }
 
+    /// <summary>Records every this many periods: 3 with <see cref="Pattern"/> Monthly is once a quarter.</summary>
+    public int Interval { get; set; } = 1;
+
     /// <summary>The date it records on next (see <see cref="PaymentSchedule"/>).</summary>
     public DateOnly NextRunDate { get; set; }
 

@@ -16,7 +16,7 @@ Built with .NET 10, ASP.NET Core Minimal APIs and EF Core.
 - **Budgets** per category or overall, every month or for your own dates, with a Telegram alert at 90%.
 - **Savings goals** with contributions and progress.
 - **Reserves for rare payments** (sinking funds): insurance once a year, a car service, a laptop every three years — how much to put aside this month, what is set aside, an optional savings account the money moves into, “Paid” records the expense and moves the due date on, and a reminder a month before.
-- **Regular payments and income** — rent on the 5th, insurance every 1 March, a loan's 30 payments: the first date fixes the day, a rule ends after a number of payments or on a date, records to an account, and catches up on its own day if the Worker was down; paying early keeps the next payment on its day.
+- **Regular payments and income** — rent on the 5th, water every 3 months, insurance every 1 March, a loan's 30 payments: the first date fixes the day, a rule ends after a number of payments or on a date, records to an account, and catches up on its own day if the Worker was down; paying early keeps the next payment on its day.
 - **Capital** — assets (a flat, a car, investments) with a history of valuations, debts (mortgage, loans, cards) with rate, schedule and early repayment that shortens the term or lowers the payment; a debt's payment is a regular payment that lowers its balance. Net worth (accounts + assets − debts) is kept month by month, per book (yours or a wallet's).
 - **Reconciliation** — one screen in the app to bring every number back in line with reality: balances from the bank, money not in any account yet, what assets are worth, what is still owed, reserve and regular payment amounts, budget limits. Only what changed is saved, all of it in one transaction.
 - **Reports** — income, spending and the share kept month by month, where the money goes, this month's budgets against spending, the net worth's history and structure by kind and currency, and the balance expected over the next 12 months (the plan plus the usual spending outside it), with how many months the money would last.
@@ -192,7 +192,7 @@ All files are in [`deploy/raspberrypi`](deploy/raspberrypi): they are copied to 
 4. Deploy the client (the `Deploy` workflow publishes it to GitHub Pages) and register that URL with @BotFather (`/newapp` or the bot's menu button).
 5. Send `/start` to the bot.
 
-Bot commands: `/start`, `/menu`, `/expenses` (open the app), `/report` (last 7 days), `/capital` and `/reconcile` (open those screens of the app), `/undo` (delete the latest entry after a confirmation), `/language` (switch between English and Russian; `/language ru` or `/language en` picks one), or just send an amount with an optional note (`1500 coffee`, `+50000 salary`, `20$ taxi`, `700 руб метро`).
+Bot commands: `/start`, `/menu`, `/expenses` (open the app), `/report` (last 7 days), `/capital` and `/reconcile` (open those screens of the app), `/account` (which account new entries come from; a “💳 Account” button under an entry changes its account), `/reserves` (this month's set-asides, with a button to mark each one done), `/undo` (delete the latest entry after a confirmation), `/language` (switch between English and Russian; `/language ru` or `/language en` picks one), or just send an amount with an optional note (`1500 coffee`, `+50000 salary`, `20$ taxi`, `700 руб метро`).
 
 ## Tests
 
@@ -228,7 +228,7 @@ GitHub Actions runs build and tests on every push and pull request (`.github/wor
 | GET/POST/DELETE | `/api/v1/profile/tokens[/{id}]` | Personal access tokens (MCP, scripts) — only from the Mini App, never with a token |
 | POST | `/mcp` | MCP server (Streamable HTTP, stateless): ~30 tools over the same services, `Authorization: Bearer eb_…` |
 | GET/POST/PUT/DELETE | `/api/v1/tags[/{id}]` | Tags |
-| GET/POST/PUT/DELETE | `/api/v1/accounts[/{id}]`, `POST /{id}/reconcile` | Accounts (cash, card, deposit) with balances in their currency and converted at today's rate, personal or a wallet's; reconciling records the difference as a correction |
+| GET/POST/PUT/DELETE | `/api/v1/accounts[/{id}]`, `POST /{id}/reconcile`, `GET /{id}/history?from=&to=` | Accounts (cash, card, deposit) with balances in their currency and converted at today's rate, personal or a wallet's; reconciling records the difference as a correction; the balance at the end of each day |
 | GET/POST/DELETE | `/api/v1/transfers[/{id}]` | Money moving between accounts, including currency exchange with two amounts |
 | GET/PUT/DELETE | `/api/v1/profile`, `/display-currency`, `/entry-currency`, `/default-wallet`, `/default-account`, `/wallet-alerts`, `/reports`, `/language` | Profile, which reports the bot sends (weekly, monthly), display and entry currencies (`/currency` sets both, for older clients), where new entries go and which account they're paid from, messages about other members' entries (`each`/`digest`/`off`), language (`en`/`ru`), account deletion |
 | POST | `/api/v1/feedback` | An idea or problem report (10 per user per day); the Worker forwards it to `Telegram:AdminChatId` |

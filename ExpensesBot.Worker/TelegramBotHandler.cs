@@ -200,6 +200,16 @@ public sealed class TelegramBotHandler(
                 await SendStatsAsync(botToken, t, chatId.Value, ct);
                 return true;
 
+            case "/account" or "/счёт" or "/счет":
+                if (telegramUserId.HasValue)
+                    await ShowDefaultAccountChoiceAsync(botToken, t, chatId.Value, telegramUserId.Value, firstName, languageCode, ct);
+                return true;
+
+            case "/reserves":
+                if (telegramUserId.HasValue)
+                    await ShowReservesAsync(botToken, t, chatId.Value, null, telegramUserId.Value, firstName, languageCode, ct);
+                return true;
+
             case "/wallet":
                 if (telegramUserId.HasValue)
                     await ShowWalletChoiceAsync(botToken, t, chatId.Value, telegramUserId.Value, firstName, languageCode, ct);
@@ -373,6 +383,30 @@ public sealed class TelegramBotHandler(
             if (telegramUserId is not null && TryParseMoveCallback(data, out var moveId, out var moveTo))
             {
                 await MoveTransactionAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, moveId, moveTo, ct);
+                return true;
+            }
+
+            if (telegramUserId is not null && BotAccounts.TryParsePick(data, out var pickFor))
+            {
+                await ShowAccountPickerAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, pickFor, ct);
+                return true;
+            }
+
+            if (telegramUserId is not null && BotAccounts.TryParseSet(data, out var setFor, out var setAccount))
+            {
+                await SetEntryAccountAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, setFor, setAccount, ct);
+                return true;
+            }
+
+            if (telegramUserId is not null && BotAccounts.TryParseDefault(data, out var defaultAccount))
+            {
+                await SetDefaultAccountAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, firstName, languageCode, defaultAccount, ct);
+                return true;
+            }
+
+            if (telegramUserId is not null && BotAccounts.TryParseSetAside(data, out var reserveId))
+            {
+                await SetAsideFromBotAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, firstName, languageCode, reserveId, ct);
                 return true;
             }
 
@@ -921,6 +955,10 @@ public sealed class TelegramBotHandler(
 
         var buttons = new List<object> { new { text = t.UndoButton, callback_data = BotUndo.BuildCallback(transaction.Id) } };
 
+        // With more than one account to choose from, the entry's account can be changed here too.
+        if (await BotAccounts.UsableAsync(db, userId, transaction.WalletId, ct) is { Count: > 1 })
+            buttons.Add(new { text = t.AccountButton, callback_data = BotAccounts.Pick(transaction.Id) });
+
         if (current is not null)
         {
             buttons.Add(new { text = t.MoveToPersonalButton, callback_data = BuildMoveCallback(transaction.Id, null) });
@@ -979,6 +1017,191 @@ public sealed class TelegramBotHandler(
             await EditMessageAsync(botToken, chatId, id2, text, keyboard, ct);
         else
             await SendMessageAsync(botToken, chatId, text, keyboard, ct);
+    }
+
+    /// <summary>"💳 Account" under a recorded entry: the accounts of its book as buttons.</summary>
+    private async Task ShowAccountPickerAsync(
+        string botToken, BotText t, long chatId, long? messageId, long telegramUserId, long transactionId, CancellationToken ct)
+    {
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+
+        var transaction = await db.Transactions.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == transactionId && x.User.TelegramUserId == telegramUserId, ct);
+        if (transaction is null)
+        {
+            await EditOrSendAsync(botToken, chatId, messageId, t.AlreadyDeleted, ct);
+            return;
+        }
+
+        var accounts = await BotAccounts.UsableAsync(db, transaction.UserId, transaction.WalletId, ct);
+        string Mark(bool selected) => selected ? "✅ " : "";
+
+        var rows = accounts
+            .Select(a => new object[] { new { text = $"{Mark(a.Id == transaction.AccountId)}{BotAccounts.Icon(a.Kind)} {a.Name} ({a.Currency})", callback_data = BotAccounts.Set(transactionId, a.Id) } })
+            .Append(new object[] { new { text = Mark(transaction.AccountId is null) + t.NoAccountButton, callback_data = BotAccounts.Set(transactionId, null) } })
+            .ToArray();
+
+        if (messageId is { } id)
+            await CallTelegramAsync(botToken, "editMessageReplyMarkup",
+                new { chat_id = chatId, message_id = id, reply_markup = new { inline_keyboard = rows } }, ct);
+        else
+            await SendMessageAsync(botToken, chatId, t.PickAccount, new { inline_keyboard = rows }, ct);
+    }
+
+    private async Task SetEntryAccountAsync(
+        string botToken, BotText t, long chatId, long? messageId, long telegramUserId, long transactionId, long? accountId, CancellationToken ct)
+    {
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+
+        var transaction = await db.Transactions
+            .Include(x => x.Category)
+            .FirstOrDefaultAsync(x => x.Id == transactionId && x.User.TelegramUserId == telegramUserId, ct);
+        if (transaction is null)
+        {
+            await EditOrSendAsync(botToken, chatId, messageId, t.AlreadyDeleted, ct);
+            return;
+        }
+
+        if (accountId is { } id && !(await BotAccounts.UsableAsync(db, transaction.UserId, transaction.WalletId, ct)).Any(a => a.Id == id))
+        {
+            await SendMessageAsync(botToken, chatId, t.AccountUnavailable, null, ct);
+            return;
+        }
+
+        transaction.AccountId = accountId;
+        await db.SaveChangesAsync(ct);
+
+        var category = transaction.Category is { } c ? $"{c.Icon} {c.Name}" : null;
+        var (text, keyboard) = await DescribeRecordedAsync(t, transaction.UserId, transaction, category, ct);
+        if (messageId is { } message)
+            await EditMessageAsync(botToken, chatId, message, text, keyboard, ct);
+        else
+            await SendMessageAsync(botToken, chatId, text, keyboard, ct);
+    }
+
+    /// <summary>/account: which account new entries from the bot are paid from.</summary>
+    private async Task ShowDefaultAccountChoiceAsync(
+        string botToken, BotText t, long chatId, long telegramUserId, string? firstName, string? languageCode, CancellationToken ct)
+    {
+        var user = await GetOrCreateUserAsync(telegramUserId, firstName, languageCode, ct);
+
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+
+        var accounts = await BotAccounts.UsableAsync(db, user.Id, null, ct, includeWallets: true);
+        if (accounts.Count == 0)
+        {
+            await SendWebAppMessageAsync(botToken, chatId, t.NoAccountsYet, t.AccountsButton, WebAppUrl, ct);
+            return;
+        }
+
+        var current = await db.Users.Where(u => u.Id == user.Id).Select(u => u.DefaultAccountId).FirstAsync(ct);
+        string Mark(bool selected) => selected ? "✅ " : "";
+
+        var rows = accounts
+            .Select(a => new object[] { new { text = $"{Mark(a.Id == current)}{BotAccounts.Icon(a.Kind)} {a.Name} ({a.Currency})", callback_data = BotAccounts.Default(a.Id) } })
+            .Append(new object[] { new { text = Mark(current is null) + t.NoAccountButton, callback_data = BotAccounts.Default(null) } })
+            .ToArray();
+
+        await SendMessageAsync(botToken, chatId, t.DefaultAccountPrompt, new { inline_keyboard = rows }, ct);
+    }
+
+    private async Task SetDefaultAccountAsync(
+        string botToken, BotText t, long chatId, long? messageId, long telegramUserId, string? firstName, string? languageCode,
+        long? accountId, CancellationToken ct)
+    {
+        var user = await GetOrCreateUserAsync(telegramUserId, firstName, languageCode, ct);
+
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+
+        var account = accountId is { } id
+            ? (await BotAccounts.UsableAsync(db, user.Id, null, ct, includeWallets: true)).FirstOrDefault(a => a.Id == id)
+            : null;
+        if (accountId is not null && account is null)
+        {
+            await SendMessageAsync(botToken, chatId, t.AccountUnavailable, null, ct);
+            return;
+        }
+
+        await db.Users.Where(u => u.Id == user.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.DefaultAccountId, accountId), ct);
+        await EditOrSendAsync(botToken, chatId, messageId, t.DefaultAccountSet(account?.Name), ct);
+    }
+
+    /// <summary>
+    /// /reserves: what each reserve asks to set aside this month, with a button that records it
+    /// as set aside (money moving into a savings account is done in the app).
+    /// </summary>
+    private async Task ShowReservesAsync(
+        string botToken, BotText t, long chatId, long? messageId, long telegramUserId, string? firstName, string? languageCode, CancellationToken ct)
+    {
+        var user = await GetOrCreateUserAsync(telegramUserId, firstName, languageCode, ct);
+
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var reserves = await db.Reserves.AsNoTracking()
+            .Where(r => (r.WalletId == null && r.UserId == user.Id) ||
+                        (r.WalletId != null && db.WalletMembers.Any(m => m.WalletId == r.WalletId && m.UserId == user.Id)))
+            .OrderBy(r => r.NextDueDate)
+            .ToListAsync(ct);
+
+        if (reserves.Count == 0)
+        {
+            await SendWebAppMessageAsync(botToken, chatId, t.NoReservesYet, t.ReservesButton, WebAppUrl, ct);
+            return;
+        }
+
+        var lines = new List<string> { t.ReservesTitle };
+        var buttons = new List<object[]>();
+        foreach (var r in reserves)
+        {
+            var plan = ReservePlan.For(r.AmountMinor, r.SavedMinor, r.IntervalMonths, r.NextDueDate, today);
+            lines.Add(t.ReserveLine(r.Name, FormatAmount(r.SavedMinor / 100m), FormatAmount(r.AmountMinor / 100m), r.Currency,
+                r.NextDueDate.ToDateTime(TimeOnly.MinValue), plan.MonthlyNow > 0 ? FormatAmount(plan.MonthlyNow / 100m) : null));
+            if (plan.MonthlyNow > 0)
+                buttons.Add([new { text = t.SetAsideButton(r.Name, FormatAmount(plan.MonthlyNow / 100m), r.Currency), callback_data = BotAccounts.SetAside(r.Id) }]);
+        }
+
+        var keyboard = buttons.Count > 0 ? new { inline_keyboard = buttons.ToArray() } : null;
+        if (messageId is { } id)
+            await EditMessageAsync(botToken, chatId, id, string.Join("\n", lines), keyboard ?? (object)new { inline_keyboard = Array.Empty<object[]>() }, ct);
+        else
+            await SendMessageAsync(botToken, chatId, string.Join("\n", lines), keyboard, ct);
+    }
+
+    /// <summary>"Set aside 2 500" under /reserves: this month's share counts as set aside.</summary>
+    private async Task SetAsideFromBotAsync(
+        string botToken, BotText t, long chatId, long? messageId, long telegramUserId, string? firstName, string? languageCode,
+        long reserveId, CancellationToken ct)
+    {
+        var user = await GetOrCreateUserAsync(telegramUserId, firstName, languageCode, ct);
+
+        await using (var scope = serviceProvider.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+            var reserve = await db.Reserves.FirstOrDefaultAsync(r => r.Id == reserveId &&
+                ((r.WalletId == null && r.UserId == user.Id) ||
+                 (r.WalletId != null && db.WalletMembers.Any(m => m.WalletId == r.WalletId && m.UserId == user.Id))), ct);
+            if (reserve is null)
+            {
+                await SendMessageAsync(botToken, chatId, t.AlreadyDeleted, null, ct);
+                return;
+            }
+
+            var plan = ReservePlan.For(reserve.AmountMinor, reserve.SavedMinor, reserve.IntervalMonths, reserve.NextDueDate,
+                DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
+            if (plan.MonthlyNow > 0)
+            {
+                reserve.SavedMinor += plan.MonthlyNow;
+                await db.SaveChangesAsync(ct);
+            }
+        }
+
+        await ShowReservesAsync(botToken, t, chatId, messageId, telegramUserId, firstName, languageCode, ct);
     }
 
     /// <summary>/wallet: personal or one of the user's shared wallets as the default for new entries.</summary>

@@ -77,3 +77,38 @@ public sealed class ReconciliationTests : IDisposable
 
     public void Dispose() => _database.Dispose();
 }
+
+public sealed class AccountHistoryTests : IDisposable
+{
+    private static readonly DateTime Now = new(2026, 11, 28, 9, 0, 0, DateTimeKind.Utc);
+    private readonly TestDatabase _database = new();
+
+    [Fact]
+    public async Task BalanceByDay_CountsEntriesAndTransfersUpToEachDay()
+    {
+        var user = await _database.AddUserAsync();
+        var card = new Account { UserId = user.Id, Name = "Card", Currency = "AMD", OpeningBalanceMinor = 100_000_00, CreatedAtUtc = Now };
+        var cash = new Account { UserId = user.Id, Name = "Cash", Currency = "AMD", CreatedAtUtc = Now };
+        await _database.AddAsync(card, cash);
+        await _database.AddAsync(
+            new Transaction { UserId = user.Id, AccountId = card.Id, Type = TransactionType.Expense, AmountMinor = 10_000_00, Currency = "AMD", OccurredAtUtc = new DateTime(2026, 11, 20, 10, 0, 0, DateTimeKind.Utc) },
+            new Transfer { UserId = user.Id, FromAccountId = card.Id, ToAccountId = cash.Id, FromAmountMinor = 20_000_00, ToAmountMinor = 20_000_00, OccurredAtUtc = new DateTime(2026, 11, 25, 10, 0, 0, DateTimeKind.Utc), CreatedAtUtc = Now });
+
+        await using var db = _database.CreateContext();
+        var clock = new FixedTimeProvider(Now);
+        var service = new AccountService(db, new ExchangeRateProvider(db, clock), clock);
+
+        var history = (await service.GetHistoryAsync(user.Id, card.Id, new DateOnly(2026, 11, 19), new DateOnly(2026, 11, 26), default)).Value!;
+
+        history.Days.Should().HaveCount(8);
+        history.Days[0].BalanceMinor.Should().Be(100_000_00);
+        history.Days[1].BalanceMinor.Should().Be(90_000_00, "the 20th's expense");
+        history.Days[^1].BalanceMinor.Should().Be(70_000_00, "the 25th's transfer out");
+        history.MinMinor.Should().Be(70_000_00);
+
+        var oneDay = (await service.GetHistoryAsync(user.Id, card.Id, new DateOnly(2026, 11, 21), new DateOnly(2026, 11, 21), default)).Value!;
+        oneDay.Days.Should().ContainSingle().Which.BalanceMinor.Should().Be(90_000_00);
+    }
+
+    public void Dispose() => _database.Dispose();
+}

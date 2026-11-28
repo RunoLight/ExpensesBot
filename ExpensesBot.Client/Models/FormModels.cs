@@ -149,6 +149,9 @@ public sealed class RecurringTransactionForm
     public string Pattern { get; set; } = "Monthly";
     public TransactionType Type { get; set; } = TransactionType.Expense;
 
+    /// <summary>Every this many periods: 3 months is quarterly.</summary>
+    public int Interval { get; set; } = 1;
+
     /// <summary>The first payment: its day is the day of every payment (the 15th of each month).</summary>
     public DateTime StartDate { get; set; } = DateTime.Today.AddDays(1);
 
@@ -179,6 +182,7 @@ public sealed class RecurringTransactionForm
         Note = rule.Note,
         Pattern = rule.Pattern,
         Type = rule.Type,
+        Interval = rule.Interval,
         StartDate = rule.StartDate.ToDateTime(TimeOnly.MinValue),
         End = rule.MaxOccurrences is not null ? EndCount : rule.EndDate is not null ? EndDateMode : EndNever,
         Count = rule.MaxOccurrences ?? 12,

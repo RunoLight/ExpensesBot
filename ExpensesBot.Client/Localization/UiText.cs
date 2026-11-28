@@ -226,8 +226,24 @@ public sealed class UiText
     public string Paused => Pick("paused", "на паузе");
     public string PerMonthAbout(string amount) => Pick($"≈ {amount} a month", $"≈ {amount} в месяц");
 
-    /// <summary>"Monthly on the 15th" / "Ежемесячно, 15-го".</summary>
-    public string ScheduleLabel(string pattern, DateOnly start) => pattern switch
+    /// <summary>The label of "every N …" in the form.</summary>
+    public string EveryN(string pattern) => pattern switch
+    {
+        "Yearly" => Pick("Every N years", "Раз в N лет"),
+        "Weekly" => Pick("Every N weeks", "Раз в N недель"),
+        _ => Pick("Every N months", "Раз в N месяцев")
+    };
+
+    /// <summary>"Monthly on the 15th", "Every 3 months on the 15th" / "Ежемесячно, 15-го", "Раз в 3 мес., 15-го".</summary>
+    public string ScheduleLabel(string pattern, DateOnly start, int every = 1) => every > 1
+        ? pattern switch
+        {
+            "Monthly" => Pick($"Every {every} months on the {Ordinal(start.Day)}", $"Раз в {every} мес., {start.Day}-го"),
+            "Yearly" => Pick($"Every {every} years on {DayMonth(start.ToDateTime(TimeOnly.MinValue))}", $"Раз в {every} г., {DayMonth(start.ToDateTime(TimeOnly.MinValue))}"),
+            "Weekly" => Pick($"Every {every} weeks on {start.DayOfWeek}", $"Раз в {every} нед., {WeekdayRu(start.DayOfWeek)}"),
+            _ => PatternLabel(pattern)
+        }
+        : pattern switch
     {
         "Monthly" => Pick($"Monthly on the {Ordinal(start.Day)}", $"Ежемесячно, {start.Day}-го"),
         "Yearly" => Pick($"Yearly on {DayMonth(start.ToDateTime(TimeOnly.MinValue))}", $"Ежегодно, {DayMonth(start.ToDateTime(TimeOnly.MinValue))}"),
@@ -549,6 +565,10 @@ public sealed class UiText
     public string ConfirmRevokeToken(string name) => Pick($"Revoke “{name}”? Programs using it lose access at once.",
         $"Отозвать «{name}»? Программы с ним сразу потеряют доступ.");
     public string ErrorTokens => Pick("Couldn't change access tokens", "Не удалось изменить токены доступа");
+    public string ErrorLoadAccounts => Pick("Couldn't load the account's balances", "Не удалось загрузить остатки счёта");
+    public string BalanceHistory => Pick("Balance over time", "Остаток по дням");
+    public string BalanceOnDate => Pick("Balance at the end of", "Остаток на конец дня");
+    public string MinMax(string min, string max, string currency) => Pick($"{min} – {max} {currency}", $"{min} – {max} {currency}");
     public string Reports => Pick("Reports", "Отчёты");
     public string ReportPeriod => Pick("Period", "Период");
     public string MonthsShort(int months) => Pick($"{months} mo", $"{months} мес");

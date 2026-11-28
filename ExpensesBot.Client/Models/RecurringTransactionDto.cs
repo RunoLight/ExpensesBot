@@ -26,4 +26,5 @@ public sealed record RecurringTransactionDto(
     TransactionType Type = TransactionType.Expense,
     long? WalletId = null,
     long? AccountId = null,
-    long? LiabilityId = null);
+    long? LiabilityId = null,
+    int Interval = 1);

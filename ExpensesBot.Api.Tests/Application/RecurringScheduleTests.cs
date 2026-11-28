@@ -33,6 +33,24 @@ public sealed class RecurringScheduleTests : IDisposable
     }
 
     [Fact]
+    public async Task Quarterly_FourPayments_EndNineMonthsAfterTheFirst()
+    {
+        var user = await _database.AddUserAsync();
+        await using var db = _database.CreateContext();
+
+        var rule = (await Service(db).CreateAsync(user.Id, new CreateRecurringTransactionRequest(
+            9_000_00, "AMD", null, "Water", "Monthly", new DateOnly(2026, 12, 10), MaxOccurrences: 4, Interval: 3), default)).Value!;
+
+        rule.Interval.Should().Be(3);
+        rule.LastDate.Should().Be(new DateOnly(2027, 9, 10));
+        rule.RemainingOccurrences.Should().Be(4);
+
+        var invalid = await Service(db).CreateAsync(user.Id, new CreateRecurringTransactionRequest(
+            1_00, "AMD", null, null, "Monthly", Interval: 0), default);
+        invalid.Error!.Kind.Should().Be(ErrorKind.Validation);
+    }
+
+    [Fact]
     public async Task EndBeforeStart_IsRejected()
     {
         var user = await _database.AddUserAsync();
