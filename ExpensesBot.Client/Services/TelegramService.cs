@@ -21,6 +21,10 @@ public sealed class TelegramService(IJSRuntime js)
     public ValueTask ApplyThemeAsync(bool dark) =>
         js.InvokeVoidAsync("telegramApp.applyTheme", dark);
 
+    /// <summary>The demo's language ("en"/"ru") when the app was opened as the public demo; null otherwise.</summary>
+    public ValueTask<string?> GetDemoLanguageAsync() =>
+        js.InvokeAsync<string?>("telegramApp.getDemoLanguage");
+
     /// <summary>The user's Telegram interface language ("en", "ru", …); null outside Telegram.</summary>
     public ValueTask<string?> GetLanguageCodeAsync() =>
         js.InvokeAsync<string?>("telegramApp.getLanguageCode");

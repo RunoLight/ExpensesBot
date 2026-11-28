@@ -226,16 +226,16 @@
                         <strong>@asset.Name</strong>
                         @if (asset.Security is { } holding)
                         {
-                            <span class="list-row__meta">@T.HoldingLine(holding.Ticker, holding.Quantity.ToString("0.####"), holding.Price?.ToString("0.####"), asset.Currency)</span>
+                            <span class="list-row__meta capital__holding">@T.HoldingLine(holding.Ticker, holding.Quantity.ToString("0.####"), holding.Price?.ToString("0.####"), asset.Currency)</span>
                             @if (holding.CostMinor > 0 && holding.GainMinor != 0)
                             {
-                                <span class="list-row__meta @(holding.GainMinor > 0 ? "month-bars__up" : "month-bars__down")">
+                                <span class="list-row__meta capital__holding @(holding.GainMinor > 0 ? "month-bars__up" : "month-bars__down")">
                                     @T.Gain(holding.GainMinor > 0 ? "+" : "−", Money.Format(Math.Abs(holding.GainMinor)), holding.GainPercent is { } p ? Math.Abs(p).ToString("0.#") : null)
                                 </span>
                             }
                             @if (holding.NextPayoutDate is { } payoutDate && holding.NextPayoutMinor is { } payout)
                             {
-                                <span class="list-row__meta">💰 @T.NextPayout(holding.IsBond, payoutDate, Money.Format(payout), asset.Currency)</span>
+                                <span class="list-row__meta capital__holding">💰 @T.NextPayout(holding.IsBond, payoutDate, Money.Format(payout), asset.Currency)</span>
                             }
                         }
                         else

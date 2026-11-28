@@ -83,8 +83,10 @@ public static class ApiRateLimiting
     }
 
     /// <summary>Runs after authentication, so signed-in callers are limited per user.</summary>
+    /// <remarks>Visitors of the demo share one user, so they're limited by address instead.</remarks>
     private static string PartitionKey(HttpContext context) =>
-        context.User.FindFirstValue(ClaimTypes.NameIdentifier) is { } userId
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier) is { } userId &&
+        context.User.FindFirstValue(Authentication.TelegramAuthenticationDefaults.MethodClaim) != Authentication.DemoMode.Method
             ? $"user:{userId}"
             : $"ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
 }

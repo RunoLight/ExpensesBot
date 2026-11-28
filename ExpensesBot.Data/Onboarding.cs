@@ -35,17 +35,18 @@ public static class Onboarding
         return Steps.Select(s => (s, done[s])).ToList();
     }
 
-    /// <summary>How many users have done each step (and, first, how many signed up).</summary>
+    /// <summary>How many users have done each step (and, first, how many signed up); the demo's made-up users aren't counted.</summary>
     public static async Task<IReadOnlyList<(string Step, int Users)>> FunnelAsync(ExpensesDbContext db, CancellationToken ct)
     {
-        var users = await db.Users.CountAsync(ct);
-        var entry = await db.Transactions.Where(t => t.Source != TransactionSource.Recurring).Select(t => t.UserId).Distinct().CountAsync(ct);
-        var accounts = await db.Accounts.Select(a => a.UserId).Distinct().CountAsync(ct);
-        var plan = await db.Budgets.Select(b => b.UserId).Union(db.RecurringTransactions.Select(r => r.UserId)).Distinct().CountAsync(ct);
-        var capture = await db.ApiTokens.Select(t => t.UserId)
-            .Union(db.Transactions.Where(t => t.Source == TransactionSource.BankMessage || t.Source == TransactionSource.Voice).Select(t => t.UserId))
+        var demo = db.Users.Where(u => u.TelegramUserId < 0).Select(u => u.Id);
+        var users = await db.Users.CountAsync(u => u.TelegramUserId > 0, ct);
+        var entry = await db.Transactions.Where(x => !demo.Contains(x.UserId)).Where(t => t.Source != TransactionSource.Recurring).Select(t => t.UserId).Distinct().CountAsync(ct);
+        var accounts = await db.Accounts.Where(x => !demo.Contains(x.UserId)).Select(a => a.UserId).Distinct().CountAsync(ct);
+        var plan = await db.Budgets.Where(x => !demo.Contains(x.UserId)).Select(b => b.UserId).Union(db.RecurringTransactions.Where(x => !demo.Contains(x.UserId)).Select(r => r.UserId)).Distinct().CountAsync(ct);
+        var capture = await db.ApiTokens.Where(x => !demo.Contains(x.UserId)).Select(t => t.UserId)
+            .Union(db.Transactions.Where(x => !demo.Contains(x.UserId)).Where(t => t.Source == TransactionSource.BankMessage || t.Source == TransactionSource.Voice).Select(t => t.UserId))
             .Distinct().CountAsync(ct);
-        var capital = await db.Assets.Select(a => a.UserId).Union(db.Liabilities.Select(l => l.UserId)).Distinct().CountAsync(ct);
+        var capital = await db.Assets.Where(x => !demo.Contains(x.UserId)).Select(a => a.UserId).Union(db.Liabilities.Where(x => !demo.Contains(x.UserId)).Select(l => l.UserId)).Distinct().CountAsync(ct);
 
         return [("signup", users), (Entry, entry), (Accounts, accounts), (Plan, plan), (Capture, capture), (Capital, capital)];
     }

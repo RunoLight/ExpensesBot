@@ -8,6 +8,24 @@ Built with .NET 10, ASP.NET Core Minimal APIs and EF Core.
 
 > The Mini App and the bot speak English (the default) and Russian; the code and docs are in English.
 
+**[▶ Try the demo](https://runolight.github.io/ExpensesBot/?demo=en)** — the Mini App in a browser with a made-up household
+(half a year of entries, accounts in three currencies, a mortgage, a flat, shares by ticker), rebuilt every day and read-only.
+[In Russian](https://runolight.github.io/ExpensesBot/?demo=ru).
+
+![The Mini App: summary, accounts, capital, reports and planning](docs/screenshots/overview.png)
+
+<details>
+<summary>A tour of every tab (GIF) and full-size screenshots</summary>
+
+<img src="docs/screenshots/tour.gif" width="360" alt="A tour of the Mini App's tabs">
+
+| | | | |
+|---|---|---|---|
+| ![Home](docs/screenshots/home.png) | ![History](docs/screenshots/history.png) | ![Accounts](docs/screenshots/accounts.png) | ![Capital](docs/screenshots/capital.png) |
+| ![Charts](docs/screenshots/charts.png) | ![Reports](docs/screenshots/reports.png) | ![Planning](docs/screenshots/planning.png) | ![Manage](docs/screenshots/manage.png) |
+
+</details>
+
 ## What it does
 
 - **Record in two taps** — send `1500 кофе`, `+50000 зарплата` or `20$ такси` to the bot; it parses amount, currency, type and note, then offers category buttons with its best guess first.
@@ -18,12 +36,15 @@ Built with .NET 10, ASP.NET Core Minimal APIs and EF Core.
 - **Reserves for rare payments** (sinking funds): insurance once a year, a car service, a laptop every three years — how much to put aside this month, what is set aside, an optional savings account the money moves into, “Paid” records the expense and moves the due date on, and a reminder a month before.
 - **Regular payments and income** — rent on the 5th, water every 3 months, insurance every 1 March, a loan's 30 payments: the first date fixes the day, a rule ends after a number of payments or on a date, records to an account, and catches up on its own day if the Worker was down; paying early keeps the next payment on its day.
 - **Capital** — assets (a flat, a car, investments) with a history of valuations, debts (mortgage, loans, cards) with rate, schedule and early repayment that shortens the term or lowers the payment; a debt's payment is a regular payment that lowers its balance. Net worth (accounts + assets − debts) is kept month by month, per book (yours or a wallet's).
+- **Investments by ticker** — shares, bonds and funds from the Moscow Exchange (`SBER`, `SU26238RMFS4`, `TMOS`): the price comes from the exchange's public ISS API every hour, the holding shows units × price and the gain since bought; buying and selling keep the average cost and tell the realised result, money moves to or from an account; the next dividend or coupon is shown and announced a week before the record date, and a received one is recorded as income.
 - **Reconciliation** — one screen in the app to bring every number back in line with reality: balances from the bank, money not in any account yet, what assets are worth, what is still owed, reserve and regular payment amounts, budget limits. Only what changed is saved, all of it in one transaction.
 - **Reports** — income, spending and the share kept month by month, where the money goes, this month's budgets against spending, the net worth's history and structure by kind and currency, and the balance expected over the next 12 months (the plan plus the usual spending outside it), with how many months the money would last.
 - **MCP server** — Claude or any MCP client can do all of the above as you: `/mcp` (Streamable HTTP) with a personal access token made in the app.
 - **Shared wallets** — a family budget: invite people by code or `t.me/<bot>?start=join_CODE`, see who spent what; the other members get a message about each entry. The first wallet you create or join becomes where new entries go, from the bot and the app alike; `лично 500 кофе` / `500 coffee personal` or the “→ 👤 Personal” button under a recorded entry keep one personal, `/wallet` changes the default.
 - **Tags**, **CSV export and import** (the export can be re-imported).
 - **Bank SMS and pushes** — forward a bank's notification to the bot (Sber, T-Bank, Ameriabank, ACBA and others, in Russian, English or Armenian): it reads the amount, direction, merchant, card and balance, records it to the account with that card's last digits, suggests the category the merchant had last time, warns about a likely duplicate and offers to set the account to the balance the bank reported. Phone automations (iOS Shortcuts, MacroDroid) can post the SMS to `/api/v1/capture/bank-message` with a personal token.
+- **Apple Pay, automatically** — the iPhone's Shortcuts “Transaction” automation posts each phone payment to `/api/v1/capture/payment` (the amount as the phone formats it, the merchant, the card's name); the Manage tab has the step-by-step recipe.
+- **First steps** — a newcomer gets three steps in the bot instead of a list of commands, a tip after the first entry, and a checklist in the app (record, accounts, a plan, auto-capture, capital) that ticks itself from the data; the developer's statistics show how far people get.
 - **Statement import** — any bank's CSV (columns recognised by the header, UTF-8 or Windows-1251) or the app's own export: a preview of new rows, rows already recorded and unreadable ones, then the import into the statement's account.
 - **Voice** — a voice message to the bot (“полторы тысячи кофе”) is transcribed (an OpenAI-compatible service, optional) and recorded like a typed one.
 - **Undo** — a ↩️ button under every entry recorded from the chat, and `/undo` for the latest one.
@@ -72,6 +93,9 @@ flowchart LR
     C -- "HTTPS + Authorization: tma &lt;initData&gt;" --> A[ExpensesBot.Api<br/>Minimal API]
     W[ExpensesBot.Worker<br/>Hosted service] -- long polling / sendMessage --> TG
     W -- daily rates --> CBR[(cbr-xml-daily.ru)]
+    W -- hourly prices --> MOEX[(iss.moex.com)]
+    AI([Claude / MCP client]) -- "Bearer eb_… /mcp" --> A
+    P([Phone automation]) -- "Bearer eb_… /capture" --> A
     A --> DB[(SQLite)]
     W --> DB
 ```
@@ -110,6 +134,8 @@ flowchart LR
 - **Rate limiting on both entry points.** The API uses ASP.NET Core's `AddRateLimiter` with one token bucket per user (per IP before authentication): a burst of 60 requests, because opening the Mini App fires about ten at once, refilled at 120 per minute. Over the limit it answers 429 with `Retry-After` and a problem-details body; health probes are exempt. The bot has its own per-user bucket (burst 10, 30 updates per minute): extra updates are dropped, pressed buttons are still answered so their spinner stops, and the user is told to slow down at most once a minute.
 - **Observability through OpenTelemetry.** Both services log through Serilog (readable lines in Development, compact JSON elsewhere) and export traces, metrics and logs over OTLP whenever `OTEL_EXPORTER_OTLP_ENDPOINT` is set, so any OpenTelemetry backend works and the Aspire dashboard works with no extra setup. Traces cover incoming requests, EF Core queries and outgoing HTTP; the Worker, which has no incoming requests, opens its own spans per bot update, maintenance run and outbox delivery. Custom metrics: `expensesbot.transactions.created` (by source: api, bot, recurring), `expensesbot.outbox.attempts` (by kind and outcome), `expensesbot.bot.updates`. Telegram URLs carry the bot token, so the HTTP instrumentation records them with the token masked.
 - **Health checks that mean something.** `/health` returns a JSON report for the database (EF Core) and the Telegram Bot API (`getMe`, cached for a minute). Telegram being down makes the API *Degraded*, not *Unhealthy*: the Mini App keeps working, because `initData` is verified offline. `/alive` is a dependency-free liveness probe.
+- **Securities are assets with a ticker.** Rather than a separate portfolio model, an `Asset` may carry a Moscow Exchange ticker, units and cost; its value is still a daily `AssetValuation`, so net worth, history, reconciliation and reports need nothing new. `MoexIss` reads ISS answers by column name (columns come and go), finds the primary board, prices bonds at percent of face plus the accrued coupon, and `SecurityQuotes` caches one quote per ticker for everyone. Trades use average cost; buying moves money out of an account as a transfer, not spending.
+- **A public demo without a second deployment.** With `Demo:Enabled`, `Authorization: demo ru` signs in as a made-up user (negative Telegram id) that `DemoData` builds deterministically for the day; a middleware turns every non-GET request from it into 403, its visitors are rate-limited by address, the outbox drops anything queued for it, and the usage statistics leave it out. The client sends that header when opened outside Telegram with `?demo=…` and shows a banner.
 - **One SQLite file, two processes.** The API and the Worker share the database. Relative paths are resolved against the repository root so both open the same file, and both apply migrations at startup under EF Core's migration lock.
 
 ## Getting started
@@ -195,7 +221,7 @@ All files are in [`deploy/raspberrypi`](deploy/raspberrypi): they are copied to 
 4. Deploy the client (the `Deploy` workflow publishes it to GitHub Pages) and register that URL with @BotFather (`/newapp` or the bot's menu button).
 5. Send `/start` to the bot.
 
-Bot commands: `/start`, `/menu`, `/expenses` (open the app), `/report` (last 7 days), `/capital` and `/reconcile` (open those screens of the app), `/account` (which account new entries come from; a “💳 Account” button under an entry changes its account), `/reserves` (this month's set-asides, with a button to mark each one done), `/undo` (delete the latest entry after a confirmation), `/language` (switch between English and Russian; `/language ru` or `/language en` picks one), or just send an amount with an optional note (`1500 coffee`, `+50000 salary`, `20$ taxi`, `700 руб метро`).
+Bot commands: `/start`, `/help` (every command), `/menu`, `/expenses` (open the app), `/report` (last 7 days), `/capital` and `/reconcile` (open those screens of the app), `/account` (which account new entries come from; a “💳 Account” button under an entry changes its account), `/reserves` (this month's set-asides, with a button to mark each one done), `/undo` (delete the latest entry after a confirmation), `/language` (switch between English and Russian; `/language ru` or `/language en` picks one), or just send an amount with an optional note (`1500 coffee`, `+50000 salary`, `20$ taxi`, `700 руб метро`).
 
 ## Tests
 
@@ -230,6 +256,10 @@ GitHub Actions runs build and tests on every push and pull request (`.github/wor
 | GET | `/api/v1/reports[?walletId=&months=12]` | Months, averages and savings rate, categories, budgets vs spending, net worth, structure, 12-month forecast, runway |
 | GET/POST/DELETE | `/api/v1/profile/tokens[/{id}]` | Personal access tokens (MCP, scripts) — only from the Mini App, never with a token |
 | POST | `/api/v1/capture/bank-message` | A bank's SMS or push from a phone automation: recorded to the card's account with the remembered category, duplicates skipped, optionally reconciled to the reported balance |
+| POST | `/api/v1/capture/payment` | A card payment from the iPhone's Apple Pay automation: amount as formatted by the phone, merchant, card name or last digits |
+| GET | `/api/v1/securities/{ticker}` | A Moscow Exchange security: name, price, next dividend or coupon (cached for an hour) |
+| POST | `/api/v1/assets/{id}/trades`, `/api/v1/assets/{id}/payouts` | Buying or selling units of a holding (average cost, realised gain, money to or from an account); a dividend, coupon or rent as income |
+| GET/PUT | `/api/v1/profile/onboarding` | The first steps and which are done; hiding the checklist |
 | POST | `/api/v1/import/statement` | A CSV statement: `commit=false` previews new, duplicate and unreadable rows; `commit=true` imports |
 | POST | `/mcp` | MCP server (Streamable HTTP, stateless): ~30 tools over the same services, `Authorization: Bearer eb_…` |
 | GET/POST/PUT/DELETE | `/api/v1/tags[/{id}]` | Tags |

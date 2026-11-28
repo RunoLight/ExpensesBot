@@ -51,7 +51,9 @@ public sealed class TelegramAuthenticationHandler(
     UserProvisioning provisioning,
     ApiTokenService tokens,
     IConfiguration configuration,
-    IWebHostEnvironment environment)
+    IWebHostEnvironment environment,
+    DemoMode demo,
+    ExpensesBot.Data.ExpensesDbContext db)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, loggerFactory, encoder)
 {
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -68,6 +70,9 @@ public sealed class TelegramAuthenticationHandler(
 
         if (authorization.StartsWith(TelegramAuthenticationDefaults.BearerPrefix, StringComparison.OrdinalIgnoreCase))
             return await SignInWithTokenAsync(authorization[TelegramAuthenticationDefaults.BearerPrefix.Length..].Trim());
+
+        if (demo.Enabled && authorization.Split(' ', 2) is [DemoMode.AuthorizationPrefix, var demoLanguage])
+            return await SignInToDemoAsync(demoLanguage.Trim());
 
         if (!authorization.StartsWith(TelegramAuthenticationDefaults.AuthorizationPrefix, StringComparison.Ordinal))
             return AuthenticateResult.NoResult();
@@ -102,6 +107,23 @@ public sealed class TelegramAuthenticationHandler(
             new Claim(TelegramAuthenticationDefaults.TelegramIdClaim, user.TelegramUserId.ToString()),
             new Claim(TelegramAuthenticationDefaults.LanguageClaim, user.Language),
             new Claim(TelegramAuthenticationDefaults.MethodClaim, TelegramAuthenticationDefaults.MethodToken)
+        };
+
+        var identity = new ClaimsIdentity(claims, Scheme.Name);
+        return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name));
+    }
+
+    /// <summary>The made-up household of the public demo, in the visitor's language; read-only.</summary>
+    private async Task<AuthenticateResult> SignInToDemoAsync(string language)
+    {
+        var user = await demo.UserAsync(db, language, Context.RequestAborted);
+
+        var claims = new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new Claim(TelegramAuthenticationDefaults.TelegramIdClaim, user.TelegramUserId.ToString()),
+            new Claim(TelegramAuthenticationDefaults.LanguageClaim, user.Language),
+            new Claim(TelegramAuthenticationDefaults.MethodClaim, DemoMode.Method)
         };
 
         var identity = new ClaimsIdentity(claims, Scheme.Name);

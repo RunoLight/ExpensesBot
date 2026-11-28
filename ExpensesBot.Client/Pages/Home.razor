@@ -9,6 +9,17 @@
                    OnHelp="() => dialog = Dialog.Help"
                    OnProfile="() => dialog = Dialog.Profile" />
 
+        @if (demo)
+        {
+            <div class="demo-banner" role="note">
+                <span>@T.DemoBanner</span>
+                @if (!string.IsNullOrWhiteSpace(botUsername))
+                {
+                    <a class="btn btn--primary btn--small" href="https://t.me/@botUsername" target="_blank" rel="noopener">@T.DemoOpenBot</a>
+                }
+            </div>
+        }
+
         @if (!string.IsNullOrWhiteSpace(error))
         {
             <ErrorBanner Message="@error" OnDismiss="() => error = null" />
@@ -349,6 +360,9 @@
     private string tab = TabHistory;
     private string? botUsername;
 
+    /// <summary>Opened as the public demo: a made-up household, read-only.</summary>
+    private bool demo;
+
     // New transaction form and the transaction being edited
     private TransactionFormModel form = new();
     private readonly HashSet<long> selectedTagIds = [];
@@ -364,6 +378,14 @@
         await TryJsAsync(async () => Language.Set(UiText.LanguageFromTelegram(await Telegram.GetLanguageCodeAsync())));
         await ApplyStartParameterAsync();
         botUsername = Configuration["BotUsername"];
+        await TryJsAsync(async () =>
+        {
+            if (await Telegram.GetDemoLanguageAsync() is { } demoLanguage)
+            {
+                demo = true;
+                Language.Set(demoLanguage);
+            }
+        });
 
         try
         {

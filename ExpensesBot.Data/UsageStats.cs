@@ -57,16 +57,20 @@ public static class UsageStats
         var since = today.AddDays(-(CohortWeeks + 1) * 7);
         var sinceUtc = since.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
 
+        // The public demo's made-up users (negative ids) aren't anyone.
+        var demo = db.Users.Where(u => u.TelegramUserId < 0).Select(u => u.Id);
+
         var users = await db.Users.AsNoTracking()
+            .Where(u => u.TelegramUserId > 0)
             .Select(u => new { u.Id, u.CreatedAtUtc, u.Language, u.DisplayCurrency })
             .ToListAsync(ct);
 
-        var tracked = await db.UserActivities.AsNoTracking()
+        var tracked = await db.UserActivities.Where(x => !demo.Contains(x.UserId)).AsNoTracking()
             .Where(a => a.Date >= since)
             .Select(a => new { a.UserId, a.Date, a.Channel })
             .ToListAsync(ct);
 
-        var recorded = await db.Transactions.AsNoTracking()
+        var recorded = await db.Transactions.Where(x => !demo.Contains(x.UserId)).AsNoTracking()
             .Where(t => t.CreatedAtUtc >= sinceUtc)
             .Select(t => new { t.UserId, t.CreatedAtUtc, t.Source })
             .ToListAsync(ct);
@@ -136,13 +140,13 @@ public static class UsageStats
         var features = new Dictionary<string, int>
         {
             ["wallets"] = await db.WalletMembers.Select(m => m.UserId).Distinct().CountAsync(ct),
-            ["accounts"] = await db.Accounts.Select(a => a.UserId).Distinct().CountAsync(ct),
-            ["budgets"] = await db.Budgets.Select(b => b.UserId).Distinct().CountAsync(ct),
-            ["goals"] = await db.Goals.Select(g => g.UserId).Distinct().CountAsync(ct),
-            ["reserves"] = await db.Reserves.Select(r => r.UserId).Distinct().CountAsync(ct),
-            ["recurring"] = await db.RecurringTransactions.Select(r => r.UserId).Distinct().CountAsync(ct),
-            ["tags"] = await db.Tags.Select(t => t.UserId).Distinct().CountAsync(ct),
-            ["10+ entries"] = await db.Transactions.GroupBy(t => t.UserId).CountAsync(g => g.Count() >= 10, ct)
+            ["accounts"] = await db.Accounts.Where(x => !demo.Contains(x.UserId)).Select(a => a.UserId).Distinct().CountAsync(ct),
+            ["budgets"] = await db.Budgets.Where(x => !demo.Contains(x.UserId)).Select(b => b.UserId).Distinct().CountAsync(ct),
+            ["goals"] = await db.Goals.Where(x => !demo.Contains(x.UserId)).Select(g => g.UserId).Distinct().CountAsync(ct),
+            ["reserves"] = await db.Reserves.Where(x => !demo.Contains(x.UserId)).Select(r => r.UserId).Distinct().CountAsync(ct),
+            ["recurring"] = await db.RecurringTransactions.Where(x => !demo.Contains(x.UserId)).Select(r => r.UserId).Distinct().CountAsync(ct),
+            ["tags"] = await db.Tags.Where(x => !demo.Contains(x.UserId)).Select(t => t.UserId).Distinct().CountAsync(ct),
+            ["10+ entries"] = await db.Transactions.Where(x => !demo.Contains(x.UserId)).GroupBy(t => t.UserId).CountAsync(g => g.Count() >= 10, ct)
         };
 
         var bySource = recorded
@@ -167,7 +171,7 @@ public static class UsageStats
             ActiveSince(30),
             ActiveSince(30, ActivityChannel.App),
             ActiveSince(30, ActivityChannel.Bot),
-            await db.Transactions.CountAsync(ct),
+            await db.Transactions.Where(x => !demo.Contains(x.UserId)).CountAsync(ct),
             recorded.Count(t => t.CreatedAtUtc >= monthAgo),
             bySource,
             days,

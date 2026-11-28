@@ -2016,6 +2016,30 @@ label,
     overflow-wrap: anywhere;
 }
 
+/* On a phone the three parts are rows: big sums don't fit a third of the width. */
+@media (max-width: 480px) {
+    .capital__parts {
+        grid-template-columns: 1fr;
+        gap: .25rem;
+    }
+
+    .capital__parts div {
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: baseline;
+        padding: .375rem .625rem;
+    }
+
+    .capital__parts span {
+        font-size: var(--fs-sm, .875rem);
+    }
+}
+
+/* A security's lines (units × price, gain, next payout) each on their own. */
+.capital__holding {
+    display: block;
+}
+
 .capital__total strong {
     overflow-wrap: anywhere;
     text-align: right;
@@ -2094,4 +2118,31 @@ label,
 
 .tokens__steps li + li {
     margin-top: 0.3rem;
+}
+
+/* The public demo: says what this is and where to start for real. */
+.demo-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+    padding: 0.6rem 0.9rem;
+    border-radius: 12px;
+    background: var(--color-primary-soft);
+    color: var(--color-primary-text);
+    font-size: 0.85rem;
+}
+
+.demo-banner span {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.demo-banner .btn {
+    flex: 0 0 auto;
+    width: auto;
+    margin-top: 0;
+    padding: 8px 14px;
+    white-space: nowrap;
+    text-decoration: none;
 }

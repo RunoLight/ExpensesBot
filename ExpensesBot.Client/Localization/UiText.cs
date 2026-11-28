@@ -588,6 +588,11 @@ public sealed class UiText
     public string StatsFunnel => Pick("How far people get", "Докуда доходят");
     public string StatsFunnelStep(string step) => step == "signup" ? Pick("Signed up", "Пришли") : OnboardingStep(step);
 
+    public string DemoBanner => Pick(
+        "Demo: a made-up household, rebuilt every day. Look around — nothing here can be changed.",
+        "Демо: выдуманная семья, данные обновляются каждый день. Смотрите всё — менять здесь ничего нельзя.");
+    public string DemoOpenBot => Pick("Keep your own", "Вести свои");
+
     // First steps
     public string OnboardingTitle => Pick("First steps", "Первые шаги");
     public string OnboardingProgress(int done, int all) => Pick($"{done} of {all}", $"{done} из {all}");

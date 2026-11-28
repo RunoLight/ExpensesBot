@@ -6,6 +6,7 @@ namespace ExpensesBot.Client.Services;
 /// <summary>
 /// Adds credentials to every API request.
 /// Inside Telegram: "Authorization: tma &lt;initData&gt;", validated by the API.
+/// Opened as the public demo (?demo=ru): "Authorization: demo ru", a read-only made-up household.
 /// Outside Telegram, Development builds only: "X-Dev-User-Id" so the UI can be
 /// tried in a normal browser against a local API. Release builds never send it.
 /// </summary>
@@ -25,6 +26,10 @@ public sealed class TelegramAuthHandler(
         {
             // initData is a URL-encoded query string; add it verbatim.
             request.Headers.TryAddWithoutValidation("Authorization", $"tma {initData}");
+        }
+        else if (await js.InvokeAsync<string?>("telegramApp.getDemoLanguage", cancellationToken) is { } demoLanguage)
+        {
+            request.Headers.TryAddWithoutValidation("Authorization", $"demo {demoLanguage}");
         }
         else if (environment.IsDevelopment())
         {

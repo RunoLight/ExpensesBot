@@ -20,6 +20,22 @@ window.telegramApp = {
         return startParam;
     },
 
+    // The public demo: "?demo=ru" or "?demo=en" outside Telegram ("?demo" alone takes the browser's language).
+    // Null inside Telegram or without the parameter.
+    getDemoLanguage: function () {
+        if (window.Telegram?.WebApp?.initData) {
+            return null;
+        }
+        const demo = new URLSearchParams(location.search).get("demo");
+        if (demo === null) {
+            return null;
+        }
+        if (demo === "ru" || demo === "en") {
+            return demo;
+        }
+        return (navigator.language || "en").toLowerCase().startsWith("ru") ? "ru" : "en";
+    },
+
     getLanguageCode: function () {
         return window.Telegram?.WebApp?.initDataUnsafe?.user?.language_code ?? null;
     },

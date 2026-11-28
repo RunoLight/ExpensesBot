@@ -121,7 +121,10 @@ public sealed class OutboxDispatcher(
             activity?.SetTag("outbox.message.kind", message.Kind);
             activity?.SetTag("outbox.message.attempt", message.Attempts + 1);
 
-            var result = await send(message, ct);
+            // The public demo's made-up users have no chat: what was queued for them is dropped.
+            var result = DemoData.IsDemo(message.User.TelegramUserId)
+                ? new DeliveryResult(DeliveryStatus.Rejected, "demo user")
+                : await send(message, ct);
             Apply(message, result, nowUtc);
             await db.SaveChangesAsync(ct);
 

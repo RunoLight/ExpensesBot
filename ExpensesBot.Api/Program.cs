@@ -30,6 +30,7 @@ builder.Services.AddSingleton(services => new TelegramInitDataValidator(
     TimeSpan.FromHours(builder.Configuration.GetValue("Telegram:InitDataMaxAgeHours", 24)),
     services.GetRequiredService<TimeProvider>()));
 builder.Services.AddScoped<UserProvisioning>();
+builder.Services.AddSingleton<DemoMode>();
 builder.Services
     .AddAuthentication(TelegramAuthenticationDefaults.Scheme)
     .AddScheme<AuthenticationSchemeOptions, TelegramAuthenticationHandler>(TelegramAuthenticationDefaults.Scheme, _ => { });
@@ -105,6 +106,7 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseCors("Client");
 app.UseAuthentication();
+app.UseReadOnlyDemo();
 app.UseRateLimiter();
 app.UseAuthorization();
 
@@ -114,7 +116,7 @@ app.Use(async (context, next) =>
 {
     await next(context);
 
-    if (!long.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+    if (!long.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) || context.User.IsDemo())
         return;
 
     try

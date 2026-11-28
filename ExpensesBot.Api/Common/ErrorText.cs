@@ -44,6 +44,8 @@ public sealed class ErrorText
 
     // Capital
 
+    public string DemoReadOnly => Pick("This is the demo: look around, but nothing can be changed here. Open the bot to keep your own.",
+        "Это демо: смотрите сколько угодно, но менять здесь ничего нельзя. Чтобы вести свои финансы, откройте бота.");
     public string TickerInvalid => Pick("A ticker is letters and digits as on the exchange: SBER, SU26238RMFS4, TMOS.",
         "Тикер — буквы и цифры, как на бирже: SBER, SU26238RMFS4, TMOS.");
     public string TickerUnknown => Pick("The Moscow Exchange doesn't know this ticker, or has no price for it in AMD, USD or RUB.",

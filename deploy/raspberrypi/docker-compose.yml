@@ -19,6 +19,8 @@ services:
       # The developer's Telegram id: sees usage statistics in the Mini App.
       Telegram__AdminChatId: ${ADMIN_CHAT_ID:-}
       Cors__AllowedOrigins__0: ${CLIENT_ORIGIN:-https://runolight.github.io}
+      # The public read-only demo at <client>/?demo=ru (a made-up household, rebuilt daily).
+      Demo__Enabled: ${DEMO_ENABLED:-false}
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
