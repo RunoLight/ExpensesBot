@@ -1,0 +1,23 @@
+# Observability for local runs and load tests: Grafana with Prometheus, Tempo and Loki behind an
+# OpenTelemetry collector, all in grafana/otel-lgtm, plus the ExpensesBot dashboard.
+#
+#   docker compose -f deploy/observability/docker-compose.yml up -d
+#   export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317   # then start the API and the Worker
+#   open http://localhost:3000 → Dashboards → ExpensesBot (admin / admin)
+#
+# The services export traces, metrics and logs over OTLP whenever that variable is set
+# (ExpensesBot.ServiceDefaults); nothing in the code knows about Grafana.
+
+services:
+  lgtm:
+    image: grafana/otel-lgtm:latest
+    ports:
+      - "3000:3000"   # Grafana
+      - "4317:4317"   # OTLP gRPC
+      - "4318:4318"   # OTLP HTTP
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/expensesbot.yaml:ro
+      - ./expensesbot-dashboard.json:/otel-lgtm/expensesbot-dashboard.json:ro

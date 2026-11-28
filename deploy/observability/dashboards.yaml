@@ -1,0 +1,8 @@
+# Provisions the ExpensesBot dashboard into the otel-lgtm image's Grafana.
+apiVersion: 1
+
+providers:
+  - name: ExpensesBot
+    type: file
+    options:
+      path: /otel-lgtm/expensesbot-dashboard.json

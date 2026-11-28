@@ -232,6 +232,21 @@ Measured on a 2-vCPU VM (details and how to re-run: [`benchmarks/`](benchmarks/R
 - **Hot paths are microseconds:** a chat entry parses in ~1 µs, Telegram's `initData` signature check takes ~6.5 µs, a bank SMS ~29 µs (BenchmarkDotNet).
 - **The API under load** (k6, Release, SQLite): 25 people repeatedly opening the Mini App — 162 req/s with p95 **17 ms**; flat out with 50 users — **~860 req/s**, p99 338 ms, zero errors.
 
+## Observability
+
+Both services export traces, metrics and logs over OpenTelemetry whenever `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+[`deploy/observability`](deploy/observability) runs Grafana with Prometheus, Tempo and Loki (`grafana/otel-lgtm`) and provisions
+the **ExpensesBot** dashboard: requests, p95 latency and errors overall and per route, entries recorded by source,
+bot updates and outbox deliveries, the .NET runtime (CPU, memory, GC, thread pool), logs linked to their traces and the slowest traces.
+
+```bash
+docker compose -f deploy/observability/docker-compose.yml up -d
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317   # then run the API and the Worker
+# http://localhost:3000 → Dashboards → ExpensesBot
+```
+
+![The ExpensesBot dashboard in Grafana during the k6 load test](docs/screenshots/grafana.png)
+
 ## Tests
 
 ```bash
