@@ -1935,3 +1935,13 @@ label,
 .reconcile__currency {
     width: auto;
 }
+
+/* Reports: the period picker sits in the heading. */
+.reports__period {
+    flex: 0 0 auto;
+}
+
+.reports__period button {
+    padding: .25rem .5rem;
+    font-size: var(--text-xs, .75rem);
+}

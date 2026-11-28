@@ -246,6 +246,12 @@ public sealed class ExpensesApiClient(HttpClient http)
     public Task DeleteLiabilityAsync(long id, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Delete, $"api/v1/liabilities/{id}", null, ct);
 
+    // Reports
+
+    public async Task<ReportsDto?> GetReportsAsync(string currency, long? walletId, int months = 12, CancellationToken ct = default) =>
+        await GetAsync<ReportsDto>($"api/v1/reports?currency={Uri.EscapeDataString(currency)}&months={months}" +
+                                   (walletId is { } id ? $"&walletId={id}" : ""), ct);
+
     // Reconciliation
 
     public async Task<ReconciliationDto?> GetReconciliationAsync(long? walletId, CancellationToken ct = default) =>

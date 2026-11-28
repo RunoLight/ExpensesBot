@@ -1,0 +1,136 @@
+@* Reports: how money came and went by month, the net worth and what it is made of, budgets against spending, and where the balance is heading. *@
+<section class="panel reports">
+    <div class="panel-heading-row">
+        <h2>@T.Reports</h2>
+        <div class="segmented reports__period" role="group" aria-label="@T.ReportPeriod">
+            @foreach (var months in Periods)
+            {
+                <button type="button" class="@(Months == months ? "active" : null)" @onclick="() => OnMonthsChanged.InvokeAsync(months)">@T.MonthsShort(months)</button>
+            }
+        </div>
+    </div>
+
+    @if (Data is null)
+    {
+        <p class="muted">@T.Loading</p>
+    }
+    else
+    {
+        var c = Data.Currency;
+
+        <div class="capital__parts">
+            <div><span class="muted">@T.AverageIncome</span><strong>@Money.Format(Data.AverageIncomeMinor)</strong></div>
+            <div><span class="muted">@T.AverageExpense</span><strong>@Money.Format(Data.AverageExpenseMinor)</strong></div>
+            <div>
+                <span class="muted">@T.SavingsRateLabel</span>
+                <strong class="@(Data.SavingsRate < 0 ? "account-row__balance--negative" : null)">@(Data.SavingsRate is { } rate ? $"{rate:0.#}%" : "—")</strong>
+            </div>
+        </div>
+        @if (Data.RunwayMonths is { } runway)
+        {
+            <p class="muted profile-section__hint">@T.Runway(runway)</p>
+        }
+        @if (Data.UsesApproximateRates)
+        {
+            <p class="warning-text">@T.ApproximateRates</p>
+        }
+
+        <h3 class="wallet-details__title">@T.ByMonth</h3>
+        <MonthBars Title="@T.KeptByMonth" Currency="@c" Values="Data.Months.Select(m => (m.Month, m.SavedMinor)).ToList()" />
+        <div class="capital__schedule">
+            <table>
+                <thead><tr><th>@T.MonthLabel</th><th>@T.IncomeShort</th><th>@T.ExpenseShort</th><th>@T.Kept</th><th>%</th></tr></thead>
+                <tbody>
+                    @foreach (var month in Data.Months.AsEnumerable().Reverse().Where(m => m.IncomeMinor != 0 || m.ExpenseMinor != 0))
+                    {
+                        <tr>
+                            <td>@T.MonthYear(month.Month.Year, month.Month.Month)</td>
+                            <td>@Money.Format(month.IncomeMinor)</td>
+                            <td>@Money.Format(month.ExpenseMinor)</td>
+                            <td class="@(month.SavedMinor < 0 ? "month-bars__down" : null)">@Money.Format(month.SavedMinor)</td>
+                            <td>@(month.SavingsRate is { } r ? $"{r:0}" : "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Data.TopCategories.Count > 0)
+        {
+            <h3 class="wallet-details__title">@T.WhereItGoes</h3>
+            var max = Data.TopCategories.Max(x => x.AmountMinor);
+            @foreach (var category in Data.TopCategories)
+            {
+                <BarRow Label="@($"{category.Icon ?? "📁"} {category.Name ?? T.NoCategory}")"
+                        Amount="@($"{Money.Format(category.AmountMinor)} · {category.Percent:0}%")"
+                        Value="category.AmountMinor" Max="max" />
+            }
+        }
+
+        @if (Data.Budgets.Count > 0)
+        {
+            <h3 class="wallet-details__title">@T.PlanVsActual</h3>
+            @foreach (var budget in Data.Budgets)
+            {
+                <BarRow Label="@($"{budget.Icon ?? "💰"} {budget.Name ?? T.OverallBudget}")"
+                        Amount="@($"{Money.Format(budget.SpentMinor)} / {Money.Format(budget.LimitMinor)} · {budget.Percent:0}%")"
+                        Value="budget.SpentMinor" Max="Math.Max(budget.LimitMinor, budget.SpentMinor)" />
+            }
+        }
+
+        @if (Data.NetWorth.Count > 0)
+        {
+            <h3 class="wallet-details__title">@T.NetWorth</h3>
+            <MonthBars Title="@T.NetWorthByMonth" Currency="@c" Values="Data.NetWorth.Select(n => (n.Month, n.NetWorthMinor)).ToList()" />
+        }
+
+        @if (Data.Structure.ByKind.Count > 0)
+        {
+            <h3 class="wallet-details__title">@T.WhatItIsMadeOf</h3>
+            var maxPart = Data.Structure.ByKind.Max(p => Math.Abs(p.AmountMinor));
+            @foreach (var part in Data.Structure.ByKind)
+            {
+                <BarRow Label="@T.StructureLabel(part.Key)"
+                        Amount="@($"{Money.Format(part.AmountMinor)} · {part.Percent:0}%")"
+                        Value="Math.Abs(part.AmountMinor)" Max="maxPart" />
+            }
+            @if (Data.Structure.ByCurrency.Count > 1)
+            {
+                <p class="muted profile-section__hint">@string.Join(" · ", Data.Structure.ByCurrency.Select(p => $"{p.Key} {p.Percent:0}%"))</p>
+            }
+        }
+
+        @if (Data.Forecast.Count > 0)
+        {
+            <h3 class="wallet-details__title">@T.Forecast</h3>
+            <MonthBars Title="@T.ForecastBalance" Currency="@c" Values="Data.Forecast.Select(f => (f.Month, f.BalanceMinor)).ToList()" />
+            <p class="muted profile-section__hint">@T.ForecastHint</p>
+            <div class="capital__schedule">
+                <table>
+                    <thead><tr><th>@T.MonthLabel</th><th>@T.IncomeShort</th><th>@T.ExpenseShort</th><th>@T.Balance</th><th>@T.Free</th></tr></thead>
+                    <tbody>
+                        @foreach (var month in Data.Forecast)
+                        {
+                            <tr>
+                                <td>@T.MonthYear(month.Month.Year, month.Month.Month)</td>
+                                <td>@Money.Format(month.IncomeMinor)</td>
+                                <td>@Money.Format(month.ExpenseMinor)</td>
+                                <td class="@(month.BalanceMinor < 0 ? "month-bars__down" : null)">@Money.Format(month.BalanceMinor)</td>
+                                <td class="@(month.FreeMinor < 0 ? "month-bars__down" : null)">@Money.Format(month.FreeMinor)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private static readonly int[] Periods = [6, 12, 24];
+
+    [CascadingParameter] public UiText T { get; set; } = UiText.En;
+    [Parameter] public ReportsDto? Data { get; set; }
+    [Parameter] public int Months { get; set; } = 12;
+    [Parameter] public EventCallback<int> OnMonthsChanged { get; set; }
+}

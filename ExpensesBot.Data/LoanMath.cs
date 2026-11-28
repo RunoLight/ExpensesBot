@@ -46,6 +46,10 @@ public static class LoanMath
         {
             balance -= payment - Interest(balance, annualRatePercent);
             count++;
+
+            // Monthly rounding of the interest can leave a few minor units over: the last payment takes them.
+            if (balance > 0 && balance <= RoundingSlack(count))
+                balance = 0;
         }
 
         return balance > 0 ? null : count;
@@ -60,6 +64,9 @@ public static class LoanMath
 
         return Math.Max(0, balance);
     }
+
+    /// <summary>What rounding the interest to whole minor units can leave over after so many payments.</summary>
+    private static long RoundingSlack(int payments) => payments;
 
     /// <summary>One line of the repayment schedule.</summary>
     public readonly record struct Row(DateOnly Date, long Payment, long Interest, long Principal, long BalanceAfter);
@@ -80,6 +87,8 @@ public static class LoanMath
                 break;
 
             var principal = Math.Min(balance, payment - interest);
+            if (balance - principal <= RoundingSlack(rows.Count + 1))
+                principal = balance;
             balance -= principal;
             rows.Add(new Row(date, principal + interest, interest, principal, balance));
             date = PaymentSchedule.After(Entities.RecurrencePattern.Monthly, anchor, date);

@@ -1053,3 +1053,28 @@ public class ReconcileModalTests : BunitContext
         json.Should().Contain("\"Name\":\"Cash\"");
     }
 }
+
+public class ReportsTests : BunitContext
+{
+    [Fact]
+    public void ShowsAverages_TheMonths_AndTheForecast()
+    {
+        var data = new ReportsDto("AMD",
+            [new MonthFlowDto(new DateOnly(2026, 10, 1), 400_000_00, 300_000_00, 100_000_00, 25), new MonthFlowDto(new DateOnly(2026, 11, 1), 0, 50_000_00, -50_000_00, null)],
+            400_000_00, 300_000_00, 25,
+            [new CategoryShareDto(1, "Food", "🍔", 300_000_00, 100)],
+            [],
+            new CapitalStructureDto([new StructurePartDto("card", 1_000_000_00, 100)], []),
+            [new BudgetVsActualDto(3, "Food", "🍔", 200_000_00, 250_000_00, 125, "monthly")],
+            [new ForecastMonthDto(new DateOnly(2026, 12, 1), 400_000_00, 350_000_00, 0, 1_050_000_00, 1_050_000_00)],
+            3.3, false);
+        int? picked = null;
+
+        var cut = Render<Reports>(p => p.Add(x => x.Data, data).Add(x => x.OnMonthsChanged, m => picked = m));
+
+        cut.Markup.Should().Contain("25%").And.Contain("3.3 months").And.Contain("Food").And.Contain("125%")
+            .And.Contain("1,050,000.00").And.Contain("Dec 2026");
+        cut.FindAll(".reports__period button")[2].Click();
+        picked.Should().Be(24);
+    }
+}

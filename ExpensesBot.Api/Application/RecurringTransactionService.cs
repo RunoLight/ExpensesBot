@@ -305,7 +305,8 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
             r.CreatedAtUtc,
             (ContractTransactionType)r.Type,
             r.WalletId,
-            r.AccountId);
+            r.AccountId,
+            r.LiabilityId);
 
     /// <summary>Payments left: by the schedule's last date, and never more than the count allows.</summary>
     private static int? RemainingOf(RecurringTransaction r)

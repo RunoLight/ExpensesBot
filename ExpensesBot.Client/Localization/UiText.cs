@@ -534,6 +534,40 @@ public sealed class UiText
     public string ConfirmDeleteLiability(string name) => Pick(
         $"Delete the debt “{name}” and its regular payment? Payments already recorded stay.",
         $"Удалить долг «{name}» и его регулярный платёж? Уже записанные платежи останутся.");
+    public string Reports => Pick("Reports", "Отчёты");
+    public string ReportPeriod => Pick("Period", "Период");
+    public string MonthsShort(int months) => Pick($"{months} mo", $"{months} мес");
+    public string AverageIncome => Pick("Income a month", "Доход в месяц");
+    public string AverageExpense => Pick("Spending a month", "Траты в месяц");
+    public string SavingsRateLabel => Pick("Kept", "Норма сбережений");
+    public string Runway(double months) => Pick(
+        $"The money in accounts would last {months:0.#} months at the usual spending.",
+        $"Денег на счетах хватит на {months:0.#} мес. при обычных тратах.");
+    public string ByMonth => Pick("By month", "По месяцам");
+    public string KeptByMonth => Pick("Kept each month", "Остаток каждого месяца");
+    public string MonthLabel => Pick("Month", "Месяц");
+    public string IncomeShort => Pick("Income", "Доходы");
+    public string ExpenseShort => Pick("Spent", "Расходы");
+    public string Kept => Pick("Kept", "Осталось");
+    public string WhereItGoes => Pick("Where it goes", "Куда уходят деньги");
+    public string PlanVsActual => Pick("Plan and fact this month", "План и факт в этом месяце");
+    public string WhatItIsMadeOf => Pick("What it is made of", "Из чего состоит");
+    public string StructureLabel(string key) => key switch
+    {
+        "cash" => "💵 " + KindCash,
+        "card" => "💳 " + KindCard,
+        "deposit" => "🏦 " + KindDeposit,
+        "debt" => "➖ " + LiabilitiesTitle,
+        "realestate" or "vehicle" or "investment" or "valuables" => AssetKindLabel(key),
+        _ => KindOther
+    };
+    public string Forecast => Pick("The next 12 months", "Прогноз на 12 месяцев");
+    public string ForecastBalance => Pick("Money in accounts, expected", "Деньги на счетах, ожидается");
+    public string ForecastHint => Pick(
+        "Regular income and payments on their days, plus the usual spending and income outside them. “Free” leaves out what reserves hold.",
+        "Регулярные доходы и платежи в свои дни плюс обычные траты и доходы вне плана. «Свободно» — без денег, отложенных в резервы.");
+    public string Free => Pick("Free", "Свободно");
+    public string ErrorLoadReports => Pick("Couldn't load the reports", "Не удалось загрузить отчёты");
     public string ReportsInBot => Pick("Reports in the bot", "Отчёты в боте");
     public string WeeklyReportOption => Pick("Weekly — on Sundays", "Еженедельный — по воскресеньям");
     public string MonthlyReportOption => Pick("Monthly — on the 1st, with a reconciliation reminder", "Ежемесячный — 1-го числа, с напоминанием о сверке");

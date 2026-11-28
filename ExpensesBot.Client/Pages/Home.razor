@@ -42,7 +42,7 @@
                              OnUpdateTag="UpdateTagAsync"
                              OnDeleteTag="DeleteTagAsync" />
 
-            <TabBar Items="Tabs()" Selected="@tab" Label="@T.Sections" OnSelected="value => tab = value" />
+            <TabBar Items="Tabs()" Selected="@tab" Label="@T.Sections" OnSelected="SelectTabAsync" />
 
             @switch (tab)
             {
@@ -75,6 +75,10 @@
                              OnDeleteLiability="DeleteLiabilityAsync"
                              LoadSchedule="LoadLiabilityScheduleAsync"
                              OnReconcile="() => dialog = Dialog.Reconcile" />
+                    break;
+
+                case TabReports:
+                    <Reports Data="reports" Months="reportMonths" OnMonthsChanged="ChangeReportMonthsAsync" />
                     break;
 
                 case TabCharts:
@@ -278,6 +282,10 @@
     private List<GoalDto> goals = [];
     private ReservesDto reserves = ReservesDto.Empty("AMD");
     private CapitalDto capital = CapitalDto.Empty("AMD");
+
+    /// <summary>Loaded when the Reports tab is first opened, then kept until the data changes.</summary>
+    private ReportsDto? reports;
+    private int reportMonths = 12;
     private List<TagDto> tags = [];
     private List<ExchangeRateDto> rates = [];
     private List<WalletDto> wallets = [];
@@ -428,12 +436,39 @@
 
     private Task RefreshAsync() => RunAsync(LoadAsync, T.ErrorRefresh);
 
+    private async Task SelectTabAsync(string value)
+    {
+        tab = value;
+        if (tab == TabReports)
+            await ReloadReportsAsync();
+    }
+
+    /// <summary>Reports are heavier than the rest: they load only on their tab.</summary>
+    private async Task ReloadReportsAsync()
+    {
+        try
+        {
+            reports = await Api.GetReportsAsync(currency, viewWalletId, reportMonths);
+        }
+        catch (Exception ex)
+        {
+            error = T.WithReason(T.ErrorLoadReports, ex);
+        }
+    }
+
+    private Task ChangeReportMonthsAsync(int months)
+    {
+        reportMonths = months;
+        return ReloadReportsAsync();
+    }
+
     private (string Value, string Label)[] Tabs() =>
     [
         (TabHistory, T.History),
         (TabAccounts, T.Accounts),
         (TabCapital, T.Capital),
         (TabCharts, T.Charts),
+        (TabReports, T.Reports),
         (TabPlanning, T.Planning),
         (TabManage, T.Manage),
         .. isAdmin ? [(TabStats, T.Stats)] : Array.Empty<(string, string)>()
@@ -446,7 +481,8 @@
     /// transactions (budget spending, goal savings). Categories, tags, wallets and rates stay.
     /// </summary>
     private Task ReloadTransactionDataAsync() =>
-        Task.WhenAll(ReloadHistoryAsync(), ReloadSummaryAsync(), ReloadBudgetsAndGoalsAsync(), ReloadAccountsAsync());
+        Task.WhenAll(ReloadHistoryAsync(), ReloadSummaryAsync(), ReloadBudgetsAndGoalsAsync(), ReloadAccountsAsync(),
+            tab == TabReports ? ReloadReportsAsync() : Task.CompletedTask);
 
     /// <summary>Balances change with every entry recorded to an account, and with transfers.</summary>
     private async Task ReloadAccountsAsync()
@@ -678,7 +714,9 @@
         return ReloadViewAsync();
     }
 
-    private Task ReloadViewAsync() => Task.WhenAll(ReloadSummaryAsync(), ReloadHistoryAsync(), ReloadCapitalAsync());
+    private Task ReloadViewAsync() =>
+        Task.WhenAll(ReloadSummaryAsync(), ReloadHistoryAsync(), ReloadCapitalAsync(),
+            tab == TabReports ? ReloadReportsAsync() : Task.CompletedTask);
 
     /// <summary>
     /// The first wallet a user creates or joins becomes their default on the server;
@@ -1453,7 +1491,7 @@
                 tab = TabCapital;
                 break;
             case "reports":
-                tab = TabReports;
+                await SelectTabAsync(TabReports);
                 break;
         }
     }
