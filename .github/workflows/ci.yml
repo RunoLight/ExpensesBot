@@ -35,6 +35,7 @@ jobs:
           --no-build
           --logger "trx;LogFileName=results.trx"
           --results-directory TestResults
+          --collect:"XPlat Code Coverage"
 
       - name: Upload test results
         if: always()
@@ -42,6 +43,26 @@ jobs:
         with:
           name: test-results
           path: TestResults
+
+      # Line and branch coverage of the product code (not tests, benchmarks or migrations):
+      # a table in the run's summary, and an HTML report with badges that the Deploy
+      # workflow publishes next to the client (…/ExpensesBot/coverage/).
+      - name: Coverage report
+        run: |
+          dotnet tool install --global dotnet-reportgenerator-globaltool
+          reportgenerator \
+            -reports:"TestResults/**/coverage.cobertura.xml" \
+            -targetdir:coverage \
+            -reporttypes:"Html;Badges;MarkdownSummaryGithub" \
+            -assemblyfilters:"+ExpensesBot.*;-*.Tests;-ExpensesBot.Benchmarks;-ExpensesBot.AppHost" \
+            -classfilters:"-ExpensesBot.Data.Migrations.*;-Microsoft.*;-System.*"
+          cat coverage/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage
 
   # Continuous delivery: after the tests pass on master, build linux/arm64 images
   # for the Raspberry Pi and push them to GHCR. The Pi pulls them by itself

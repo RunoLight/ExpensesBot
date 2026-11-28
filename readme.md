@@ -1,6 +1,8 @@
 # ExpensesBot
 
 [![CI](https://github.com/runolight/ExpensesBot/actions/workflows/ci.yml/badge.svg)](https://github.com/runolight/ExpensesBot/actions/workflows/ci.yml)
+[![Line coverage](https://runolight.github.io/ExpensesBot/coverage/badge_linecoverage.svg)](https://runolight.github.io/ExpensesBot/coverage/)
+[![Branch coverage](https://runolight.github.io/ExpensesBot/coverage/badge_branchcoverage.svg)](https://runolight.github.io/ExpensesBot/coverage/)
 
 A personal finance tracker that lives inside Telegram: a chat bot for quick
 entries and a Blazor WebAssembly **Telegram Mini App** for everything else.
@@ -223,6 +225,13 @@ All files are in [`deploy/raspberrypi`](deploy/raspberrypi): they are copied to 
 
 Bot commands: `/start`, `/help` (every command), `/menu`, `/expenses` (open the app), `/report` (last 7 days), `/capital` and `/reconcile` (open those screens of the app), `/account` (which account new entries come from; a “💳 Account” button under an entry changes its account), `/reserves` (this month's set-asides, with a button to mark each one done), `/undo` (delete the latest entry after a confirmation), `/language` (switch between English and Russian; `/language ru` or `/language en` picks one), or just send an amount with an optional note (`1500 coffee`, `+50000 salary`, `20$ taxi`, `700 руб метро`).
 
+## Performance
+
+Measured on a 2-vCPU VM (details and how to re-run: [`benchmarks/`](benchmarks/README.md)):
+
+- **Hot paths are microseconds:** a chat entry parses in ~1 µs, Telegram's `initData` signature check takes ~6.5 µs, a bank SMS ~29 µs (BenchmarkDotNet).
+- **The API under load** (k6, Release, SQLite): 25 people repeatedly opening the Mini App — 162 req/s with p95 **17 ms**; flat out with 50 users — **~860 req/s**, p99 338 ms, zero errors.
+
 ## Tests
 
 ```bash
@@ -232,9 +241,10 @@ dotnet test ExpensesBot.slnx
 - **Application service tests** exercise summary math, budget and goal progress directly against a migrated in-memory SQLite database with a fixed clock.
 - **API integration tests** run the real application (`WebApplicationFactory`) against an in-memory SQLite database created from the migrations. They cover validation, language selection (from Telegram's `language_code` and the profile endpoint), health checks, rate limiting, API versioning and documentation, per-user isolation, idempotent creation (including concurrent duplicates), currency conversion, summary math, goals, CSV export, and authentication with correctly signed, tampered, expired and foreign `initData`.
 - **Component tests** (bUnit) cover both languages (dates, plurals, the guide, the language switch), the summary card, history search/filter/sort, the edit and delete-account dialogs, shared form inputs, goal contributions and the help dialog.
+- **Architecture tests** (NetArchTest, `ExpensesBot.Architecture.Tests`) hold the layering against the compiled assemblies: Data knows nothing of the API, the Worker or HTTP; the Worker never references the API; the client compiles against none of the server; endpoints and MCP tools don't query the database; application services are sealed and free of HTTP types; contracts are immutable and expose no entities; entities carry no EF Core attributes.
 - **Worker and Data tests** cover localized texts (and that every example in the bot's hint parses), English and Russian input, recurrence scheduling, outbox delivery, retries and backoff, the bot's rate limiter, CBR rate parsing, bot input parsing, currency rules, and a check that the migrations match the EF model.
 
-GitHub Actions runs build and tests on every push and pull request (`.github/workflows/ci.yml`); `deploy.yml` publishes the client to GitHub Pages.
+GitHub Actions runs build and tests on every push and pull request (`.github/workflows/ci.yml`) and collects coverage (coverlet + ReportGenerator: a summary in the run, an HTML report published with the client at [`/coverage/`](https://runolight.github.io/ExpensesBot/coverage/)); `deploy.yml` publishes the client to GitHub Pages. Line coverage of the product code is about 68% overall — Data 93%, API 84%, the Worker and the Blazor client about 50% (the bot's chat handler and the page that composes the app are tested end to end only in part).
 
 ## API overview
 

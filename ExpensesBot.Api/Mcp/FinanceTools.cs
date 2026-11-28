@@ -68,7 +68,7 @@ public static class FinanceTools
     [McpServerTool(Name = "add_transaction", Title = "Record an expense or income")]
     [Description("Records an expense (default) or income. Without a currency the user's entry currency is used.")]
     public static async Task<TransactionResponse> AddTransaction(
-        IHttpContextAccessor http, TransactionService transactions, ExpensesBot.Data.ExpensesDbContext db,
+        IHttpContextAccessor http, TransactionService transactions, ProfileService profiles,
         [Description("The amount, e.g. 1500 or 12.5.")] decimal amount,
         [Description("'expense' or 'income'.")] string type = "expense",
         [Description("AMD, USD or RUB.")] string? currency = null,
@@ -80,7 +80,7 @@ public static class FinanceTools
         CancellationToken ct = default)
     {
         var userId = UserId(http);
-        currency ??= await EntryCurrencyAsync(db, userId, ct);
+        currency ??= Unwrap(http, await profiles.GetAsync(userId, ct)).EntryCurrency;
         return Unwrap(http, await transactions.CreateAsync(userId, new CreateTransactionRequest(
             Minor(amount), currency, categoryId, date?.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc), note, ParseType(type),
             WalletId: walletId, AccountId: accountId), ct));
@@ -391,8 +391,4 @@ public static class FinanceTools
 
     private static TransactionType ParseType(string type) =>
         string.Equals(type, "income", StringComparison.OrdinalIgnoreCase) ? TransactionType.Income : TransactionType.Expense;
-
-    private static Task<string> EntryCurrencyAsync(ExpensesBot.Data.ExpensesDbContext db, long userId, CancellationToken ct) =>
-        Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstAsync(
-            db.Users.Where(u => u.Id == userId).Select(u => u.EntryCurrency), ct);
 }
