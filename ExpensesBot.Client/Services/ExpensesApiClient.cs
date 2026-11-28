@@ -183,6 +183,69 @@ public sealed class ExpensesApiClient(HttpClient http)
     public Task<byte[]> ExportCsvAsync(CancellationToken ct = default) =>
         http.GetByteArrayAsync("api/v1/transactions/export", ct);
 
+    // Capital: assets, debts, net worth
+
+    public async Task<CapitalDto> GetCapitalAsync(string currency, long? walletId, CancellationToken ct = default) =>
+        await GetAsync<CapitalDto>($"api/v1/capital?currency={Uri.EscapeDataString(currency)}" +
+                                   (walletId is { } id ? $"&walletId={id}" : ""), ct) ?? CapitalDto.Empty(currency);
+
+    public Task<AssetDto> CreateAssetAsync(AssetForm form, long? walletId, CancellationToken ct = default) =>
+        SendAsync<AssetDto>(HttpMethod.Post, "api/v1/assets", new
+        {
+            form.Name,
+            form.Kind,
+            form.Currency,
+            ValueMinor = Money.ToMinor(form.Value),
+            WalletId = walletId
+        }, ct);
+
+    public Task<AssetDto> UpdateAssetAsync(long id, AssetForm form, CancellationToken ct = default) =>
+        SendAsync<AssetDto>(HttpMethod.Put, $"api/v1/assets/{id}", new { form.Name, form.Kind, IsArchived = form.Archived }, ct);
+
+    public Task<AssetDto> ValueAssetAsync(long id, long valueMinor, CancellationToken ct = default) =>
+        SendAsync<AssetDto>(HttpMethod.Post, $"api/v1/assets/{id}/valuations", new { ValueMinor = valueMinor }, ct);
+
+    public Task DeleteAssetAsync(long id, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Delete, $"api/v1/assets/{id}", null, ct);
+
+    public Task<LiabilityDto> CreateLiabilityAsync(LiabilityForm form, long? walletId, CancellationToken ct = default) =>
+        SendAsync<LiabilityDto>(HttpMethod.Post, "api/v1/liabilities", new
+        {
+            form.Name,
+            form.Kind,
+            form.Currency,
+            PrincipalMinor = Money.ToMinor(form.Principal),
+            AnnualRate = (decimal)form.AnnualRate,
+            form.TermMonths,
+            FirstPaymentDate = DateOnly.FromDateTime(form.FirstPayment),
+            MonthlyPaymentMinor = form.Payment > 0 ? Money.ToMinor(form.Payment) : (long?)null,
+            BalanceMinor = form.Balance > 0 ? Money.ToMinor(form.Balance) : (long?)null,
+            form.AddPayment,
+            form.AccountId,
+            WalletId = walletId
+        }, ct);
+
+    public Task<LiabilityDto> UpdateLiabilityAsync(long id, LiabilityForm form, CancellationToken ct = default) =>
+        SendAsync<LiabilityDto>(HttpMethod.Put, $"api/v1/liabilities/{id}", new
+        {
+            form.Name,
+            form.Kind,
+            AnnualRate = (decimal)form.AnnualRate,
+            BalanceMinor = Money.ToMinor(form.Balance),
+            MonthlyPaymentMinor = Money.ToMinor(form.Payment),
+            IsClosed = form.Closed
+        }, ct);
+
+    public Task<LiabilityDto> RepayLiabilityAsync(LiabilityRepayment repayment, CancellationToken ct = default) =>
+        SendAsync<LiabilityDto>(HttpMethod.Post, $"api/v1/liabilities/{repayment.LiabilityId}/repay",
+            new { repayment.AmountMinor, repayment.Mode, repayment.FromAccountId }, ct);
+
+    public async Task<LiabilityScheduleDto?> GetLiabilityScheduleAsync(long id, CancellationToken ct = default) =>
+        await GetAsync<LiabilityScheduleDto>($"api/v1/liabilities/{id}/schedule", ct);
+
+    public Task DeleteLiabilityAsync(long id, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Delete, $"api/v1/liabilities/{id}", null, ct);
+
     // Recurring transactions
 
     public async Task<List<RecurringTransactionDto>> GetRecurringTransactionsAsync(CancellationToken ct = default) =>

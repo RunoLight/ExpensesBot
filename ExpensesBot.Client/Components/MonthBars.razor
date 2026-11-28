@@ -1,0 +1,52 @@
+@using System.Globalization
+@* One value per month as bars around a zero line (a net worth can be below zero); hovering a bar shows its month and value. *@
+<figure class="month-bars">
+    <figcaption class="daily-bars__title">
+        <span>@Title</span>
+        @if (Values.Count >= 2)
+        {
+            var change = Values[^1].Value - Values[0].Value;
+            <span class="@(change >= 0 ? "month-bars__up" : "month-bars__down")">@(change >= 0 ? "+" : "−")@Money.Format(Math.Abs(change)) @Currency</span>
+        }
+    </figcaption>
+    <svg viewBox="0 0 @Width @Height" preserveAspectRatio="none" role="img" aria-label="@Title">
+        <line x1="0" x2="@Width" y1="@F(ZeroY)" y2="@F(ZeroY)" class="month-bars__zero" />
+        @for (var i = 0; i < Values.Count; i++)
+        {
+            var (month, value) = Values[i];
+            var top = Y(Math.Max(value, 0));
+            var bottom = Y(Math.Min(value, 0));
+            var x = i * Step;
+            <g class="daily-bars__bar">
+                <rect x="@F(x)" y="0" width="@F(Step)" height="@Height" class="daily-bars__hit"><title>@T.MonthYear(month.Year, month.Month): @Money.Format(value) @Currency</title></rect>
+                <rect x="@F(x + Gap / 2)" y="@F(top)" width="@F(Math.Max(Step - Gap, 1))" height="@F(Math.Max(bottom - top, 1))" rx="1.5"
+                      class="@(value >= 0 ? "daily-bars__fill" : "month-bars__negative")" />
+            </g>
+        }
+    </svg>
+    <div class="daily-bars__axis muted">
+        <span>@(Values.Count > 0 ? T.MonthYear(Values[0].Month.Year, Values[0].Month.Month) : "")</span>
+        <span>@(Values.Count > 0 ? T.MonthYear(Values[^1].Month.Year, Values[^1].Month.Month) : "")</span>
+    </div>
+</figure>
+
+@code {
+    private const double Width = 300;
+    private const double Height = 80;
+    private const double Gap = 3;
+
+    [CascadingParameter] public UiText T { get; set; } = UiText.En;
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string Currency { get; set; } = "";
+    [Parameter] public IReadOnlyList<(DateOnly Month, long Value)> Values { get; set; } = [];
+
+    private long Max => Values.Count == 0 ? 0 : Math.Max(0, Values.Max(v => v.Value));
+    private long Min => Values.Count == 0 ? 0 : Math.Min(0, Values.Min(v => v.Value));
+    private double Range => Math.Max(1, Max - Min);
+    private double Step => Values.Count == 0 ? Width : Width / Values.Count;
+    private double ZeroY => Y(0);
+
+    private double Y(long value) => (Max - value) * (Height - 1) / Range;
+
+    private static string F(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+}

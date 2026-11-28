@@ -1,0 +1,471 @@
+@* Capital: what the book owns (accounts, assets) and owes (mortgages, loans), its net worth and how that changed. *@
+<section class="panel capital">
+    <PanelHeader Title="@T.Capital">
+        @if (OnReconcile.HasDelegate)
+        {
+            <button type="button" class="btn-icon" title="@T.Reconcile" @onclick="OnReconcile">⚖️</button>
+        }
+        <button type="button" class="btn-icon @(form == FormKind.Asset && editingAssetId is null ? "btn-icon--active" : null)"
+                title="@T.NewAsset" @onclick="() => Toggle(FormKind.Asset)">🏠</button>
+        <button type="button" class="btn-icon @(form == FormKind.Liability && editingLiabilityId is null ? "btn-icon--active" : null)"
+                title="@T.NewLiability" @onclick="() => Toggle(FormKind.Liability)">🏦</button>
+    </PanelHeader>
+
+    <div class="capital__total">
+        <span class="muted">@T.NetWorth</span>
+        <strong class="@(Data.NetWorthMinor < 0 ? "account-row__balance--negative" : null)">@Money.Format(Data.NetWorthMinor) @Data.Currency</strong>
+    </div>
+    <div class="capital__parts">
+        <div><span class="muted">@T.InAccounts</span><strong>@Money.Format(Data.AccountsMinor)</strong></div>
+        <div><span class="muted">@T.AssetsTitle</span><strong>@Money.Format(Data.AssetsMinor)</strong></div>
+        <div><span class="muted">@T.LiabilitiesTitle</span><strong class="account-row__balance--negative">−@Money.Format(Data.LiabilitiesMinor)</strong></div>
+    </div>
+    @if (Data.MonthlyPaymentsMinor > 0)
+    {
+        <p class="muted profile-section__hint">@T.DebtPaymentsAMonth(Money.Format(Data.MonthlyPaymentsMinor), Data.Currency)</p>
+    }
+    @if (Data.UsesFallbackRates)
+    {
+        <p class="warning-text">@T.ApproximateRates</p>
+    }
+
+    @if (Data.History.Count >= 2)
+    {
+        <MonthBars Title="@T.NetWorthByMonth" Currency="@Data.Currency"
+                   Values="Data.History.Select(h => (h.Month, h.NetWorthMinor)).ToList()" />
+    }
+
+    @if (Data.Assets.Count == 0 && Data.Liabilities.Count == 0 && form == FormKind.None)
+    {
+        <p class="muted">@T.CapitalIntro</p>
+    }
+
+    @if (form == FormKind.Asset)
+    {
+        <EditForm Model="assetForm" OnValidSubmit="SubmitAssetAsync" class="capital__form">
+            <label for="asset-name">@T.Name</label>
+            <InputText id="asset-name" class="form-control" placeholder="@T.AssetNamePlaceholder" @bind-Value="assetForm.Name" />
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="asset-kind">@T.AccountKind</label>
+                    <select id="asset-kind" class="form-control" @bind="assetForm.Kind">
+                        @foreach (var kind in AssetKinds)
+                        {
+                            <option value="@kind">@T.AssetKindLabel(kind)</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="asset-currency">@T.Currency</label>
+                    @if (editingAssetId is null)
+                    {
+                        <CurrencySelect Id="asset-currency" @bind-Value="assetForm.Currency" />
+                    }
+                    else
+                    {
+                        <input id="asset-currency" class="form-control" value="@assetForm.Currency" disabled />
+                    }
+                </div>
+            </div>
+
+            @if (editingAssetId is null)
+            {
+                <label for="asset-value">@T.WorthNow</label>
+                <InputNumber id="asset-value" class="form-control" @bind-Value="assetForm.Value" />
+            }
+            else
+            {
+                <label class="wallet-setting">
+                    <input type="checkbox" @bind="assetForm.Archived" /> @T.AssetArchived
+                </label>
+            }
+
+            <button class="btn btn--primary" type="submit" disabled="@Saving">@(editingAssetId is null ? T.Add : T.Save)</button>
+        </EditForm>
+    }
+    else if (form == FormKind.Liability)
+    {
+        <EditForm Model="liabilityForm" OnValidSubmit="SubmitLiabilityAsync" class="capital__form">
+            <label for="debt-name">@T.Name</label>
+            <InputText id="debt-name" class="form-control" placeholder="@T.LiabilityNamePlaceholder" @bind-Value="liabilityForm.Name" />
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="debt-kind">@T.AccountKind</label>
+                    <select id="debt-kind" class="form-control" @bind="liabilityForm.Kind">
+                        @foreach (var kind in LiabilityKinds)
+                        {
+                            <option value="@kind">@T.LiabilityKindLabel(kind)</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="debt-rate">@T.AnnualRate</label>
+                    <InputNumber id="debt-rate" class="form-control" @bind-Value="liabilityForm.AnnualRate" step="0.01" />
+                </div>
+            </div>
+
+            @if (editingLiabilityId is null)
+            {
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="debt-principal">@T.Borrowed</label>
+                        <InputNumber id="debt-principal" class="form-control" @bind-Value="liabilityForm.Principal" />
+                    </div>
+                    <div class="form-group">
+                        <label for="debt-currency">@T.Currency</label>
+                        <CurrencySelect Id="debt-currency" @bind-Value="liabilityForm.Currency" />
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="debt-term">@T.TermMonths</label>
+                        <InputNumber id="debt-term" class="form-control" @bind-Value="liabilityForm.TermMonths" />
+                    </div>
+                    <div class="form-group">
+                        <label for="debt-first">@T.FirstPayment</label>
+                        <InputDate id="debt-first" class="form-control" @bind-Value="liabilityForm.FirstPayment" />
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="debt-payment">@T.MonthlyPaymentOptional</label>
+                        <InputNumber id="debt-payment" class="form-control" @bind-Value="liabilityForm.Payment" />
+                    </div>
+                    <div class="form-group">
+                        <label for="debt-balance">@T.OwedNowOptional</label>
+                        <InputNumber id="debt-balance" class="form-control" @bind-Value="liabilityForm.Balance" />
+                    </div>
+                </div>
+                <p class="muted profile-section__hint">@T.LiabilityFormHint</p>
+
+                <label class="wallet-setting">
+                    <input type="checkbox" @bind="liabilityForm.AddPayment" /> @T.AddPaymentToPlan
+                </label>
+                @if (liabilityForm.AddPayment && Accounts.Count > 0)
+                {
+                    <label for="debt-account">@T.PaidFrom</label>
+                    <select id="debt-account" class="form-control" value="@(liabilityForm.AccountId?.ToString() ?? "")"
+                            @onchange="e => liabilityForm.AccountId = long.TryParse(e.Value?.ToString(), out var id) ? id : null">
+                        <option value="">@T.NoAccount</option>
+                        @foreach (var account in Accounts)
+                        {
+                            <option value="@account.Id">@account.Icon @account.Name (@account.Currency)</option>
+                        }
+                    </select>
+                }
+            }
+            else
+            {
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="debt-balance">@T.OwedNow (@liabilityForm.Currency)</label>
+                        <InputNumber id="debt-balance" class="form-control" @bind-Value="liabilityForm.Balance" />
+                    </div>
+                    <div class="form-group">
+                        <label for="debt-payment">@T.MonthlyPayment</label>
+                        <InputNumber id="debt-payment" class="form-control" @bind-Value="liabilityForm.Payment" />
+                    </div>
+                </div>
+                <p class="muted profile-section__hint">@T.LiabilityEditHint</p>
+                <label class="wallet-setting">
+                    <input type="checkbox" @bind="liabilityForm.Closed" /> @T.LiabilityClosedLabel
+                </label>
+            }
+
+            <button class="btn btn--primary" type="submit" disabled="@Saving">@(editingLiabilityId is null ? T.Add : T.Save)</button>
+        </EditForm>
+    }
+
+    @if (Data.Assets.Count > 0)
+    {
+        <h3 class="wallet-details__title">@T.AssetsTitle</h3>
+        <div class="capital__list">
+            @foreach (var asset in Data.Assets)
+            {
+                <article class="list-row account-row" @key="asset.Id">
+                    <span class="list-row__icon">@asset.Icon</span>
+                    <div class="list-row__body">
+                        <strong>@asset.Name</strong>
+                        <span class="list-row__meta">@T.AssetKindLabel(asset.Kind)@(asset.ValueDate is { } date ? $" · {T.ValuedOn(date)}" : "")</span>
+                    </div>
+                    <div class="account-row__balance">
+                        <strong>@Money.Format(asset.ValueMinor) @asset.Currency</strong>
+                        @if (asset.ChangeMinor is { } change && change != 0)
+                        {
+                            <span class="@(change > 0 ? "month-bars__up" : "month-bars__down")">@(change > 0 ? "+" : "−")@Money.Format(Math.Abs(change))</span>
+                        }
+                        else if (asset.Currency != Data.Currency)
+                        {
+                            <span class="muted">≈ @Money.Format(asset.DisplayValueMinor) @Data.Currency</span>
+                        }
+                        <div class="account-row__actions">
+                            <button type="button" class="btn-icon-textless" title="@T.UpdateValue" @onclick="() => StartValue(asset)">📝</button>
+                            <button type="button" class="btn-icon-textless" title="@T.Edit" @onclick="() => StartEditAsset(asset)">✏️</button>
+                            <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmDeleteAssetAsync(asset)">✕</button>
+                        </div>
+                    </div>
+                </article>
+                @if (valuingId == asset.Id)
+                {
+                    <EditForm Model="valueInput" OnValidSubmit="() => SubmitValueAsync(asset)" class="account-reconcile">
+                        <label for="asset-new-value">@T.WorthNowIn(asset.Currency)</label>
+                        <div class="form-row">
+                            <InputNumber id="asset-new-value" class="form-control" @bind-Value="valueInput.Amount" />
+                            <button class="btn btn--primary" type="submit" disabled="@Saving">@T.Save</button>
+                        </div>
+                    </EditForm>
+                }
+            }
+        </div>
+    }
+
+    @if (Data.Liabilities.Count > 0)
+    {
+        <h3 class="wallet-details__title">@T.LiabilitiesTitle</h3>
+        @foreach (var debt in Data.Liabilities)
+        {
+            <ProgressCard @key="debt.Id"
+                          Title="@($"{debt.Icon} {debt.Name}")"
+                          Amount="@($"{Money.Format(debt.BalanceMinor)} {debt.Currency}")"
+                          Percent="debt.PaidPercent"
+                          Color="ProgressBar.ProgressColor.Success"
+                          OnEdit="() => StartEditLiability(debt)"
+                          OnDelete="() => ConfirmDeleteLiabilityAsync(debt)">
+                <Footer>
+                    <span>@DescribeDebt(debt)</span>
+                </Footer>
+                <ChildContent>
+                    <div class="capital__debt-actions">
+                        <button type="button" class="btn btn--secondary btn--small" @onclick="() => StartRepay(debt)">💸 @T.RepayEarly</button>
+                        @if (debt.MonthlyPaymentMinor > 0)
+                        {
+                            <button type="button" class="btn btn--secondary btn--small" @onclick="() => ToggleScheduleAsync(debt)">📅 @T.PaymentSchedule</button>
+                        }
+                    </div>
+
+                    @if (repayingId == debt.Id)
+                    {
+                        <EditForm Model="repay" OnValidSubmit="() => SubmitRepayAsync(debt)" class="account-reconcile">
+                            <label for="repay-amount">@T.AmountIn(debt.Currency)</label>
+                            <InputNumber id="repay-amount" class="form-control" @bind-Value="repay.Amount" />
+                            <div class="segmented" role="group" aria-label="@T.RepayEarly">
+                                <button type="button" class="@(repay.Mode == "term" ? "active" : null)" @onclick='() => repay.Mode = "term"'>@T.ShorterTerm</button>
+                                <button type="button" class="@(repay.Mode == "payment" ? "active" : null)" @onclick='() => repay.Mode = "payment"'>@T.LowerPayment</button>
+                            </div>
+                            @if (Accounts.Count > 0)
+                            {
+                                <label for="repay-account">@T.PaidFrom</label>
+                                <select id="repay-account" class="form-control" value="@(repay.AccountId?.ToString() ?? "")"
+                                        @onchange="e => repay.AccountId = long.TryParse(e.Value?.ToString(), out var id) ? id : null">
+                                    <option value="">@T.NoAccount</option>
+                                    @foreach (var account in Accounts)
+                                    {
+                                        <option value="@account.Id">@account.Icon @account.Name (@account.Currency)</option>
+                                    }
+                                </select>
+                            }
+                            <button class="btn btn--primary" type="submit" disabled="@Saving">@T.RepayEarly</button>
+                        </EditForm>
+                    }
+
+                    @if (scheduleFor == debt.Id && schedule is { } rows)
+                    {
+                        <div class="capital__schedule">
+                            <p class="muted">@T.InterestLeft(Money.Format(rows.TotalInterestMinor), rows.Currency)</p>
+                            <table>
+                                <thead><tr><th>@T.DateLabel</th><th>@T.Payment</th><th>@T.Interest</th><th>@T.OwedAfter</th></tr></thead>
+                                <tbody>
+                                    @foreach (var row in rows.Rows.Take(showAllRows ? rows.Rows.Count : 12))
+                                    {
+                                        <tr>
+                                            <td>@T.Date(row.Date.ToDateTime(TimeOnly.MinValue))</td>
+                                            <td>@Money.Format(row.PaymentMinor)</td>
+                                            <td>@Money.Format(row.InterestMinor)</td>
+                                            <td>@Money.Format(row.BalanceAfterMinor)</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                            @if (!showAllRows && rows.Rows.Count > 12)
+                            {
+                                <button type="button" class="btn btn--secondary btn--small" @onclick="() => showAllRows = true">@T.ShowAll (@rows.Rows.Count)</button>
+                            }
+                        </div>
+                    }
+                </ChildContent>
+            </ProgressCard>
+        }
+    }
+</section>
+
+@code {
+    private enum FormKind { None, Asset, Liability }
+
+    private static readonly string[] AssetKinds = ["realestate", "vehicle", "investment", "valuables", "other"];
+    private static readonly string[] LiabilityKinds = ["mortgage", "loan", "creditcard", "other"];
+
+    [CascadingParameter] public UiText T { get; set; } = UiText.En;
+
+    [Parameter] public CapitalDto Data { get; set; } = CapitalDto.Empty("AMD");
+
+    /// <summary>Accounts a debt's payment can come from.</summary>
+    [Parameter] public List<AccountDto> Accounts { get; set; } = [];
+    [Parameter] public bool Saving { get; set; }
+
+    [Parameter] public Func<AssetForm, Task<bool>> OnCreateAsset { get; set; } = _ => Task.FromResult(false);
+    [Parameter] public Func<AssetUpdate, Task<bool>> OnUpdateAsset { get; set; } = _ => Task.FromResult(false);
+    [Parameter] public Func<long, long, Task<bool>> OnValueAsset { get; set; } = (_, _) => Task.FromResult(false);
+    [Parameter] public EventCallback<long> OnDeleteAsset { get; set; }
+    [Parameter] public Func<LiabilityForm, Task<bool>> OnCreateLiability { get; set; } = _ => Task.FromResult(false);
+    [Parameter] public Func<LiabilityUpdate, Task<bool>> OnUpdateLiability { get; set; } = _ => Task.FromResult(false);
+    [Parameter] public Func<LiabilityRepayment, Task<bool>> OnRepay { get; set; } = _ => Task.FromResult(false);
+    [Parameter] public EventCallback<long> OnDeleteLiability { get; set; }
+    [Parameter] public Func<long, Task<LiabilityScheduleDto?>> LoadSchedule { get; set; } = _ => Task.FromResult<LiabilityScheduleDto?>(null);
+
+    /// <summary>Opens the reconciliation of every balance and plan at once.</summary>
+    [Parameter] public EventCallback OnReconcile { get; set; }
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    private FormKind form;
+    private long? editingAssetId;
+    private long? editingLiabilityId;
+    private AssetForm assetForm = new();
+    private LiabilityForm liabilityForm = new();
+    private long? valuingId;
+    private AmountInput valueInput = new();
+    private long? repayingId;
+    private RepayInput repay = new();
+    private long? scheduleFor;
+    private LiabilityScheduleDto? schedule;
+    private bool showAllRows;
+
+    private sealed class AmountInput
+    {
+        public double Amount { get; set; }
+    }
+
+    private sealed class RepayInput
+    {
+        public double Amount { get; set; }
+        public string Mode { get; set; } = "term";
+        public long? AccountId { get; set; }
+    }
+
+    private string DescribeDebt(LiabilityDto debt)
+    {
+        var parts = new List<string>();
+        if (debt.MonthlyPaymentMinor > 0)
+            parts.Add(T.PerMonth(Money.Format(debt.MonthlyPaymentMinor), debt.Currency));
+        parts.Add($"{debt.AnnualRate:0.##}%");
+        if (debt.NextPaymentDate is { } next)
+            parts.Add(T.Next(next));
+        if (debt.PaymentsLeft is { } left && left > 0)
+            parts.Add(T.PaymentsLeft(left, null));
+        if (debt.PayoffDate is { } payoff)
+            parts.Add(T.UntilDate(payoff));
+        return string.Join(" · ", parts);
+    }
+
+    private void Toggle(FormKind kind)
+    {
+        form = form == kind && editingAssetId is null && editingLiabilityId is null ? FormKind.None : kind;
+        editingAssetId = null;
+        editingLiabilityId = null;
+        assetForm = new AssetForm { Currency = Data.Currency };
+        liabilityForm = new LiabilityForm { Currency = Data.Currency, AccountId = Accounts.FirstOrDefault()?.Id };
+    }
+
+    private void StartEditAsset(AssetDto asset)
+    {
+        editingAssetId = asset.Id;
+        editingLiabilityId = null;
+        assetForm = AssetForm.From(asset);
+        form = FormKind.Asset;
+    }
+
+    private void StartEditLiability(LiabilityDto debt)
+    {
+        editingLiabilityId = debt.Id;
+        editingAssetId = null;
+        liabilityForm = LiabilityForm.From(debt);
+        form = FormKind.Liability;
+    }
+
+    private void StartValue(AssetDto asset)
+    {
+        valuingId = valuingId == asset.Id ? null : asset.Id;
+        valueInput = new AmountInput { Amount = asset.ValueMinor / 100.0 };
+    }
+
+    private void StartRepay(LiabilityDto debt)
+    {
+        repayingId = repayingId == debt.Id ? null : debt.Id;
+        repay = new RepayInput { AccountId = debt.AccountId };
+    }
+
+    private async Task ToggleScheduleAsync(LiabilityDto debt)
+    {
+        if (scheduleFor == debt.Id)
+        {
+            scheduleFor = null;
+            return;
+        }
+
+        scheduleFor = debt.Id;
+        showAllRows = false;
+        schedule = await LoadSchedule(debt.Id);
+    }
+
+    private async Task SubmitAssetAsync()
+    {
+        var saved = editingAssetId is { } id
+            ? await OnUpdateAsset(new AssetUpdate(id, assetForm))
+            : await OnCreateAsset(assetForm);
+
+        if (saved)
+            form = FormKind.None;
+    }
+
+    private async Task SubmitLiabilityAsync()
+    {
+        var saved = editingLiabilityId is { } id
+            ? await OnUpdateLiability(new LiabilityUpdate(id, liabilityForm))
+            : await OnCreateLiability(liabilityForm);
+
+        if (saved)
+            form = FormKind.None;
+    }
+
+    private async Task SubmitValueAsync(AssetDto asset)
+    {
+        if (await OnValueAsset(asset.Id, Money.ToMinor(valueInput.Amount)))
+            valuingId = null;
+    }
+
+    private async Task SubmitRepayAsync(LiabilityDto debt)
+    {
+        if (await OnRepay(new LiabilityRepayment(debt.Id, Money.ToMinor(repay.Amount), repay.Mode, repay.AccountId)))
+        {
+            repayingId = null;
+            if (scheduleFor == debt.Id)
+                schedule = await LoadSchedule(debt.Id);
+        }
+    }
+
+    private async Task ConfirmDeleteAssetAsync(AssetDto asset)
+    {
+        if (await JS.ConfirmAsync(T.ConfirmDeleteAsset(asset.Name)))
+            await OnDeleteAsset.InvokeAsync(asset.Id);
+    }
+
+    private async Task ConfirmDeleteLiabilityAsync(LiabilityDto debt)
+    {
+        if (await JS.ConfirmAsync(T.ConfirmDeleteLiability(debt.Name)))
+            await OnDeleteLiability.InvokeAsync(debt.Id);
+    }
+}

@@ -980,3 +980,40 @@ public class LanguageTests : BunitContext
         picked.Should().Be("en");
     }
 }
+
+public class CapitalTests : BunitContext
+{
+    private static CapitalDto Sample() => new("AMD", 300_000_00, 40_000_000_00, 30_000_000_00, 10_300_000_00, 250_000_00,
+        [new AssetDto(1, "Flat", "realestate", "AMD", 40_000_000_00, 40_000_000_00, new DateOnly(2026, 11, 1), 2_000_000_00, false, null)],
+        [new LiabilityDto(2, "Mortgage", "mortgage", "AMD", 32_000_000_00, 10m, 240, new DateOnly(2025, 1, 5), 250_000_00,
+            30_000_000_00, 30_000_000_00, new DateOnly(2026, 11, 28), 6.25, new DateOnly(2026, 12, 5), 220, new DateOnly(2045, 3, 5), 7, null, false, null)],
+        [new NetWorthPointDto(new DateOnly(2026, 10, 1), 0, 0, 0, 10_000_000_00), new NetWorthPointDto(new DateOnly(2026, 11, 1), 0, 0, 0, 10_300_000_00)],
+        false);
+
+    [Fact]
+    public void ShowsTheNetWorth_ItsParts_AndTheDebtsPace()
+    {
+        var cut = Render<Capital>(p => p.Add(x => x.Data, Sample()));
+
+        cut.Find(".capital__total strong").TextContent.Should().Contain("10,300,000.00");
+        cut.Markup.Should().Contain("Flat").And.Contain("+2,000,000.00");
+        cut.Markup.Should().Contain("Mortgage").And.Contain("220 payments left").And.Contain("next 5 Dec 2026");
+        cut.FindAll(".month-bars rect").Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public void EarlyRepayment_SendsTheAmountAndTheChoice()
+    {
+        LiabilityRepayment? sent = null;
+        var cut = Render<Capital>(p => p
+            .Add(x => x.Data, Sample())
+            .Add(x => x.OnRepay, r => { sent = r; return Task.FromResult(true); }));
+
+        cut.FindAll(".capital__debt-actions button")[0].Click();
+        cut.Find("#repay-amount").Change("1000000");
+        cut.FindAll(".account-reconcile .segmented button")[1].Click();
+        cut.Find(".account-reconcile").Submit();
+
+        sent.Should().Be(new LiabilityRepayment(2, 1_000_000_00, "payment", null));
+    }
+}

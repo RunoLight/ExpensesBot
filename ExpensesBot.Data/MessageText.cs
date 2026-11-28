@@ -49,6 +49,10 @@ public sealed class MessageText
 
     public string ReserveSetAsideNote(string reserveName) => Pick($"Set aside for: {reserveName}", $"Отложено на: {reserveName}");
 
+    public string EarlyRepaymentNote(string debtName) => Pick($"Early repayment: {debtName}", $"Досрочное погашение: {debtName}");
+
+    public string ReconcileNote => Pick("Reconciliation", "Сверка");
+
     /// <summary>A month before a reserve's payment is due.</summary>
     public string ReserveReminder(string name, DateOnly due, int daysLeft, long savedMinor, long amountMinor, string currency, string? walletName)
     {

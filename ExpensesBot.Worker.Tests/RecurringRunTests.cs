@@ -82,3 +82,41 @@ public sealed class RecurringRunTests : IDisposable
 
     public void Dispose() => _connection.Dispose();
 }
+
+public sealed class NetWorthSnapshotTests : IDisposable
+{
+    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+
+    public NetWorthSnapshotTests()
+    {
+        _connection.Open();
+        using var db = CreateContext();
+        db.Database.Migrate();
+    }
+
+    private ExpensesDbContext CreateContext() =>
+        new(new DbContextOptionsBuilder<ExpensesDbContext>().UseSqlite(_connection).Options);
+
+    [Fact]
+    public async Task EveryBookWithMoney_GetsOneSnapshotAMonth()
+    {
+        await using var db = CreateContext();
+        var withMoney = UserFactory.Create(1, "A");
+        var empty = UserFactory.Create(2, "B");
+        db.Users.AddRange(withMoney, empty);
+        await db.SaveChangesAsync();
+        db.Accounts.Add(new Account { UserId = withMoney.Id, Name = "Cash", Currency = "AMD", OpeningBalanceMinor = 5_000_00 });
+        await db.SaveChangesAsync();
+
+        var now = new DateTime(2026, 11, 28, 17, 0, 0, DateTimeKind.Utc);
+        (await Worker.RecordNetWorthAsync(db, now, default)).Should().Be(1);
+        await Worker.RecordNetWorthAsync(db, now.AddHours(1), default);
+
+        var snapshot = await db.NetWorthSnapshots.SingleAsync();
+        snapshot.BookKey.Should().Be($"u:{withMoney.Id}");
+        snapshot.Month.Should().Be(new DateOnly(2026, 11, 1));
+        snapshot.AccountsMinor.Should().Be(5_000_00);
+    }
+
+    public void Dispose() => _connection.Dispose();
+}

@@ -22,6 +22,7 @@ public class Worker(
 
     private long _lastUpdateId;
     private DateTime _lastMaintenanceUtc = DateTime.MinValue;
+    private DateOnly _lastSnapshotDay;
 
     private int DailyReminderHourUtc =>
         configuration.GetValue("Telegram:DailyReminderHourUtc", 17);
@@ -76,6 +77,16 @@ public class Worker(
         using var activity = Telemetry.ActivitySource.StartActivity("worker.maintenance");
 
         await ProcessRecurringTransactionsAsync(ct);
+
+        // Once a day: this month's net worth of every book, so the history has a point
+        // for every month even when nobody opened the capital screen.
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        if (today != _lastSnapshotDay)
+        {
+            using var scope = serviceProvider.CreateScope();
+            await RecordNetWorthAsync(scope.ServiceProvider.GetRequiredService<ExpensesDbContext>(), clock.GetUtcNow().UtcDateTime, ct);
+            _lastSnapshotDay = today;
+        }
 
         await serviceProvider
             .GetRequiredService<ExchangeRateService>()
@@ -142,6 +153,41 @@ public class Worker(
             Telemetry.TransactionsCreated.Add(created, new KeyValuePair<string, object?>("source", "recurring"));
             logger.LogInformation("Created {Count} transactions from recurring rules", created);
         }
+    }
+
+    /// <summary>
+    /// Upserts this month's net worth snapshot of every book that has accounts, assets or debts:
+    /// each user's personal one and each wallet's.
+    /// </summary>
+    public static async Task<int> RecordNetWorthAsync(ExpensesDbContext db, DateTime now, CancellationToken ct)
+    {
+        var personal = await db.Users
+            .Where(u => db.Accounts.Any(a => a.UserId == u.Id && a.WalletId == null) ||
+                        db.Assets.Any(a => a.UserId == u.Id && a.WalletId == null) ||
+                        db.Liabilities.Any(l => l.UserId == u.Id && l.WalletId == null))
+            .Select(u => u.Id)
+            .ToListAsync(ct);
+
+        var wallets = await db.Wallets
+            .Where(w => db.Accounts.Any(a => a.WalletId == w.Id) ||
+                        db.Assets.Any(a => a.WalletId == w.Id) ||
+                        db.Liabilities.Any(l => l.WalletId == w.Id))
+            .Select(w => new { w.Id, OwnerId = w.Members.Select(m => m.UserId).First() })
+            .ToListAsync(ct);
+
+        var books = personal.Select(id => (UserId: id, WalletId: (long?)null))
+            .Concat(wallets.Select(w => (UserId: w.OwnerId, WalletId: (long?)w.Id)));
+
+        var count = 0;
+        foreach (var (userId, walletId) in books)
+        {
+            var book = await CapitalBook.LoadAsync(db, userId, walletId, now, ct);
+            await book.SnapshotAsync(db, now, ct);
+            count++;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return count;
     }
 
     /// <summary>

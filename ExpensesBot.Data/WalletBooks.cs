@@ -109,9 +109,21 @@ public static class WalletBooks
             .Where(t => t.WalletId == walletId && t.UserId == memberUserId)
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.WalletId, (long?)null), ct);
 
-        // Their recurring rules would keep recording into a wallet they're no longer in: they become personal too.
+        // The payments of the wallet's debts stay with the wallet: the owner takes them over.
+        var ownerId = await db.WalletMembers
+            .Where(m => m.WalletId == walletId && m.Role == WalletRole.Owner && m.UserId != memberUserId)
+            .Select(m => (long?)m.UserId)
+            .FirstOrDefaultAsync(ct);
+        if (ownerId is { } owner)
+        {
+            await db.RecurringTransactions
+                .Where(r => r.WalletId == walletId && r.UserId == memberUserId && r.LiabilityId != null)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.UserId, owner), ct);
+        }
+
+        // Their other recurring rules would keep recording into a wallet they're no longer in: they become personal too.
         var rules = await db.RecurringTransactions
-            .Where(r => r.WalletId == walletId && r.UserId == memberUserId)
+            .Where(r => r.WalletId == walletId && r.UserId == memberUserId && r.LiabilityId == null)
             .Select(r => new { r.Id, r.CategoryId })
             .ToListAsync(ct);
 

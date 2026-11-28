@@ -36,6 +36,18 @@ public sealed class ErrorText
     public string AccountUnavailable => Pick("Pick an active account you can use.", "Выберите активный доступный счёт.");
     public string TransferToSameAccount => Pick("Pick two different accounts.", "Выберите два разных счёта.");
 
+    // Capital
+
+    public string UnknownAssetKind => Pick("Asset kinds: realestate, vehicle, investment, valuables, other.",
+        "Виды активов: realestate, vehicle, investment, valuables, other.");
+    public string UnknownLiabilityKind => Pick("Debt kinds: mortgage, loan, creditcard, other.",
+        "Виды долгов: mortgage, loan, creditcard, other.");
+    public string LiabilityTermInvalid(int max) => Pick($"The term must be 0–{max} months.", $"Срок должен быть от 0 до {max} месяцев.");
+    public string RateInvalid(decimal max) => Pick($"The rate must be 0–{max}% a year.", $"Ставка должна быть от 0 до {max}% годовых.");
+    public string LiabilityClosed => Pick("The debt is already repaid.", "Долг уже погашен.");
+    public string RepayModeUnknown => Pick("Choose “term” (shorter term) or “payment” (lower payment).",
+        "Выберите «term» (сократить срок) или «payment» (уменьшить платёж).");
+
     // Feedback
 
     public string FeedbackEmpty => Pick("Write a few words about your idea or the problem.",

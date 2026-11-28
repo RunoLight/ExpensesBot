@@ -210,6 +210,41 @@ public sealed class ProfileService(ExpensesDbContext db)
                 .ExecuteUpdateAsync(s => s.SetProperty(t => t.UserId, transfer.OwnerId), ct);
         }
 
+        // The family's assets and debts the user added stay with the family too.
+        var sharedAssets = await db.Assets
+            .Where(a => a.UserId == userId && a.WalletId != null)
+            .Select(a => new
+            {
+                a.Id,
+                OwnerId = db.WalletMembers.Where(m => m.WalletId == a.WalletId && m.Role == WalletRole.Owner).Select(m => m.UserId).First()
+            })
+            .ToListAsync(ct);
+
+        foreach (var asset in sharedAssets)
+            await db.Assets.Where(a => a.Id == asset.Id).ExecuteUpdateAsync(s => s.SetProperty(a => a.UserId, asset.OwnerId), ct);
+
+        var sharedDebts = await db.Liabilities
+            .Where(l => l.UserId == userId && l.WalletId != null)
+            .Select(l => new
+            {
+                l.Id,
+                OwnerId = db.WalletMembers.Where(m => m.WalletId == l.WalletId && m.Role == WalletRole.Owner).Select(m => m.UserId).First()
+            })
+            .ToListAsync(ct);
+
+        foreach (var debt in sharedDebts)
+        {
+            await db.Liabilities.Where(l => l.Id == debt.Id).ExecuteUpdateAsync(s => s.SetProperty(l => l.UserId, debt.OwnerId), ct);
+
+            // Its regular payment keeps paying it down for the family.
+            await db.RecurringTransactions.Where(r => r.LiabilityId == debt.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.UserId, debt.OwnerId), ct);
+        }
+
+        // The history of the user's own net worth goes with them.
+        var bookKey = NetWorthSnapshot.KeyFor(userId, null);
+        await db.NetWorthSnapshots.Where(s => s.BookKey == bookKey).ExecuteDeleteAsync(ct);
+
         var deleted = await db.Users
             .Where(x => x.Id == userId)
             .ExecuteDeleteAsync(ct);

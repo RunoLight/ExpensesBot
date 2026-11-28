@@ -59,6 +59,16 @@ public static class RecurringRuns
         if (PaymentSchedule.HasEnded(rule) || (rule.MaxOccurrences is { } max && rule.TimesExecuted >= max))
             rule.IsActive = false;
 
+        if (rule.LiabilityId is { } liabilityId)
+        {
+            await LiabilityPayments.ApplyScheduledAsync(db, liabilityId, rule.AmountMinor, rule.Currency,
+                DateOnly.FromDateTime(occurredAtUtc), nowUtc, ct);
+
+            // The debt is repaid: nothing more to pay.
+            if (db.Liabilities.Local.FirstOrDefault(l => l.Id == liabilityId) is { IsClosed: true })
+                rule.IsActive = false;
+        }
+
         return transaction;
     }
 

@@ -221,35 +221,8 @@ public sealed class AccountService(ExpensesDbContext db, ExchangeRateProvider ex
     }
 
     /// <summary>Current balances in each account's own currency.</summary>
-    private async Task<Dictionary<long, long>> BalancesAsync(IReadOnlyCollection<Account> accounts, CancellationToken ct)
-    {
-        var ids = accounts.Select(a => a.Id).ToList();
-
-        var entries = await db.Transactions
-            .AsNoTracking()
-            .Where(t => t.AccountId != null && ids.Contains(t.AccountId.Value))
-            .Select(t => new { AccountId = t.AccountId!.Value, t.Type, t.AmountMinor, t.Currency, t.OccurredAtUtc })
-            .ToListAsync(ct);
-
-        var transfers = await db.Transfers
-            .AsNoTracking()
-            .Where(t => (t.FromAccountId != null && ids.Contains(t.FromAccountId.Value)) ||
-                        (t.ToAccountId != null && ids.Contains(t.ToAccountId.Value)))
-            .Select(t => new { t.FromAccountId, t.ToAccountId, t.FromAmountMinor, t.ToAmountMinor })
-            .ToListAsync(ct);
-
-        var rates = await RateHistory.LoadForAsync(db, entries.Select(e => e.OccurredAtUtc), clock.GetUtcNow().UtcDateTime, ct);
-
-        return accounts.ToDictionary(a => a.Id, a =>
-            a.OpeningBalanceMinor +
-            entries.Where(e => e.AccountId == a.Id).Sum(e =>
-            {
-                var amount = rates.ConvertOrZero(e.AmountMinor, e.Currency, a.Currency, e.OccurredAtUtc);
-                return e.Type == TransactionType.Income ? amount : -amount;
-            }) -
-            transfers.Where(t => t.FromAccountId == a.Id).Sum(t => t.FromAmountMinor) +
-            transfers.Where(t => t.ToAccountId == a.Id).Sum(t => t.ToAmountMinor));
-    }
+    private Task<Dictionary<long, long>> BalancesAsync(IReadOnlyCollection<Account> accounts, CancellationToken ct) =>
+        AccountBalances.ComputeAsync(db, accounts, clock.GetUtcNow().UtcDateTime, ct);
 
     /// <summary>One account as <paramref name="userId"/> sees it: the display balance is in their currency, not the creator's.</summary>
     private async Task<AccountResponse> ResponseAsync(long userId, Account account, CancellationToken ct)

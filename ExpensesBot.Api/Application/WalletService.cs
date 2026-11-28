@@ -182,6 +182,11 @@ public sealed class WalletService(ExpensesDbContext db, ExchangeRateProvider exc
             await WalletBooks.MoveToPersonalAsync(db, walletId, member, ct);
 
         await db.Wallets.Where(w => w.Id == walletId).ExecuteDeleteAsync(ct);
+
+        // Its assets and debts went with it (cascade), and so does their history.
+        var bookKey = NetWorthSnapshot.KeyFor(userId, walletId);
+        await db.NetWorthSnapshots.Where(s => s.BookKey == bookKey).ExecuteDeleteAsync(ct);
+
         await transaction.CommitAsync(ct);
         return Result.Success();
     }

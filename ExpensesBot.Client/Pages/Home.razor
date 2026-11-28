@@ -61,6 +61,21 @@
                               OnDeleteTransfer="DeleteTransferAsync" />
                     break;
 
+                case TabCapital:
+                    <Capital Data="capital"
+                             Accounts="UsableAccounts"
+                             Saving="saving"
+                             OnCreateAsset="CreateAssetAsync"
+                             OnUpdateAsset="UpdateAssetAsync"
+                             OnValueAsset="ValueAssetAsync"
+                             OnDeleteAsset="DeleteAssetAsync"
+                             OnCreateLiability="CreateLiabilityAsync"
+                             OnUpdateLiability="UpdateLiabilityAsync"
+                             OnRepay="RepayLiabilityAsync"
+                             OnDeleteLiability="DeleteLiabilityAsync"
+                             LoadSchedule="LoadLiabilityScheduleAsync" />
+                    break;
+
                 case TabCharts:
                     <CategoryBreakdown CategoryRows="summary.ByCategory" PeriodRows="summary.ByPeriod" Categories="categories" />
                     @if (summary.ByCategory.Count == 0)
@@ -220,6 +235,7 @@
     private const string TabHistory = "history";
     private const string TabCharts = "charts";
     private const string TabAccounts = "accounts";
+    private const string TabCapital = "capital";
     private const string TabPlanning = "planning";
     private const string TabManage = "manage";
     private const string TabStats = "stats";
@@ -247,6 +263,7 @@
     private List<TransferDto> transfers = [];
     private List<GoalDto> goals = [];
     private ReservesDto reserves = ReservesDto.Empty("AMD");
+    private CapitalDto capital = CapitalDto.Empty("AMD");
     private List<TagDto> tags = [];
     private List<ExchangeRateDto> rates = [];
     private List<WalletDto> wallets = [];
@@ -394,6 +411,7 @@
     [
         (TabHistory, T.History),
         (TabAccounts, T.Accounts),
+        (TabCapital, T.Capital),
         (TabCharts, T.Charts),
         (TabPlanning, T.Planning),
         (TabManage, T.Manage),
@@ -414,10 +432,102 @@
     {
         var accountsTask = Api.GetAccountsAsync(currency);
         var transfersTask = Api.GetTransfersAsync();
-        await Task.WhenAll(accountsTask, transfersTask);
+        var capitalTask = Api.GetCapitalAsync(currency, viewWalletId);
+        await Task.WhenAll(accountsTask, transfersTask, capitalTask);
 
         accounts = accountsTask.Result;
         transfers = transfersTask.Result;
+        capital = capitalTask.Result;
+    }
+
+    /// <summary>The net worth of the shown book: personal, or a wallet's.</summary>
+    private async Task ReloadCapitalAsync() =>
+        capital = await Api.GetCapitalAsync(currency, viewWalletId);
+
+    // Capital
+
+    private Task<bool> CreateAssetAsync(AssetForm asset) =>
+        string.IsNullOrWhiteSpace(asset.Name)
+            ? NameMissing()
+            : RunAsync(async () =>
+            {
+                await Api.CreateAssetAsync(asset, viewWalletId);
+                await ReloadCapitalAsync();
+            }, T.ErrorCapital);
+
+    private Task<bool> UpdateAssetAsync(AssetUpdate update) =>
+        RunAsync(async () =>
+        {
+            await Api.UpdateAssetAsync(update.AssetId, update.Form);
+            await ReloadCapitalAsync();
+        }, T.ErrorCapital);
+
+    private Task<bool> ValueAssetAsync(long id, long valueMinor) =>
+        RunAsync(async () =>
+        {
+            await Api.ValueAssetAsync(id, valueMinor);
+            await ReloadCapitalAsync();
+        }, T.ErrorCapital);
+
+    private Task DeleteAssetAsync(long id) =>
+        RunAsync(async () =>
+        {
+            await Api.DeleteAssetAsync(id);
+            await ReloadCapitalAsync();
+        }, T.ErrorCapital);
+
+    /// <summary>A debt's payment becomes a regular payment with its own category.</summary>
+    private Task<bool> CreateLiabilityAsync(LiabilityForm debt) =>
+        string.IsNullOrWhiteSpace(debt.Name)
+            ? NameMissing()
+            : RunAsync(async () =>
+            {
+                await Api.CreateLiabilityAsync(debt, viewWalletId);
+                await Task.WhenAll(ReloadCapitalAsync(), ReloadRecurringAsync(), ReloadCategoriesAsync());
+            }, T.ErrorCapital);
+
+    private Task<bool> UpdateLiabilityAsync(LiabilityUpdate update) =>
+        RunAsync(async () =>
+        {
+            await Api.UpdateLiabilityAsync(update.LiabilityId, update.Form);
+            await Task.WhenAll(ReloadCapitalAsync(), ReloadRecurringAsync());
+        }, T.ErrorCapital);
+
+    /// <summary>The money left an account, and the payment or the term changed.</summary>
+    private Task<bool> RepayLiabilityAsync(LiabilityRepayment repayment) =>
+        RunAsync(async () =>
+        {
+            await Api.RepayLiabilityAsync(repayment);
+            await Task.WhenAll(ReloadAccountsAsync(), ReloadRecurringAsync());
+        }, T.ErrorCapital);
+
+    private Task DeleteLiabilityAsync(long id) =>
+        RunAsync(async () =>
+        {
+            await Api.DeleteLiabilityAsync(id);
+            await Task.WhenAll(ReloadCapitalAsync(), ReloadRecurringAsync());
+        }, T.ErrorCapital);
+
+    private async Task<LiabilityScheduleDto?> LoadLiabilityScheduleAsync(long id)
+    {
+        try
+        {
+            return await Api.GetLiabilityScheduleAsync(id);
+        }
+        catch (Exception ex)
+        {
+            error = T.WithReason(T.ErrorLoadCapital, ex);
+            StateHasChanged();
+            return null;
+        }
+    }
+
+    private async Task ReloadCategoriesAsync() => categories = await Api.GetCategoriesAsync();
+
+    private Task<bool> NameMissing()
+    {
+        error = T.EnterName;
+        return Task.FromResult(false);
     }
 
     /// <summary>Accounts an entry can be recorded to: any active one, personal or a wallet's.</summary>
@@ -515,7 +625,7 @@
         return ReloadViewAsync();
     }
 
-    private Task ReloadViewAsync() => Task.WhenAll(ReloadSummaryAsync(), ReloadHistoryAsync());
+    private Task ReloadViewAsync() => Task.WhenAll(ReloadSummaryAsync(), ReloadHistoryAsync(), ReloadCapitalAsync());
 
     /// <summary>
     /// The first wallet a user creates or joins becomes their default on the server;

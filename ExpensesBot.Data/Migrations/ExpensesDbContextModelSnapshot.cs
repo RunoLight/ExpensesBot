@@ -60,6 +60,73 @@ namespace ExpensesBot.Data.Migrations
                     b.ToTable("Accounts");
                 });
 
+            modelBuilder.Entity("ExpensesBot.Data.Entities.Asset", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("WalletId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("WalletId");
+
+                    b.ToTable("Assets");
+                });
+
+            modelBuilder.Entity("ExpensesBot.Data.Entities.AssetValuation", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("AssetId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("ValueMinor")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId", "Date")
+                        .IsUnique();
+
+                    b.ToTable("AssetValuations");
+                });
+
             modelBuilder.Entity("ExpensesBot.Data.Entities.Budget", b =>
                 {
                     b.Property<long>("Id")
@@ -263,6 +330,101 @@ namespace ExpensesBot.Data.Migrations
                     b.ToTable("Goals");
                 });
 
+            modelBuilder.Entity("ExpensesBot.Data.Entities.Liability", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("AnnualRate")
+                        .HasColumnType("REAL");
+
+                    b.Property<DateOnly>("BalanceDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("BalanceMinor")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("FirstPaymentDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsClosed")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("MonthlyPaymentMinor")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("PrincipalMinor")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("TermMonths")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("WalletId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("WalletId");
+
+                    b.ToTable("Liabilities");
+                });
+
+            modelBuilder.Entity("ExpensesBot.Data.Entities.NetWorthSnapshot", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("AccountsMinor")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("AssetsMinor")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("BookKey")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("LiabilitiesMinor")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("Month")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookKey", "Month")
+                        .IsUnique();
+
+                    b.ToTable("NetWorthSnapshots");
+                });
+
             modelBuilder.Entity("ExpensesBot.Data.Entities.NotificationLog", b =>
                 {
                     b.Property<long>("Id")
@@ -370,6 +532,9 @@ namespace ExpensesBot.Data.Migrations
                     b.Property<DateTime>("LastExecutedAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<long?>("LiabilityId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("MaxOccurrences")
                         .HasColumnType("INTEGER");
 
@@ -403,6 +568,8 @@ namespace ExpensesBot.Data.Migrations
                     b.HasIndex("AccountId");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("LiabilityId");
 
                     b.HasIndex("UserId");
 
@@ -765,6 +932,35 @@ namespace ExpensesBot.Data.Migrations
                     b.Navigation("Wallet");
                 });
 
+            modelBuilder.Entity("ExpensesBot.Data.Entities.Asset", b =>
+                {
+                    b.HasOne("ExpensesBot.Data.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ExpensesBot.Data.Entities.Wallet", "Wallet")
+                        .WithMany()
+                        .HasForeignKey("WalletId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("User");
+
+                    b.Navigation("Wallet");
+                });
+
+            modelBuilder.Entity("ExpensesBot.Data.Entities.AssetValuation", b =>
+                {
+                    b.HasOne("ExpensesBot.Data.Entities.Asset", "Asset")
+                        .WithMany("Valuations")
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Asset");
+                });
+
             modelBuilder.Entity("ExpensesBot.Data.Entities.Budget", b =>
                 {
                     b.HasOne("ExpensesBot.Data.Entities.Category", "Category")
@@ -843,6 +1039,24 @@ namespace ExpensesBot.Data.Migrations
                     b.Navigation("Wallet");
                 });
 
+            modelBuilder.Entity("ExpensesBot.Data.Entities.Liability", b =>
+                {
+                    b.HasOne("ExpensesBot.Data.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ExpensesBot.Data.Entities.Wallet", "Wallet")
+                        .WithMany()
+                        .HasForeignKey("WalletId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("User");
+
+                    b.Navigation("Wallet");
+                });
+
             modelBuilder.Entity("ExpensesBot.Data.Entities.NotificationLog", b =>
                 {
                     b.HasOne("ExpensesBot.Data.Entities.User", "User")
@@ -877,6 +1091,11 @@ namespace ExpensesBot.Data.Migrations
                         .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("ExpensesBot.Data.Entities.Liability", "Liability")
+                        .WithMany()
+                        .HasForeignKey("LiabilityId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("ExpensesBot.Data.Entities.User", "User")
                         .WithMany("RecurringTransactions")
                         .HasForeignKey("UserId")
@@ -891,6 +1110,8 @@ namespace ExpensesBot.Data.Migrations
                     b.Navigation("Account");
 
                     b.Navigation("Category");
+
+                    b.Navigation("Liability");
 
                     b.Navigation("User");
 
@@ -1061,6 +1282,11 @@ namespace ExpensesBot.Data.Migrations
                     b.Navigation("User");
 
                     b.Navigation("Wallet");
+                });
+
+            modelBuilder.Entity("ExpensesBot.Data.Entities.Asset", b =>
+                {
+                    b.Navigation("Valuations");
                 });
 
             modelBuilder.Entity("ExpensesBot.Data.Entities.Tag", b =>

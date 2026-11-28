@@ -1800,3 +1800,98 @@ label,
 .recurring-row .list-row__meta + .list-row__meta {
     font-size: var(--text-xs, .75rem);
 }
+
+/* Capital: net worth, its parts, assets and debts. */
+.capital__total {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: .5rem;
+    margin-bottom: .5rem;
+}
+
+.capital__total strong {
+    font-size: var(--text-xl, 1.5rem);
+}
+
+.capital__parts {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: .5rem;
+    margin-bottom: .75rem;
+}
+
+.capital__parts div {
+    display: flex;
+    flex-direction: column;
+    gap: .125rem;
+    padding: .5rem;
+    border-radius: var(--radius-md);
+    background: var(--color-bg);
+}
+
+.capital__parts span {
+    font-size: var(--text-xs, .75rem);
+}
+
+.capital__form {
+    margin: .75rem 0;
+}
+
+.capital__debt-actions {
+    display: flex;
+    gap: .5rem;
+    flex-wrap: wrap;
+    margin-top: .5rem;
+}
+
+.capital__schedule {
+    margin-top: .5rem;
+    overflow-x: auto;
+}
+
+.capital__schedule table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-xs, .75rem);
+    font-variant-numeric: tabular-nums;
+}
+
+.capital__schedule th,
+.capital__schedule td {
+    padding: .25rem .375rem;
+    text-align: right;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.capital__schedule th:first-child,
+.capital__schedule td:first-child {
+    text-align: left;
+}
+
+.month-bars {
+    margin: 0 0 .75rem;
+}
+
+.month-bars svg {
+    width: 100%;
+    height: 80px;
+    display: block;
+}
+
+.month-bars__zero {
+    stroke: var(--color-border);
+    stroke-width: 1;
+}
+
+.month-bars__negative {
+    fill: var(--color-expense);
+}
+
+.month-bars__up {
+    color: var(--color-income);
+}
+
+.month-bars__down {
+    color: var(--color-expense);
+}

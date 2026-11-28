@@ -49,6 +49,7 @@ builder.Services.AddScoped<TagService>();
 builder.Services.AddScoped<ProfileService>();
 builder.Services.AddScoped<WalletService>();
 builder.Services.AddScoped<AccountService>();
+builder.Services.AddScoped<CapitalService>();
 builder.Services.AddSingleton<ActivityTracker>();
 
 // /health reports the database and the Telegram Bot API; see MapDefaultEndpoints.
@@ -133,6 +134,7 @@ api.MapWalletsEndpoints();
 api.MapFeedbackEndpoints();
 api.MapAdminEndpoints();
 api.MapAccountsEndpoints();
+api.MapCapitalEndpoints();
 
 app.MapDefaultEndpoints();
 

@@ -25,6 +25,10 @@ public sealed class ExpensesDbContext(
     public DbSet<UserActivity> UserActivities => Set<UserActivity>();
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<Transfer> Transfers => Set<Transfer>();
+    public DbSet<Asset> Assets => Set<Asset>();
+    public DbSet<AssetValuation> AssetValuations => Set<AssetValuation>();
+    public DbSet<Liability> Liabilities => Set<Liability>();
+    public DbSet<NetWorthSnapshot> NetWorthSnapshots => Set<NetWorthSnapshot>();
 
     /// <summary>
     /// Lower-cases text in SQL for any script (SQLite's own lower() only folds ASCII);
@@ -67,6 +71,41 @@ public sealed class ExpensesDbContext(
         modelBuilder.Entity<RecurringTransaction>().HasOne(x => x.Wallet).WithMany().HasForeignKey(x => x.WalletId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<RecurringTransaction>().HasOne(x => x.Account).WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.SetNull);
         modelBuilder.Entity<RecurringTransaction>().HasIndex(x => new { x.IsActive, x.NextRunDate });
+
+        // Capital: a wallet's assets and debts go with it, like its accounts.
+        modelBuilder.Entity<Asset>(asset =>
+        {
+            asset.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            asset.HasOne(x => x.Wallet).WithMany().HasForeignKey(x => x.WalletId).OnDelete(DeleteBehavior.Cascade);
+            asset.HasMany(x => x.Valuations).WithOne(x => x.Asset).HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Cascade);
+            asset.Property(x => x.Name).HasMaxLength(Asset.MaxNameLength);
+            asset.Property(x => x.Currency).HasMaxLength(3);
+        });
+
+        modelBuilder.Entity<AssetValuation>(valuation =>
+        {
+            valuation.HasIndex(x => new { x.AssetId, x.Date }).IsUnique();
+            valuation.Property(x => x.Note).HasMaxLength(AssetValuation.MaxNoteLength);
+        });
+
+        modelBuilder.Entity<Liability>(liability =>
+        {
+            liability.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            liability.HasOne(x => x.Wallet).WithMany().HasForeignKey(x => x.WalletId).OnDelete(DeleteBehavior.Cascade);
+            liability.Property(x => x.Name).HasMaxLength(Liability.MaxNameLength);
+            liability.Property(x => x.Currency).HasMaxLength(3);
+            liability.Property(x => x.AnnualRate).HasConversion<double>();
+        });
+
+        // Deleting a debt stops its payments: the service deletes the rule first, this only unlinks a stray one.
+        modelBuilder.Entity<RecurringTransaction>().HasOne(x => x.Liability).WithMany().HasForeignKey(x => x.LiabilityId).OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<NetWorthSnapshot>(snapshot =>
+        {
+            snapshot.Property(x => x.BookKey).HasMaxLength(24);
+            snapshot.HasIndex(x => new { x.BookKey, x.Month }).IsUnique();
+            snapshot.Ignore(x => x.NetWorthMinor);
+        });
 
         modelBuilder.Entity<Wallet>().Property(x => x.MembersEditAll).HasDefaultValue(true);
 

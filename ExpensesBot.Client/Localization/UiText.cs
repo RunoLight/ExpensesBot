@@ -465,6 +465,79 @@ public sealed class UiText
     public string StatsGenerated(DateTime at) => Pick($"Updated {at:HH:mm} UTC", $"Обновлено в {at:HH:mm} UTC");
     public string Planning => Pick("Planning", "Планы");
 
+    // Capital
+
+    public string Capital => Pick("Capital", "Капитал");
+    public string CapitalIntro => Pick(
+        "Add what you own (a flat, a car, investments) and what you owe (a mortgage, loans): the net worth is the money in accounts plus assets minus debts, and its history builds up month by month.",
+        "Добавьте, что у вас есть (квартира, машина, вложения) и что вы должны (ипотека, кредиты): чистый капитал — это деньги на счетах плюс активы минус долги, а его история копится по месяцам.");
+    public string NewAsset => Pick("New asset", "Новый актив");
+    public string NewLiability => Pick("New debt: mortgage, loan", "Новый долг: ипотека, кредит");
+    public string NetWorth => Pick("Net worth", "Чистый капитал");
+    public string NetWorthByMonth => Pick("Net worth by month", "Капитал по месяцам");
+    public string InAccounts => Pick("In accounts", "На счетах");
+    public string AssetsTitle => Pick("Assets", "Активы");
+    public string LiabilitiesTitle => Pick("Debts", "Обязательства");
+    public string DebtPaymentsAMonth(string amount, string currency) => Pick(
+        $"Debt payments: {amount} {currency} a month — they are in the plan.",
+        $"Платежи по долгам: {amount} {currency} в месяц — они уже в плане.");
+    public string AssetNamePlaceholder => Pick("Flat on Abovyan St.", "Квартира на Абовяна");
+    public string AssetKindLabel(string kind) => kind switch
+    {
+        "realestate" => Pick("Real estate", "Недвижимость"),
+        "vehicle" => Pick("Vehicle", "Транспорт"),
+        "investment" => Pick("Investments", "Вложения"),
+        "valuables" => Pick("Valuables", "Ценности"),
+        _ => Pick("Other", "Другое")
+    };
+    public string WorthNow => Pick("Worth now", "Стоит сейчас");
+    public string WorthNowIn(string currency) => Pick($"Worth now, {currency}", $"Стоит сейчас, {currency}");
+    public string ValuedOn(DateOnly date) => Pick($"valued {Date(date.ToDateTime(TimeOnly.MinValue))}", $"оценка {Date(date.ToDateTime(TimeOnly.MinValue))}");
+    public string UpdateValue => Pick("Update the value", "Обновить оценку");
+    public string AssetArchived => Pick("Sold or written off: out of the net worth", "Продан или списан: не входит в капитал");
+    public string LiabilityNamePlaceholder => Pick("Mortgage at Ameriabank", "Ипотека в Америабанке");
+    public string LiabilityKindLabel(string kind) => kind switch
+    {
+        "mortgage" => Pick("Mortgage", "Ипотека"),
+        "loan" => Pick("Loan", "Кредит"),
+        "creditcard" => Pick("Credit card", "Кредитная карта"),
+        _ => Pick("Other debt", "Другой долг")
+    };
+    public string AnnualRate => Pick("Rate, % a year", "Ставка, % годовых");
+    public string Borrowed => Pick("Borrowed", "Сумма кредита");
+    public string TermMonths => Pick("Term, months", "Срок, месяцев");
+    public string MonthlyPayment => Pick("Monthly payment", "Ежемесячный платёж");
+    public string MonthlyPaymentOptional => Pick("Monthly payment (optional)", "Платёж в месяц (необязательно)");
+    public string OwedNow => Pick("Owed now", "Остаток долга");
+    public string OwedNowOptional => Pick("Owed now (optional)", "Остаток сейчас (необязательно)");
+    public string LiabilityFormHint => Pick(
+        "Leave the payment empty to count it as an annuity; leave the balance empty to count it from the payments already made.",
+        "Без платежа он посчитается как аннуитетный; без остатка — по уже прошедшим платежам.");
+    public string LiabilityEditHint => Pick(
+        "The balance from the bank: the payment stays and the number of payments left is recounted.",
+        "Остаток из банка: платёж останется, число оставшихся платежей пересчитается.");
+    public string AddPaymentToPlan => Pick("Add the monthly payment to the regular payments", "Добавить ежемесячный платёж в регулярные платежи");
+    public string PaidFrom => Pick("Paid from", "Списывать со счёта");
+    public string LiabilityClosedLabel => Pick("Repaid: out of the net worth, payments stop", "Погашен: не входит в капитал, платежи остановятся");
+    public string RepayEarly => Pick("Repay early", "Погасить досрочно");
+    public string ShorterTerm => Pick("Shorter term", "Сократить срок");
+    public string LowerPayment => Pick("Lower payment", "Уменьшить платёж");
+    public string PaymentSchedule => Pick("Schedule", "График");
+    public string InterestLeft(string amount, string currency) => Pick($"Interest still to pay: {amount} {currency}", $"Ещё заплатить процентов: {amount} {currency}");
+    public string DateLabel => Pick("Date", "Дата");
+    public string Payment => Pick("Payment", "Платёж");
+    public string Interest => Pick("Interest", "Проценты");
+    public string OwedAfter => Pick("Owed after", "Остаток");
+    public string ShowAll => Pick("Show all", "Показать все");
+    public string PerMonth(string amount, string currency) => Pick($"{amount} {currency}/month", $"{amount} {currency}/мес");
+    public string ConfirmDeleteAsset(string name) => Pick($"Delete the asset “{name}” and its valuations?", $"Удалить актив «{name}» и его оценки?");
+    public string ConfirmDeleteLiability(string name) => Pick(
+        $"Delete the debt “{name}” and its regular payment? Payments already recorded stay.",
+        $"Удалить долг «{name}» и его регулярный платёж? Уже записанные платежи останутся.");
+    public string EnterName => Pick("Enter a name", "Введите название");
+    public string ErrorCapital => Pick("Couldn't save", "Не удалось сохранить");
+    public string ErrorLoadCapital => Pick("Couldn't load the capital", "Не удалось загрузить капитал");
+
     // Accounts
 
     public string Accounts => Pick("Accounts", "Счета");

@@ -56,6 +56,11 @@ public sealed class RecurringTransaction
 
     public Account? Account { get; set; }
 
+    /// <summary>The debt this is the regular payment of: each payment lowers its balance.</summary>
+    public long? LiabilityId { get; set; }
+
+    public Liability? Liability { get; set; }
+
     /// <summary>How many times it has recorded (on schedule or paid early from the app).</summary>
     public int TimesExecuted { get; set; }
 

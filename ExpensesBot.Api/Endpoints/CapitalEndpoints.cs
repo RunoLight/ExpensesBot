@@ -1,0 +1,55 @@
+using System.Security.Claims;
+using ExpensesBot.Api.Application;
+using ExpensesBot.Api.Authentication;
+using ExpensesBot.Api.Common;
+using ExpensesBot.Api.Contracts.Capital;
+
+namespace ExpensesBot.Api.Endpoints;
+
+public static class CapitalEndpoints
+{
+    public static IEndpointRouteBuilder MapCapitalEndpoints(this IEndpointRouteBuilder app)
+    {
+        var capital = app.MapGroup("/capital").WithTags("Capital").RequireAuthorization();
+
+        // ?walletId= shows a wallet's capital; without it the user's own.
+        capital.MapGet("/", async (ClaimsPrincipal user, CapitalService service, CancellationToken ct, long? walletId = null, string? currency = null) =>
+            (await service.GetAsync(user.GetUserId(), walletId, currency, ct)).ToOk());
+
+        var assets = app.MapGroup("/assets").WithTags("Capital").RequireAuthorization();
+
+        assets.MapPost("/", async (CreateAssetRequest request, ClaimsPrincipal user, CapitalService service, CancellationToken ct) =>
+            (await service.CreateAssetAsync(user.GetUserId(), request, ct)).ToCreated(a => $"/api/v1/assets/{a.Id}"));
+
+        assets.MapPut("/{id:long}", async (long id, UpdateAssetRequest request, ClaimsPrincipal user, CapitalService service, CancellationToken ct) =>
+            (await service.UpdateAssetAsync(user.GetUserId(), id, request, ct)).ToOk());
+
+        assets.MapDelete("/{id:long}", async (long id, ClaimsPrincipal user, CapitalService service, CancellationToken ct) =>
+            (await service.DeleteAssetAsync(user.GetUserId(), id, ct)).ToNoContent());
+
+        assets.MapGet("/{id:long}/valuations", async (long id, ClaimsPrincipal user, CapitalService service, CancellationToken ct) =>
+            (await service.GetValuationsAsync(user.GetUserId(), id, ct)).ToOk());
+
+        assets.MapPost("/{id:long}/valuations", async (long id, ValueAssetRequest request, ClaimsPrincipal user, CapitalService service, CancellationToken ct) =>
+            (await service.ValueAssetAsync(user.GetUserId(), id, request, ct)).ToOk());
+
+        var liabilities = app.MapGroup("/liabilities").WithTags("Capital").RequireAuthorization();
+
+        liabilities.MapPost("/", async (CreateLiabilityRequest request, ClaimsPrincipal user, CapitalService service, CancellationToken ct) =>
+            (await service.CreateLiabilityAsync(user.GetUserId(), request, ct)).ToCreated(l => $"/api/v1/liabilities/{l.Id}"));
+
+        liabilities.MapPut("/{id:long}", async (long id, UpdateLiabilityRequest request, ClaimsPrincipal user, CapitalService service, CancellationToken ct) =>
+            (await service.UpdateLiabilityAsync(user.GetUserId(), id, request, ct)).ToOk());
+
+        liabilities.MapDelete("/{id:long}", async (long id, ClaimsPrincipal user, CapitalService service, CancellationToken ct) =>
+            (await service.DeleteLiabilityAsync(user.GetUserId(), id, ct)).ToNoContent());
+
+        liabilities.MapPost("/{id:long}/repay", async (long id, RepayLiabilityRequest request, ClaimsPrincipal user, CapitalService service, CancellationToken ct) =>
+            (await service.RepayAsync(user.GetUserId(), id, request, ct)).ToOk());
+
+        liabilities.MapGet("/{id:long}/schedule", async (long id, ClaimsPrincipal user, CapitalService service, CancellationToken ct) =>
+            (await service.GetScheduleAsync(user.GetUserId(), id, ct)).ToOk());
+
+        return app;
+    }
+}
