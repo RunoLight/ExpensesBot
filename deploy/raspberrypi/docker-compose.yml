@@ -43,6 +43,10 @@ services:
       Speech__ApiKey: ${SPEECH_API_KEY:-}
       Speech__Endpoint: ${SPEECH_ENDPOINT:-https://api.openai.com/v1/audio/transcriptions}
       Speech__Model: ${SPEECH_MODEL:-whisper-1}
+      # Receipts without a Russian fiscal QR: a vision model reads them (the speech key when empty).
+      Vision__ApiKey: ${VISION_API_KEY:-}
+      Vision__Endpoint: ${VISION_ENDPOINT:-https://api.openai.com/v1/chat/completions}
+      Vision__Model: ${VISION_MODEL:-gpt-4o-mini}
     volumes:
       - expenses-data:/data
     depends_on:

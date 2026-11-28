@@ -26,6 +26,8 @@ public sealed class BankMessageBotTests : IDisposable
         _connection.Open();
         var services = new ServiceCollection();
         services.AddDbContext<ExpensesDbContext>(o => o.UseSqlite(_connection));
+        services.AddSingleton(new ReceiptReader(new FakeHttpClientFactory(_telegram), new ConfigurationBuilder().Build(),
+            NullLogger<ReceiptReader>.Instance));
         _services = services.BuildServiceProvider();
         using (var scope = _services.CreateScope())
             scope.ServiceProvider.GetRequiredService<ExpensesDbContext>().Database.Migrate();
@@ -42,6 +44,48 @@ public sealed class BankMessageBotTests : IDisposable
         update_id = id,
         message = new { message_id = id, text, chat = new { id = TelegramUserId }, from = new { id = TelegramUserId, first_name = "Vasya", language_code = "ru" } }
     });
+
+    [Fact]
+    public async Task AReceiptPhoto_WithAFiscalQr_IsRecordedInOneTap()
+    {
+        _telegram.File = ReceiptReaderTests.QrPng("t=20261128T1830&s=1234.50&fn=7380440700000001&i=12345&fp=1234567890&n=1");
+
+        await _bot.ProcessUpdateAsync(Token, JObject.FromObject(new
+        {
+            update_id = 1,
+            message = new
+            {
+                message_id = 1,
+                chat = new { id = TelegramUserId },
+                from = new { id = TelegramUserId, first_name = "Vasya", language_code = "ru" },
+                photo = new[] { new { file_id = "small", width = 90, height = 90 }, new { file_id = "big", width = 800, height = 800 } }
+            }
+        }), default);
+
+        var line = _telegram.Calls.First(c => c.Method == "sendMessage").Body["text"]!.Value<string>();
+        line.Should().Be("🧾 1234.50 RUB · 2026-11-28 18:30");
+        var picker = _telegram.Calls.Last(c => c.Method == "sendMessage");
+        picker.Body["text"]!.Value<string>().Should().Contain("Из чека").And.Contain("28.11 18:30");
+
+        var record = picker.Body["reply_markup"]!["inline_keyboard"]!.SelectMany(r => r)
+            .First(b => b["callback_data"]!.Value<string>()!.StartsWith("tx:"))["callback_data"]!.Value<string>();
+        await _bot.ProcessUpdateAsync(Token, JObject.FromObject(new
+        {
+            update_id = 2,
+            callback_query = new
+            {
+                id = "cb",
+                data = record,
+                from = new { id = TelegramUserId, first_name = "Vasya", language_code = "ru" },
+                message = new { message_id = 11, chat = new { id = TelegramUserId }, reply_to_message = new { message_id = 10, text = line } }
+            }
+        }), default);
+
+        await using var db = Db();
+        var entry = await db.Transactions.SingleAsync();
+        (entry.AmountMinor, entry.Currency, entry.Source).Should().Be((123450L, "RUB", TransactionSource.Receipt));
+        entry.OccurredAtUtc.Date.Should().Be(new DateTime(2026, 11, 28));
+    }
 
     [Fact]
     public async Task ANewcomer_GetsFirstSteps_AndATipAfterTheFirstEntryOnly()
@@ -151,8 +195,19 @@ public sealed class BankMessageBotTests : IDisposable
     {
         public List<(string Method, JObject Body)> Calls { get; } = [];
 
+        /// <summary>The bytes a getFile download returns (a receipt photo).</summary>
+        public byte[]? File { get; set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            if (request.RequestUri!.AbsolutePath.Contains("/file/bot", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(File ?? []) };
+            if (request.RequestUri.Segments[^1] == "getFile")
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent($"{{\"ok\":true,\"result\":{{\"file_path\":\"photos/receipt.png\",\"file_size\":{File?.Length ?? 0}}}}}")
+                };
+
             var method = request.RequestUri!.Segments[^1];
             var body = request.Content is null ? new JObject() : JObject.Parse(await request.Content.ReadAsStringAsync(ct));
             lock (Calls)
@@ -166,4 +221,5 @@ public sealed class BankMessageBotTests : IDisposable
     {
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
     }
+
 }

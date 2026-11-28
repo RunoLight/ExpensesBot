@@ -28,7 +28,7 @@ public static class Onboarding
             [Accounts] = await WalletBooks.VisibleAccounts(db, userId).AnyAsync(ct),
             [Plan] = await db.Budgets.AnyAsync(b => b.UserId == userId, ct) || await db.RecurringTransactions.AnyAsync(r => r.UserId == userId, ct),
             [Capture] = await db.ApiTokens.AnyAsync(t => t.UserId == userId, ct) ||
-                        await db.Transactions.AnyAsync(t => t.UserId == userId && (t.Source == TransactionSource.BankMessage || t.Source == TransactionSource.Voice), ct),
+                        await db.Transactions.AnyAsync(t => t.UserId == userId && (t.Source == TransactionSource.BankMessage || t.Source == TransactionSource.Voice || t.Source == TransactionSource.Receipt), ct),
             [Capital] = await db.Assets.AnyAsync(a => a.UserId == userId, ct) || await db.Liabilities.AnyAsync(l => l.UserId == userId, ct)
         };
 
@@ -44,7 +44,7 @@ public static class Onboarding
         var accounts = await db.Accounts.Where(x => !demo.Contains(x.UserId)).Select(a => a.UserId).Distinct().CountAsync(ct);
         var plan = await db.Budgets.Where(x => !demo.Contains(x.UserId)).Select(b => b.UserId).Union(db.RecurringTransactions.Where(x => !demo.Contains(x.UserId)).Select(r => r.UserId)).Distinct().CountAsync(ct);
         var capture = await db.ApiTokens.Where(x => !demo.Contains(x.UserId)).Select(t => t.UserId)
-            .Union(db.Transactions.Where(x => !demo.Contains(x.UserId)).Where(t => t.Source == TransactionSource.BankMessage || t.Source == TransactionSource.Voice).Select(t => t.UserId))
+            .Union(db.Transactions.Where(x => !demo.Contains(x.UserId)).Where(t => t.Source == TransactionSource.BankMessage || t.Source == TransactionSource.Voice || t.Source == TransactionSource.Receipt).Select(t => t.UserId))
             .Distinct().CountAsync(ct);
         var capital = await db.Assets.Where(x => !demo.Contains(x.UserId)).Select(a => a.UserId).Union(db.Liabilities.Where(x => !demo.Contains(x.UserId)).Select(l => l.UserId)).Distinct().CountAsync(ct);
 

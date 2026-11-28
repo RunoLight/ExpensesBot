@@ -39,5 +39,8 @@ public enum TransactionSource
     BankMessage = 5,
 
     /// <summary>Spoken to the bot as a voice message.</summary>
-    Voice = 6
+    Voice = 6,
+
+    /// <summary>Read from a photo of a receipt sent to the bot.</summary>
+    Receipt = 7
 }

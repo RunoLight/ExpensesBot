@@ -165,6 +165,25 @@ public sealed class TelegramBotHandler(
             return true;
         }
 
+        // A photo of a receipt (or an image sent as a file): its line is shown as the bot's message and
+        // goes the bank message's way from it — account, duplicates, the category it had last time.
+        if (chatId is not null && telegramUserId is not null && ReceiptPhotoId(message) is { } photoId)
+        {
+            var rt = await TextForAsync(telegramUserId, languageCode, ct);
+            var reader = serviceProvider.GetService<ReceiptReader>();
+            var receipt = reader is null ? null : await reader.ReadAsync(botToken, photoId, ct);
+            if (receipt is null)
+            {
+                await SendMessageAsync(botToken, chatId.Value, rt.ReceiptNotRead(reader?.VisionEnabled == true), null, ct);
+                return true;
+            }
+
+            var line = await SendTextForIdAsync(botToken, chatId.Value, Receipts.Line(receipt), messageId, ct);
+            await OfferBankMessageAsync(botToken, rt, chatId.Value, line ?? messageId, telegramUserId.Value, firstName, languageCode,
+                Receipts.AsBankMessage(receipt), ct, fromReceipt: true);
+            return true;
+        }
+
         if (string.IsNullOrWhiteSpace(text) || chatId is null)
             return false;
 
@@ -512,9 +531,11 @@ public sealed class TelegramBotHandler(
             var user = await GetOrCreateUserAsync(telegramUserId.Value, firstName, languageCode, ct);
             var question = ReadEntryFromQuestion(callbackQuery);
             var bank = ReadBankFromQuestion(callbackQuery);
-            var spokenEntry = callbackQuery["message"]?["reply_to_message"]?["text"]?.Value<string>()?.StartsWith(VoicePrefix, StringComparison.Ordinal) == true;
+            var asked = callbackQuery["message"]?["reply_to_message"]?["text"]?.Value<string>();
+            var spokenEntry = asked?.StartsWith(VoicePrefix, StringComparison.Ordinal) == true;
+            var receiptEntry = asked?.StartsWith(Receipts.LinePrefix, StringComparison.Ordinal) == true;
             var recorded = await RecordTransactionAsync(t, user, request, question?.Note, question?.Wallet ?? WalletChoice.Default, ct, bank,
-                spokenEntry ? TransactionSource.Voice : null);
+                spokenEntry ? TransactionSource.Voice : receiptEntry ? TransactionSource.Receipt : null);
 
             if (recorded is not { } entry)
             {
@@ -589,6 +610,9 @@ public sealed class TelegramBotHandler(
         if (original?.StartsWith(VoicePrefix, StringComparison.Ordinal) == true)
             original = original[VoicePrefix.Length..];
 
+        if (Receipts.TryParseLine(original, out var receipt))
+            return new BotEntry(receipt.AmountMinor / 100m, receipt.Currency, receipt.Type, receipt.Merchant);
+
         if (original is not null && BankMessageParser.TryParse(original, out var bank))
             return new BotEntry(bank.AmountMinor / 100m, bank.Currency, bank.Type, bank.Merchant);
 
@@ -597,9 +621,16 @@ public sealed class TelegramBotHandler(
 
     /// <summary>The bank's message the bot's question was a reply to, if it was one.</summary>
     private static BankMessage? ReadBankFromQuestion(JObject callbackQuery) =>
-        callbackQuery["message"]?["reply_to_message"]?["text"]?.Value<string>() is { } original &&
-        BankMessageParser.TryParse(original, out var bank)
-            ? bank
+        callbackQuery["message"]?["reply_to_message"]?["text"]?.Value<string>() is not { } original ? null
+        : Receipts.TryParseLine(original, out var receipt) ? Receipts.AsBankMessage(receipt)
+        : BankMessageParser.TryParse(original, out var bank) ? bank
+        : null;
+
+    /// <summary>The photo's largest size, or an image sent as a file; null for any other message.</summary>
+    private static string? ReceiptPhotoId(JObject message) =>
+        message["photo"] is JArray { Count: > 0 } sizes ? sizes[sizes.Count - 1]?["file_id"]?.Value<string>()
+        : message["document"] is JObject document && document["mime_type"]?.Value<string>()?.StartsWith("image/", StringComparison.Ordinal) == true
+            ? document["file_id"]?.Value<string>()
             : null;
 
     /// <summary>
@@ -609,7 +640,7 @@ public sealed class TelegramBotHandler(
     /// </summary>
     private async Task OfferBankMessageAsync(
         string botToken, BotText t, long chatId, long? messageId, long telegramUserId, string? firstName, string? languageCode,
-        BankMessage bank, CancellationToken ct)
+        BankMessage bank, CancellationToken ct, bool fromReceipt = false)
     {
         var user = await GetOrCreateUserAsync(telegramUserId, firstName, languageCode, ct);
 
@@ -635,7 +666,7 @@ public sealed class TelegramBotHandler(
             : await GuessCategoryAsync(user.Id, walletId, bank.Merchant, ct);
 
         var request = new RecordCallback(bank.Type, bank.AmountMinor / 100m, currency, guess?.Id);
-        var heading = t.FromBank(bank.Bank, account?.Name, bank.OccurredAt) +
+        var heading = (fromReceipt ? t.FromReceipt(account?.Name, bank.OccurredAt) : t.FromBank(bank.Bank, account?.Name, bank.OccurredAt)) +
                       (duplicate is not null ? "\n" + t.PossibleDuplicate(duplicate.OccurredAtUtc, duplicate.Note) : "");
 
         await ShowCategoryPickerAsync(botToken, t, chatId, user, request, bank.Merchant, walletId, null, messageId, ct, heading);

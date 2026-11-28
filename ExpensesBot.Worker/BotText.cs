@@ -268,6 +268,15 @@ public sealed class BotText
         "📩 " + Pick("From the bank", "Из банка") + (bank is null ? "" : $" {bank}") +
         (account is null ? "" : $" · 💳 {account}") +
         (at is { } when ? $" · {when.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture)}" : "");
+    public string FromReceipt(string? account, DateTime? at) =>
+        "🧾 " + Pick("From the receipt", "Из чека") +
+        (account is null ? "" : $" · 💳 {account}") +
+        (at is { } when ? $" · {when.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture)}" : "");
+    public string ReceiptNotRead(bool modelOn) => modelOn
+        ? Pick("Couldn't read the total off this photo. Try a sharper one, or write it as text: “1500 groceries”.",
+            "Не получилось прочитать сумму с фото. Попробуйте снимок почётче или напишите текстом: «1500 продукты».")
+        : Pick("No receipt QR code on this photo. Russian receipts' QR codes are read; other receipts need a vision model set up in the bot. Write it as text: “1500 groceries”.",
+            "На фото не нашёл QR-кода чека. Читаются QR российских чеков; для остальных в боте нужно подключить модель. Напишите текстом: «1500 продукты».");
     public string PossibleDuplicate(DateTime at, string? note) => Pick(
         $"⚠️ Looks already recorded: {at.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture)}{(note is null ? "" : $" · {note}")}. Record it only if it's another operation.",
         $"⚠️ Похоже, уже записано: {at.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture)}{(note is null ? "" : $" · {note}")}. Записывайте, только если это другая операция.");

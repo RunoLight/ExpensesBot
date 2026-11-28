@@ -148,3 +148,34 @@ public class StatementParserTests
     public void WithoutDatesOrAmounts_ItIsNotAStatement() =>
         StatementParser.Parse("Name,Phone\nVasya,123").Should().BeNull();
 }
+
+public class ReceiptsTests
+{
+    [Fact]
+    public void TheFiscalQr_GivesTheTotalTimeAndKind()
+    {
+        Receipts.TryParseFnsQr("t=20240115T183012&s=1234.50&fn=9282440300682838&i=23401&fp=1640812440&n=1", out var sale).Should().BeTrue();
+        sale.Should().Be(new Receipt(123450, "RUB", TransactionType.Expense, null, new DateTime(2024, 1, 15, 18, 30, 12)));
+
+        Receipts.TryParseFnsQr("t=20240115T1830&s=500.00&fn=1&i=2&fp=3&n=2", out var refund).Should().BeTrue();
+        refund.Type.Should().Be(TransactionType.Income);
+
+        Receipts.TryParseFnsQr("https://example.com/?s=5", out _).Should().BeFalse();
+        Receipts.TryParseFnsQr("t=20240115T1830&s=500.00&fn=1&n=3", out _).Should().BeFalse("the seller's side isn't the buyer's");
+    }
+
+    [Fact]
+    public void TheLine_ReadsBackWhatItSaid()
+    {
+        var receipt = new Receipt(1250000, "AMD", TransactionType.Income, "SAS · Supermarket", new DateTime(2026, 11, 28, 18, 5, 0));
+        var line = Receipts.Line(receipt);
+
+        line.Should().Be("🧾 12500.00 AMD · SAS Supermarket · 2026-11-28 18:05 · refund");
+        Receipts.TryParseLine(line, out var back).Should().BeTrue();
+        back.Should().Be(receipt with { Merchant = "SAS Supermarket" });
+
+        Receipts.TryParseLine("🧾 99.90", out var bare).Should().BeTrue();
+        bare.Should().Be(new Receipt(9990, null, TransactionType.Expense, null, null));
+        Receipts.TryParseLine("1500 coffee", out _).Should().BeFalse();
+    }
+}

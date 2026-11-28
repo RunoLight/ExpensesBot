@@ -45,6 +45,8 @@ Built with .NET 10, ASP.NET Core Minimal APIs and EF Core.
 - **Shared wallets** — a family budget: invite people by code or `t.me/<bot>?start=join_CODE`, see who spent what; the other members get a message about each entry. The first wallet you create or join becomes where new entries go, from the bot and the app alike; `лично 500 кофе` / `500 coffee personal` or the “→ 👤 Personal” button under a recorded entry keep one personal, `/wallet` changes the default.
 - **Tags**, **CSV export and import** (the export can be re-imported).
 - **Bank SMS and pushes** — forward a bank's notification to the bot (Sber, T-Bank, Ameriabank, ACBA and others, in Russian, English or Armenian): it reads the amount, direction, merchant, card and balance, records it to the account with that card's last digits, suggests the category the merchant had last time, warns about a likely duplicate and offers to set the account to the balance the bank reported. Phone automations (iOS Shortcuts, MacroDroid) can post the SMS to `/api/v1/capture/bank-message` with a personal token.
+- **Who owes whom** — a shared wallet can split its spending: each member's share (equal, or 60/40 and the like), what everyone paid, their balance and the fewest payments that even everybody out; "paid back" is one tap in the app or under `/split` in the bot, and the other side is told.
+- **Receipts** — send the bot a photo of a receipt: a Russian fiscal receipt's QR code gives the total, the time and whether it's a refund, exactly and offline; other receipts are read by an OpenAI-compatible vision model when a key is set. The entry then goes the bank message's way: account, duplicate check, the category the shop had last time.
 - **Apple Pay, automatically** — the iPhone's Shortcuts “Transaction” automation posts each phone payment to `/api/v1/capture/payment` (the amount as the phone formats it, the merchant, the card's name); the Manage tab has the step-by-step recipe.
 - **First steps** — a newcomer gets three steps in the bot instead of a list of commands, a tip after the first entry, and a checklist in the app (record, accounts, a plan, auto-capture, capital) that ticks itself from the data; the developer's statistics show how far people get.
 - **Statement import** — any bank's CSV (columns recognised by the header, UTF-8 or Windows-1251) or the app's own export: a preview of new rows, rows already recorded and unreadable ones, then the import into the statement's account.
@@ -223,7 +225,7 @@ All files are in [`deploy/raspberrypi`](deploy/raspberrypi): they are copied to 
 4. Deploy the client (the `Deploy` workflow publishes it to GitHub Pages) and register that URL with @BotFather (`/newapp` or the bot's menu button).
 5. Send `/start` to the bot.
 
-Bot commands: `/start`, `/help` (every command), `/menu`, `/expenses` (open the app), `/report` (last 7 days), `/capital` and `/reconcile` (open those screens of the app), `/account` (which account new entries come from; a “💳 Account” button under an entry changes its account), `/reserves` (this month's set-asides, with a button to mark each one done), `/undo` (delete the latest entry after a confirmation), `/language` (switch between English and Russian; `/language ru` or `/language en` picks one), or just send an amount with an optional note (`1500 coffee`, `+50000 salary`, `20$ taxi`, `700 руб метро`).
+Bot commands: `/start`, `/help` (every command), `/menu`, `/expenses` (open the app), `/report` (last 7 days), `/capital` and `/reconcile` (open those screens of the app), `/account` (which account new entries come from; a “💳 Account” button under an entry changes its account), `/reserves` (this month's set-asides, with a button to mark each one done), `/split` (who owes whom in shared wallets, with a "paid back" button), `/undo` (delete the latest entry after a confirmation), `/language` (switch between English and Russian; `/language ru` or `/language en` picks one), or just send an amount with an optional note (`1500 coffee`, `+50000 salary`, `20$ taxi`, `700 руб метро`).
 
 ## Performance
 
@@ -296,6 +298,8 @@ GitHub Actions runs build and tests on every push and pull request (`.github/wor
 | GET/POST | `/api/v1/exchange/rates`, `/api/v1/exchange/convert` | Exchange rates |
 | GET/POST/PUT/DELETE | `/api/v1/wallets[/{id}]`, `POST /join`, `POST /{id}/invite`, `POST /{id}/leave`, `DELETE /{id}/members/{userId}` | Shared wallets and membership |
 | GET | `/api/v1/wallets/{id}/transactions`, `/api/v1/wallets/{id}/summary` | Wallet transactions with authors; totals per member and category |
+| GET/PUT | `/api/v1/wallets/{id}/split` | Who owes whom in one currency (balances, payments to settle, history); the owner turns splitting on and sets shares |
+| POST/DELETE | `/api/v1/wallets/{id}/settlements`, `…/settlements/{settlementId}` | A member paid another back (either side records it, the other is told); taking it back |
 
 Every route is versioned in the path (`/api/v1/…`). In Development the OpenAPI document is served per version at `/openapi/v1.json` and the [Scalar](https://scalar.com) UI at `/scalar` (choose the `DevUser` scheme and enter any id to try requests). `/health` (JSON report: database, Telegram), `/alive` and `/version` (the running build: version and commit, shown in the Mini App's profile next to the client's own) are public and unversioned.
 
