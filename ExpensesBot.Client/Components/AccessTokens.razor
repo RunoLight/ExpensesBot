@@ -1,0 +1,96 @@
+@* Access for programs: personal tokens an MCP client (Claude, an IDE) or a script signs in with. *@
+<section class="panel">
+    <PanelHeader Title="@T.McpAccess" AddTitle="@T.NewToken" FormOpen="showForm" OnToggleForm="() => { showForm = !showForm; created = null; }" />
+
+    <p class="muted profile-section__hint">@T.McpIntro</p>
+    <label for="mcp-url">@T.McpServerUrl</label>
+    <input id="mcp-url" class="form-control" readonly value="@McpUrl" />
+
+    @if (created is { } fresh)
+    {
+        <div class="tokens__fresh">
+            <label for="mcp-token">@T.TokenShownOnce</label>
+            <div class="form-row">
+                <input id="mcp-token" class="form-control" readonly value="@fresh.Token" />
+                <button type="button" class="btn btn--secondary btn--small" @onclick="() => CopyAsync(fresh.Token)">📋</button>
+            </div>
+            <pre class="tokens__config">@Config(fresh.Token)</pre>
+        </div>
+    }
+
+    @if (showForm && created is null)
+    {
+        <EditForm Model="this" OnValidSubmit="CreateAsync">
+            <label for="token-name">@T.TokenName</label>
+            <div class="form-row">
+                <input id="token-name" class="form-control" placeholder="Claude Desktop" @bind="name" />
+                <button class="btn btn--primary" type="submit" disabled="@(Saving || string.IsNullOrWhiteSpace(name))">@T.Create</button>
+            </div>
+        </EditForm>
+    }
+
+    @foreach (var token in Items)
+    {
+        <div class="wallet-member" @key="token.Id">
+            <span>🔑 @token.Name <span class="muted">@token.Hint…</span></span>
+            <span class="muted">@(token.LastUsedAtUtc is { } used ? T.UsedOn(used.ToLocalTime()) : T.NeverUsed)</span>
+            <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Revoke" @onclick="() => ConfirmRevokeAsync(token)">✕</button>
+        </div>
+    }
+</section>
+
+@code {
+    [CascadingParameter] public UiText T { get; set; } = UiText.En;
+    [Parameter] public List<ApiTokenDto> Items { get; set; } = [];
+    [Parameter] public string McpUrl { get; set; } = "";
+    [Parameter] public bool Saving { get; set; }
+
+    /// <summary>Makes a token; returns it (shown once) or null on failure.</summary>
+    [Parameter] public Func<string, Task<CreatedApiTokenDto?>> OnCreate { get; set; } = _ => Task.FromResult<CreatedApiTokenDto?>(null);
+    [Parameter] public EventCallback<long> OnRevoke { get; set; }
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    private bool showForm;
+    private string name = "";
+    private CreatedApiTokenDto? created;
+
+    /// <summary>A ready config block for MCP clients that take a URL and headers.</summary>
+    private string Config(string token) =>
+        $$"""
+        {
+          "mcpServers": {
+            "expensesbot": {
+              "type": "http",
+              "url": "{{McpUrl}}",
+              "headers": { "Authorization": "Bearer {{token}}" }
+            }
+          }
+        }
+        """;
+
+    private async Task CreateAsync()
+    {
+        created = await OnCreate(name.Trim());
+        if (created is not null)
+            name = "";
+    }
+
+    private async Task CopyAsync(string text)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
+        }
+        catch (JSException)
+        {
+            // No clipboard access (old WebView): the field can still be selected and copied by hand.
+        }
+    }
+
+    private async Task ConfirmRevokeAsync(ApiTokenDto token)
+    {
+        if (await JS.ConfirmAsync(T.ConfirmRevokeToken(token.Name)))
+            await OnRevoke.InvokeAsync(token.Id);
+    }
+}

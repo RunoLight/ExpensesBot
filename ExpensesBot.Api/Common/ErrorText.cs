@@ -48,6 +48,13 @@ public sealed class ErrorText
     public string RepayModeUnknown => Pick("Choose “term” (shorter term) or “payment” (lower payment).",
         "Выберите «term» (сократить срок) или «payment» (уменьшить платёж).");
 
+    // Access tokens
+
+    public string TooManyTokens(int max) => Pick($"At most {max} access tokens; delete one you don't use.",
+        $"Не больше {max} токенов доступа — удалите ненужный.");
+    public string TokensFromAppOnly => Pick("Access tokens are managed in the app, not with a token.",
+        "Токены доступа управляются только в приложении, а не токеном.");
+
     // Feedback
 
     public string FeedbackEmpty => Pick("Write a few words about your idea or the problem.",

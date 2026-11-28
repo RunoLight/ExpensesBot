@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
+using ExpensesBot.Api.Application;
 using ExpensesBot.Data;
 using ExpensesBot.ServiceDefaults;
 using Microsoft.AspNetCore.Authentication;
@@ -21,6 +22,14 @@ public static class TelegramAuthenticationDefaults
 
     /// <summary>The user's profile language ("en"/"ru"): error messages are written in it.</summary>
     public const string LanguageClaim = "language";
+
+    /// <summary>"telegram" for the Mini App, "token" for a personal access token (MCP, scripts).</summary>
+    public const string MethodClaim = "auth_method";
+
+    public const string MethodToken = "token";
+
+    /// <summary>Header sent by programs: <c>Authorization: Bearer eb_…</c>.</summary>
+    public const string BearerPrefix = "Bearer ";
 }
 
 /// <summary>
@@ -28,6 +37,9 @@ public static class TelegramAuthenticationDefaults
 /// initData (HMAC-SHA256 with the bot token), then maps the Telegram user to a
 /// local user, creating it on the first visit. The local user id is exposed as
 /// <see cref="ClaimTypes.NameIdentifier"/>.
+///
+/// Programs (an MCP client, a script) send a personal access token instead:
+/// <c>Authorization: Bearer eb_…</c>, made by the user in the Mini App.
 ///
 /// In the Development environment only, <c>X-Dev-User-Id</c> is accepted too.
 /// </summary>
@@ -37,6 +49,7 @@ public sealed class TelegramAuthenticationHandler(
     UrlEncoder encoder,
     TelegramInitDataValidator validator,
     UserProvisioning provisioning,
+    ApiTokenService tokens,
     IConfiguration configuration,
     IWebHostEnvironment environment)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, loggerFactory, encoder)
@@ -52,6 +65,10 @@ public sealed class TelegramAuthenticationHandler(
         }
 
         var authorization = Request.Headers.Authorization.ToString();
+
+        if (authorization.StartsWith(TelegramAuthenticationDefaults.BearerPrefix, StringComparison.OrdinalIgnoreCase))
+            return await SignInWithTokenAsync(authorization[TelegramAuthenticationDefaults.BearerPrefix.Length..].Trim());
+
         if (!authorization.StartsWith(TelegramAuthenticationDefaults.AuthorizationPrefix, StringComparison.Ordinal))
             return AuthenticateResult.NoResult();
 
@@ -70,6 +87,25 @@ public sealed class TelegramAuthenticationHandler(
         return await SignInAsync(telegramUserId,
             TelegramInitDataValidator.ReadDisplayName(initData),
             TelegramInitDataValidator.ReadLanguageCode(initData));
+    }
+
+    /// <summary>A personal access token (an MCP client, a script) acts as the user who made it.</summary>
+    private async Task<AuthenticateResult> SignInWithTokenAsync(string token)
+    {
+        var user = await tokens.FindUserAsync(token, Context.RequestAborted);
+        if (user is null)
+            return AuthenticateResult.Fail("Unknown or revoked access token.");
+
+        var claims = new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new Claim(TelegramAuthenticationDefaults.TelegramIdClaim, user.TelegramUserId.ToString()),
+            new Claim(TelegramAuthenticationDefaults.LanguageClaim, user.Language),
+            new Claim(TelegramAuthenticationDefaults.MethodClaim, TelegramAuthenticationDefaults.MethodToken)
+        };
+
+        var identity = new ClaimsIdentity(claims, Scheme.Name);
+        return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name));
     }
 
     private async Task<AuthenticateResult> SignInAsync(long telegramUserId, string? displayName, string? languageCode)

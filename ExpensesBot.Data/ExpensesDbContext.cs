@@ -29,6 +29,7 @@ public sealed class ExpensesDbContext(
     public DbSet<AssetValuation> AssetValuations => Set<AssetValuation>();
     public DbSet<Liability> Liabilities => Set<Liability>();
     public DbSet<NetWorthSnapshot> NetWorthSnapshots => Set<NetWorthSnapshot>();
+    public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
 
     /// <summary>
     /// Lower-cases text in SQL for any script (SQLite's own lower() only folds ASCII);
@@ -99,6 +100,15 @@ public sealed class ExpensesDbContext(
 
         // Deleting a debt stops its payments: the service deletes the rule first, this only unlinks a stray one.
         modelBuilder.Entity<RecurringTransaction>().HasOne(x => x.Liability).WithMany().HasForeignKey(x => x.LiabilityId).OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<ApiToken>(token =>
+        {
+            token.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            token.Property(x => x.Name).HasMaxLength(ApiToken.MaxNameLength);
+            token.Property(x => x.TokenHash).HasMaxLength(64);
+            token.Property(x => x.Hint).HasMaxLength(16);
+            token.HasIndex(x => x.TokenHash).IsUnique();
+        });
 
         modelBuilder.Entity<NetWorthSnapshot>(snapshot =>
         {

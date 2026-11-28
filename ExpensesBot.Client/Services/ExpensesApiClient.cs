@@ -246,6 +246,20 @@ public sealed class ExpensesApiClient(HttpClient http)
     public Task DeleteLiabilityAsync(long id, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Delete, $"api/v1/liabilities/{id}", null, ct);
 
+    // Access tokens (MCP)
+
+    /// <summary>Where MCP clients connect: the API's /mcp.</summary>
+    public string McpUrl => new Uri(http.BaseAddress!, "mcp").ToString();
+
+    public async Task<List<ApiTokenDto>> GetApiTokensAsync(CancellationToken ct = default) =>
+        await GetAsync<List<ApiTokenDto>>("api/v1/profile/tokens", ct) ?? [];
+
+    public Task<CreatedApiTokenDto> CreateApiTokenAsync(string name, CancellationToken ct = default) =>
+        SendAsync<CreatedApiTokenDto>(HttpMethod.Post, "api/v1/profile/tokens", new { Name = name }, ct);
+
+    public Task DeleteApiTokenAsync(long id, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Delete, $"api/v1/profile/tokens/{id}", null, ct);
+
     // Reports
 
     public async Task<ReportsDto?> GetReportsAsync(string currency, long? walletId, int months = 12, CancellationToken ct = default) =>

@@ -14,6 +14,10 @@ public static class ClaimsPrincipalExtensions
             : throw new InvalidOperationException("The request is not authenticated.");
     }
 
+    /// <summary>Signed in with a personal access token (MCP, a script), not from the Mini App.</summary>
+    public static bool IsTokenLogin(this ClaimsPrincipal principal) =>
+        principal.FindFirstValue(TelegramAuthenticationDefaults.MethodClaim) == TelegramAuthenticationDefaults.MethodToken;
+
     /// <summary>
     /// Error texts in the signed-in user's language; for anonymous requests the
     /// first supported language in Accept-Language, English otherwise.

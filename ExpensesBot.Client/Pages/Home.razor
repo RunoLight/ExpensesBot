@@ -148,6 +148,12 @@
                              OnLeave="LeaveWalletAsync"
                              OnDelete="DeleteWalletAsync"
                              OnSettingsChanged="ChangeWalletSettingsAsync" />
+
+                    <AccessTokens Items="apiTokens"
+                                  McpUrl="@Api.McpUrl"
+                                  Saving="saving"
+                                  OnCreate="CreateApiTokenAsync"
+                                  OnRevoke="RevokeApiTokenAsync" />
                     break;
 
                 case TabStats when isAdmin:
@@ -286,6 +292,9 @@
     /// <summary>Loaded when the Reports tab is first opened, then kept until the data changes.</summary>
     private ReportsDto? reports;
     private int reportMonths = 12;
+
+    /// <summary>Personal access tokens for MCP clients; loaded with the Manage tab.</summary>
+    private List<ApiTokenDto> apiTokens = [];
     private List<TagDto> tags = [];
     private List<ExchangeRateDto> rates = [];
     private List<WalletDto> wallets = [];
@@ -441,7 +450,39 @@
         tab = value;
         if (tab == TabReports)
             await ReloadReportsAsync();
+        else if (tab == TabManage)
+            await ReloadApiTokensAsync();
     }
+
+    private async Task ReloadApiTokensAsync()
+    {
+        try
+        {
+            apiTokens = await Api.GetApiTokensAsync();
+        }
+        catch (Exception ex)
+        {
+            error = T.WithReason(T.ErrorTokens, ex);
+        }
+    }
+
+    private async Task<CreatedApiTokenDto?> CreateApiTokenAsync(string name)
+    {
+        CreatedApiTokenDto? created = null;
+        await RunAsync(async () =>
+        {
+            created = await Api.CreateApiTokenAsync(name);
+            apiTokens = await Api.GetApiTokensAsync();
+        }, T.ErrorTokens);
+        return created;
+    }
+
+    private Task RevokeApiTokenAsync(long id) =>
+        RunAsync(async () =>
+        {
+            await Api.DeleteApiTokenAsync(id);
+            apiTokens.RemoveAll(t => t.Id == id);
+        }, T.ErrorTokens);
 
     /// <summary>Reports are heavier than the rest: they load only on their tab.</summary>
     private async Task ReloadReportsAsync()

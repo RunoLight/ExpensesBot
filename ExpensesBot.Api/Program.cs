@@ -52,7 +52,16 @@ builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<CapitalService>();
 builder.Services.AddScoped<ReconciliationService>();
 builder.Services.AddScoped<ReportService>();
+builder.Services.AddScoped<ApiTokenService>();
 builder.Services.AddSingleton<ActivityTracker>();
+
+// MCP: the same services as tools for an assistant acting as the user, at /mcp
+// (Streamable HTTP, stateless), signed in with a personal access token.
+builder.Services.AddHttpContextAccessor();
+builder.Services
+    .AddMcpServer(options => options.ServerInfo = new() { Name = "ExpensesBot", Version = typeof(Program).Assembly.GetName().Version?.ToString() ?? "1.0" })
+    .WithHttpTransport(options => options.Stateless = true)
+    .WithTools([typeof(ExpensesBot.Api.Mcp.FinanceTools)]);
 
 // /health reports the database and the Telegram Bot API; see MapDefaultEndpoints.
 builder.Services.AddHttpClient(TelegramHealthCheck.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(5));
@@ -138,6 +147,9 @@ api.MapAdminEndpoints();
 api.MapAccountsEndpoints();
 api.MapCapitalEndpoints();
 api.MapReportsEndpoints();
+api.MapTokensEndpoints();
+
+app.MapMcp("/mcp").RequireAuthorization();
 
 app.MapDefaultEndpoints();
 

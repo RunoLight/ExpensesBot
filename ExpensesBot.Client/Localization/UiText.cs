@@ -534,6 +534,21 @@ public sealed class UiText
     public string ConfirmDeleteLiability(string name) => Pick(
         $"Delete the debt “{name}” and its regular payment? Payments already recorded stay.",
         $"Удалить долг «{name}» и его регулярный платёж? Уже записанные платежи останутся.");
+    public string McpAccess => Pick("Access for AI assistants (MCP)", "Доступ для ИИ-ассистентов (MCP)");
+    public string NewToken => Pick("New access token", "Новый токен доступа");
+    public string McpIntro => Pick(
+        "Connect Claude or another MCP client: it can read and change everything here as you — transactions, accounts, capital, plans, reports, reconciliation. Make a token for each program and revoke it when you no longer need it.",
+        "Подключите Claude или другой MCP-клиент: он сможет читать и менять всё здесь от вашего имени — операции, счета, капитал, планы, отчёты, сверку. Сделайте отдельный токен для каждой программы и отзовите, когда он больше не нужен.");
+    public string McpServerUrl => Pick("MCP server address", "Адрес MCP-сервера");
+    public string TokenName => Pick("What it is for", "Для чего");
+    public string Create => Pick("Create", "Создать");
+    public string TokenShownOnce => Pick("Your token — copy it now, it is shown only once", "Ваш токен — скопируйте сейчас, он показывается один раз");
+    public string UsedOn(DateTime when) => Pick($"used {Date(when)}", $"использован {Date(when)}");
+    public string NeverUsed => Pick("not used yet", "ещё не использовался");
+    public string Revoke => Pick("Revoke", "Отозвать");
+    public string ConfirmRevokeToken(string name) => Pick($"Revoke “{name}”? Programs using it lose access at once.",
+        $"Отозвать «{name}»? Программы с ним сразу потеряют доступ.");
+    public string ErrorTokens => Pick("Couldn't change access tokens", "Не удалось изменить токены доступа");
     public string Reports => Pick("Reports", "Отчёты");
     public string ReportPeriod => Pick("Period", "Период");
     public string MonthsShort(int months) => Pick($"{months} mo", $"{months} мес");

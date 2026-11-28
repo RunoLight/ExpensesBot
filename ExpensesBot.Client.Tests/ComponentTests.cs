@@ -1078,3 +1078,29 @@ public class ReportsTests : BunitContext
         picked.Should().Be(24);
     }
 }
+
+public class AccessTokensTests : BunitContext
+{
+    [Fact]
+    public void ANewToken_IsShownOnce_WithAReadyConfig()
+    {
+        string? requested = null;
+        var cut = Render<AccessTokens>(p => p
+            .Add(x => x.McpUrl, "https://api.example.org/mcp")
+            .Add(x => x.Items, new List<ApiTokenDto> { new(1, "Laptop", "eb_abc1234", DateTime.UtcNow, null) })
+            .Add(x => x.OnCreate, name =>
+            {
+                requested = name;
+                return Task.FromResult<CreatedApiTokenDto?>(new(new(2, name, "eb_xyz9876", DateTime.UtcNow, null), "eb_xyz9876secret"));
+            }));
+
+        cut.Markup.Should().Contain("Laptop").And.Contain("not used yet");
+        cut.Find("button[title='New access token']").Click();
+        cut.Find("#token-name").Change("Claude Desktop");
+        cut.Find("form").Submit();
+
+        requested.Should().Be("Claude Desktop");
+        cut.Find("#mcp-token").GetAttribute("value").Should().Be("eb_xyz9876secret");
+        cut.Find(".tokens__config").TextContent.Should().Contain("https://api.example.org/mcp").And.Contain("Bearer eb_xyz9876secret");
+    }
+}
