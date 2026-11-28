@@ -57,7 +57,7 @@ Content-Type: application/json
     @foreach (var token in Items)
     {
         <div class="wallet-member" @key="token.Id">
-            <span>🔑 @token.Name <span class="muted">@token.Hint…</span></span>
+            <span>@(token.IsDevice ? "" : "🔑 ")@token.Name <span class="muted">@token.Hint…</span></span>
             <span class="muted">@(token.LastUsedAtUtc is { } used ? T.UsedOn(used.ToLocalTime()) : T.NeverUsed)</span>
             <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Revoke" @onclick="() => ConfirmRevokeAsync(token)">✕</button>
         </div>

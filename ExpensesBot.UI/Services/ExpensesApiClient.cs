@@ -294,6 +294,23 @@ public sealed class ExpensesApiClient(HttpClient http)
     public Task DeleteApiTokenAsync(long id, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Delete, $"api/v1/profile/tokens/{id}", null, ct);
 
+    // The Android app
+
+    /// <summary>Starts signing in through the bot; no credentials needed.</summary>
+    public Task<DeviceLoginStartedDto> StartDeviceLoginAsync(string deviceName, CancellationToken ct = default) =>
+        SendAsync<DeviceLoginStartedDto>(HttpMethod.Post, "api/v1/device-login", new { DeviceName = deviceName }, ct);
+
+    public Task<DeviceLoginPollDto> PollDeviceLoginAsync(string pollSecret, CancellationToken ct = default) =>
+        SendAsync<DeviceLoginPollDto>(HttpMethod.Post, "api/v1/device-login/poll", new { PollSecret = pollSecret }, ct);
+
+    /// <summary>A bank's notification as text; recorded without asking, like an SMS from an automation.</summary>
+    public Task<CaptureDto> CaptureBankMessageAsync(string text, CancellationToken ct = default) =>
+        SendAsync<CaptureDto>(HttpMethod.Post, "api/v1/capture/bank-message", new { Text = text }, ct);
+
+    /// <summary>A photo of a receipt (JPEG/PNG/WebP).</summary>
+    public Task<CaptureDto> CaptureReceiptAsync(byte[] image, CancellationToken ct = default) =>
+        SendAsync<CaptureDto>(HttpMethod.Post, "api/v1/capture/receipt", new { Image = Convert.ToBase64String(image) }, ct);
+
     /// <summary>A bank statement: a preview of new rows and duplicates, or (commit) the import.</summary>
     public Task<StatementImportDto> ImportStatementAsync(StatementImportForm form, CancellationToken ct = default) =>
         SendAsync<StatementImportDto>(HttpMethod.Post, "api/v1/import/statement", form, ct);

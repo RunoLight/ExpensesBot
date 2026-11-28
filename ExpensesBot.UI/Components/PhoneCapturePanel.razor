@@ -1,0 +1,88 @@
+@* The Android app only: which bank apps' notifications become entries, and what happened to the last ones. *@
+@implements IDisposable
+
+<section class="panel phone">
+    <h2>@T.PhoneTitle</h2>
+    <p class="muted profile-section__hint">@T.PhoneIntro</p>
+
+    @if (Phone.NotificationAccessGranted)
+    {
+        <p class="phone__access phone__access--on">✅ @T.PhoneAccessOn</p>
+    }
+    else
+    {
+        <p class="phone__access">⚠️ @T.PhoneAccessOff</p>
+        <button type="button" class="btn btn--primary" @onclick="Phone.OpenNotificationAccessSettings">@T.PhoneAccessOpen</button>
+    }
+
+    <h3 class="phone__subtitle">@T.PhoneApps</h3>
+    <input class="form-control" placeholder="@T.PhoneAppsSearch" @bind="search" @bind:event="oninput" />
+    <ul class="phone__apps">
+        @foreach (var app in Shown)
+        {
+            <li @key="app.PackageName">
+                <label>
+                    <input type="checkbox" checked="@Phone.WatchedApps.Contains(app.PackageName)"
+                           @onchange="e => Phone.SetWatched(app.PackageName, e.Value is true)" />
+                    @app.Label
+                </label>
+            </li>
+        }
+    </ul>
+    @if (!showAll && string.IsNullOrWhiteSpace(search) && apps.Count > Shown.Count())
+    {
+        <button type="button" class="btn btn--secondary btn--small" @onclick="() => showAll = true">@T.PhoneAppsShowAll</button>
+    }
+
+    <h3 class="phone__subtitle">@T.PhoneRecent</h3>
+    @if (Phone.Recent.Count == 0)
+    {
+        <p class="muted">@T.PhoneNothingYet</p>
+    }
+    @foreach (var item in Phone.Recent.Take(10))
+    {
+        <div class="wallet-member">
+            <span>@item.App · @(item.Summary ?? item.Text)</span>
+            <span class="muted">@item.AtLocal.ToString("dd.MM HH:mm") · @T.PhoneStatus(item.Status)</span>
+        </div>
+    }
+
+    <button type="button" class="btn btn--secondary phone__signout" @onclick="SignOutAsync">@T.PhoneSignOut</button>
+</section>
+
+@code {
+    /// <summary>Apps shown before "show all": the ones already watched and anything that looks like a bank.</summary>
+    private static readonly string[] BankWords = ["bank", "банк", "pay", "card", "wallet", "money", "sber", "tinkoff", "tbank", "alfa", "vtb", "ameria", "ardshin", "acba", "inecobank", "idbank", "evoca", "converse", "kaspi"];
+
+    [CascadingParameter] public UiText T { get; set; } = UiText.En;
+    [Parameter, EditorRequired] public IPhoneCapture Phone { get; set; } = null!;
+    [Inject] private IJSRuntime JS { get; set; } = null!;
+
+    private List<PhoneApp> apps = [];
+    private string search = "";
+    private bool showAll;
+
+    private IEnumerable<PhoneApp> Shown => !string.IsNullOrWhiteSpace(search)
+        ? apps.Where(a => a.Label.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase))
+        : showAll ? apps
+        : apps.Where(a => Phone.WatchedApps.Contains(a.PackageName) || LooksLikeABank(a));
+
+    private static bool LooksLikeABank(PhoneApp app) =>
+        BankWords.Any(w => app.Label.Contains(w, StringComparison.OrdinalIgnoreCase) || app.PackageName.Contains(w, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        Phone.Changed += OnChanged;
+        apps = (await Phone.GetAppsAsync()).OrderBy(a => a.Label, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    private async Task SignOutAsync()
+    {
+        if (await JS.ConfirmAsync(T.ConfirmPhoneSignOut))
+            await Phone.SignOutAsync();
+    }
+
+    public void Dispose() => Phone.Changed -= OnChanged;
+}

@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using ExpensesBot.Api.Common;
 using ExpensesBot.Api.Contracts.Tokens;
 using ExpensesBot.Data;
@@ -12,6 +10,8 @@ namespace ExpensesBot.Api.Application;
 /// Personal access tokens for programs acting as the user: MCP clients, scripts, shortcuts.
 /// A token is 32 random bytes; only its SHA-256 is stored, so the database never holds a
 /// usable token. Tokens are made and revoked only from the Mini App, never with a token.
+/// Signing in on the Android app makes a device token too (see <see cref="DeviceLogins"/>); it is listed here,
+/// and revoking it signs the phone out.
 /// </summary>
 public sealed class ApiTokenService(ExpensesDbContext db, TimeProvider clock)
 {
@@ -21,7 +21,7 @@ public sealed class ApiTokenService(ExpensesDbContext db, TimeProvider clock)
         db.ApiTokens.AsNoTracking()
             .Where(t => t.UserId == userId)
             .OrderByDescending(t => t.CreatedAtUtc)
-            .Select(t => new ApiTokenResponse(t.Id, t.Name, t.Hint, t.CreatedAtUtc, t.LastUsedAtUtc))
+            .Select(t => new ApiTokenResponse(t.Id, t.Name, t.Hint, t.CreatedAtUtc, t.LastUsedAtUtc, t.IsDevice))
             .ToListAsync(ct);
 
     public async Task<Result<CreatedApiTokenResponse>> CreateAsync(long userId, CreateApiTokenRequest request, CancellationToken ct)
@@ -33,14 +33,13 @@ public sealed class ApiTokenService(ExpensesDbContext db, TimeProvider clock)
         if (await db.ApiTokens.CountAsync(t => t.UserId == userId, ct) >= MaxTokens)
             return Error.Conflict(t => t.TooManyTokens(MaxTokens));
 
-        var token = ApiToken.Prefix + Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
-            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var token = AccessTokens.New();
 
         var entity = new ApiToken
         {
             UserId = userId,
             Name = name,
-            TokenHash = Hash(token),
+            TokenHash = AccessTokens.Hash(token),
             Hint = token[..10],
             CreatedAtUtc = clock.GetUtcNow().UtcDateTime
         };
@@ -57,13 +56,13 @@ public sealed class ApiTokenService(ExpensesDbContext db, TimeProvider clock)
             ? Error.NotFound()
             : Result.Success();
 
-    /// <summary>The token's user, or null for an unknown token. Marks the token used (once a day).</summary>
-    public async Task<User?> FindUserAsync(string token, CancellationToken ct)
+    /// <summary>The token (with its user), or null for an unknown one. Marks the token used (once a day).</summary>
+    public async Task<ApiToken?> FindAsync(string token, CancellationToken ct)
     {
         if (!token.StartsWith(ApiToken.Prefix, StringComparison.Ordinal) || token.Length > 100)
             return null;
 
-        var hash = Hash(token);
+        var hash = AccessTokens.Hash(token);
         var match = await db.ApiTokens.Include(t => t.User).FirstOrDefaultAsync(t => t.TokenHash == hash, ct);
         if (match is null)
             return null;
@@ -75,9 +74,6 @@ public sealed class ApiTokenService(ExpensesDbContext db, TimeProvider clock)
             await db.SaveChangesAsync(ct);
         }
 
-        return match.User;
+        return match;
     }
-
-    private static string Hash(string token) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 }

@@ -31,4 +31,10 @@ public sealed class ApiToken
 
     /// <summary>The day it was last used (updated at most once a day).</summary>
     public DateTime? LastUsedAtUtc { get; set; }
+
+    /// <summary>
+    /// Made by signing in from the Android app (<see cref="DeviceLogin"/>): it acts as the app itself,
+    /// with everything the Mini App may do, rather than as a program limited to reading and recording.
+    /// </summary>
+    public bool IsDevice { get; set; }
 }

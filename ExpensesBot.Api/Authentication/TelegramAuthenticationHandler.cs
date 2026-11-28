@@ -23,10 +23,16 @@ public static class TelegramAuthenticationDefaults
     /// <summary>The user's profile language ("en"/"ru"): error messages are written in it.</summary>
     public const string LanguageClaim = "language";
 
-    /// <summary>"telegram" for the Mini App, "token" for a personal access token (MCP, scripts).</summary>
+    /// <summary>
+    /// "token" for a personal access token (MCP, scripts), "device" for the Android app's token;
+    /// absent for the Mini App.
+    /// </summary>
     public const string MethodClaim = "auth_method";
 
     public const string MethodToken = "token";
+
+    /// <summary>The Android app: a token, but one that acts as the app itself.</summary>
+    public const string MethodDevice = "device";
 
     /// <summary>Header sent by programs: <c>Authorization: Bearer eb_…</c>.</summary>
     public const string BearerPrefix = "Bearer ";
@@ -94,19 +100,25 @@ public sealed class TelegramAuthenticationHandler(
             TelegramInitDataValidator.ReadLanguageCode(initData));
     }
 
-    /// <summary>A personal access token (an MCP client, a script) acts as the user who made it.</summary>
+    /// <summary>
+    /// A personal access token (an MCP client, a script) acts as the user who made it; a device token
+    /// (the Android app) acts as the app.
+    /// </summary>
     private async Task<AuthenticateResult> SignInWithTokenAsync(string token)
     {
-        var user = await tokens.FindUserAsync(token, Context.RequestAborted);
-        if (user is null)
+        var match = await tokens.FindAsync(token, Context.RequestAborted);
+        if (match is null)
             return AuthenticateResult.Fail("Unknown or revoked access token.");
+
+        var user = match.User;
 
         var claims = new[]
         {
             new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new Claim(TelegramAuthenticationDefaults.TelegramIdClaim, user.TelegramUserId.ToString()),
             new Claim(TelegramAuthenticationDefaults.LanguageClaim, user.Language),
-            new Claim(TelegramAuthenticationDefaults.MethodClaim, TelegramAuthenticationDefaults.MethodToken)
+            new Claim(TelegramAuthenticationDefaults.MethodClaim,
+                match.IsDevice ? TelegramAuthenticationDefaults.MethodDevice : TelegramAuthenticationDefaults.MethodToken)
         };
 
         var identity = new ClaimsIdentity(claims, Scheme.Name);

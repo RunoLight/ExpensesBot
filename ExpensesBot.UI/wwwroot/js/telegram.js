@@ -36,12 +36,19 @@ window.telegramApp = {
         return (navigator.language || "en").toLowerCase().startsWith("ru") ? "ru" : "en";
     },
 
+    // Outside Telegram (the Android app, a browser) the device's language stands in until the profile loads.
     getLanguageCode: function () {
-        return window.Telegram?.WebApp?.initDataUnsafe?.user?.language_code ?? null;
+        return window.Telegram?.WebApp?.initDataUnsafe?.user?.language_code
+            ?? (window.Telegram?.WebApp?.initData ? null : navigator.language || null);
     },
 
+    // Telegram's scheme inside the Mini App; the device's own (light/dark) anywhere else.
     isDarkTheme: function () {
-        return window.Telegram?.WebApp?.colorScheme === "dark";
+        const webApp = window.Telegram?.WebApp;
+        if (webApp?.initData) {
+            return webApp.colorScheme === "dark";
+        }
+        return !!window.matchMedia?.("(prefers-color-scheme: dark)").matches;
     },
 
     // Same rule as Home.LoadThemeAsync: an explicit choice wins, otherwise follow Telegram.

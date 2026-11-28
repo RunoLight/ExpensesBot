@@ -32,6 +32,7 @@ public sealed class ExpensesDbContext(
     public DbSet<Liability> Liabilities => Set<Liability>();
     public DbSet<NetWorthSnapshot> NetWorthSnapshots => Set<NetWorthSnapshot>();
     public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
+    public DbSet<DeviceLogin> DeviceLogins => Set<DeviceLogin>();
 
     /// <summary>
     /// Lower-cases text in SQL for any script (SQLite's own lower() only folds ASCII);
@@ -137,6 +138,17 @@ public sealed class ExpensesDbContext(
             token.Property(x => x.TokenHash).HasMaxLength(64);
             token.Property(x => x.Hint).HasMaxLength(16);
             token.HasIndex(x => x.TokenHash).IsUnique();
+        });
+
+        modelBuilder.Entity<DeviceLogin>(login =>
+        {
+            login.Property(x => x.PollSecretHash).HasMaxLength(64);
+            login.Property(x => x.LinkCode).HasMaxLength(24);
+            login.Property(x => x.CheckCode).HasMaxLength(4);
+            login.Property(x => x.DeviceName).HasMaxLength(DeviceLogin.MaxDeviceNameLength);
+            login.HasIndex(x => x.PollSecretHash).IsUnique();
+            login.HasIndex(x => x.LinkCode).IsUnique();
+            login.HasIndex(x => x.ExpiresAtUtc);
         });
 
         modelBuilder.Entity<NetWorthSnapshot>(snapshot =>

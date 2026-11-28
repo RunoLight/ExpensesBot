@@ -16,6 +16,10 @@ public sealed record CaptureBankMessageRequest(string Text, bool RecordDuplicate
 public sealed record CapturePaymentRequest(string Amount, string? Merchant = null, string? Card = null, bool Income = false,
     bool RecordDuplicate = false, bool Notify = true);
 
+/// <summary>A photo of a receipt (the Android app's "Share" target).</summary>
+/// <param name="Image">The JPEG/PNG/WebP file in base64, up to 10 MB.</param>
+public sealed record CaptureReceiptRequest(string Image, bool RecordDuplicate = false, bool Notify = true);
+
 /// <param name="Status">"created", "duplicate" (nothing recorded; see <paramref name="DuplicateOfId"/>) or "not_understood".</param>
 /// <param name="Parsed">What was read from the message.</param>
 /// <param name="Reconciled">The account was set to the balance the bank reported.</param>

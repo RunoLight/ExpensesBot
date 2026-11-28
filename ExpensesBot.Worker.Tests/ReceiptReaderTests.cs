@@ -26,17 +26,17 @@ public class ReceiptReaderTests
 
     [Fact]
     public void TheQr_IsFoundOnThePhoto() =>
-        ReceiptReader.DecodeQr(QrPng("t=20261128T1830&s=1234.50&fn=1&i=2&fp=3&n=1")).Should().Be("t=20261128T1830&s=1234.50&fn=1&i=2&fp=3&n=1");
+        ReceiptImageReader.DecodeQr(QrPng("t=20261128T1830&s=1234.50&fn=1&i=2&fp=3&n=1")).Should().Be("t=20261128T1830&s=1234.50&fn=1&i=2&fp=3&n=1");
 
     [Fact]
-    public void NotAnImage_IsNoQr() => ReceiptReader.DecodeQr([1, 2, 3]).Should().BeNull();
+    public void NotAnImage_IsNoQr() => ReceiptImageReader.DecodeQr([1, 2, 3]).Should().BeNull();
 
     [Theory]
     [InlineData("""{"total": 12500, "currency": "AMD", "merchant": "SAS", "date": "2026-11-28", "time": "18:05", "refund": false}""", 1250000, "AMD", "SAS")]
     [InlineData("```json\n{\"total\": 99.9, \"currency\": null, \"merchant\": null, \"date\": null}\n```", 9990, null, null)]
     public void TheModelsAnswer_IsRead(string answer, long minor, string? currency, string? merchant)
     {
-        var receipt = ReceiptReader.ParseModelAnswer(answer)!;
+        var receipt = ReceiptImageReader.ParseModelAnswer(answer)!;
         (receipt.AmountMinor, receipt.Currency, receipt.Merchant).Should().Be((minor, currency, merchant));
     }
 
@@ -44,5 +44,5 @@ public class ReceiptReaderTests
     [InlineData("""{"total": null}""")]
     [InlineData("""{"total": -5}""")]
     [InlineData("I can't read it")]
-    public void NoTotal_IsNoReceipt(string answer) => ReceiptReader.ParseModelAnswer(answer).Should().BeNull();
+    public void NoTotal_IsNoReceipt(string answer) => ReceiptImageReader.ParseModelAnswer(answer).Should().BeNull();
 }

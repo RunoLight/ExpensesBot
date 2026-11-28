@@ -2193,3 +2193,49 @@ label,
 .split-weight input {
     width: 4.5rem;
 }
+
+/* The Android app: sign-in through the bot and the phone panel. */
+.sign-in {
+    padding-top: 2rem;
+}
+
+.sign-in__code {
+    font-size: 2.5rem;
+    font-weight: 700;
+    letter-spacing: 0.4em;
+    margin: 0.25rem 0 1rem;
+}
+
+.sign-in__code-label,
+.sign-in__waiting {
+    margin: 0.75rem 0 0;
+}
+
+.phone__subtitle {
+    font-size: 1rem;
+    margin: 1rem 0 0.5rem;
+}
+
+.phone__access--on {
+    color: var(--color-success, inherit);
+}
+
+.phone__apps {
+    list-style: none;
+    margin: 0.5rem 0;
+    padding: 0;
+}
+
+.phone__apps li {
+    padding: 0.35rem 0;
+}
+
+.phone__apps label {
+    display: flex;
+    gap: 0.6rem;
+    align-items: center;
+}
+
+.phone__signout {
+    margin-top: 1rem;
+}

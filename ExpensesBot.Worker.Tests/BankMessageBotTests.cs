@@ -26,7 +26,8 @@ public sealed class BankMessageBotTests : IDisposable
         _connection.Open();
         var services = new ServiceCollection();
         services.AddDbContext<ExpensesDbContext>(o => o.UseSqlite(_connection));
-        services.AddSingleton(new ReceiptReader(new FakeHttpClientFactory(_telegram), new ConfigurationBuilder().Build(),
+        services.AddSingleton(new ReceiptReader(new FakeHttpClientFactory(_telegram),
+            new ReceiptImageReader(new FakeHttpClientFactory(_telegram), new ConfigurationBuilder().Build(), NullLogger<ReceiptImageReader>.Instance),
             NullLogger<ReceiptReader>.Instance));
         _services = services.BuildServiceProvider();
         using (var scope = _services.CreateScope())
@@ -85,6 +86,55 @@ public sealed class BankMessageBotTests : IDisposable
         var entry = await db.Transactions.SingleAsync();
         (entry.AmountMinor, entry.Currency, entry.Source).Should().Be((123450L, "RUB", TransactionSource.Receipt));
         entry.OccurredAtUtc.Date.Should().Be(new DateTime(2026, 11, 28));
+    }
+
+    [Fact]
+    public async Task TheAndroidApp_SignsInThroughTheBot_WithTheCheckCodeShown()
+    {
+        DeviceLogins.Started started;
+        await using (var db = Db())
+            started = (await DeviceLogins.StartAsync(db, "Pixel 8", DateTime.UtcNow, default))!;
+
+        await _bot.ProcessUpdateAsync(Token, Message(1, "/start login_" + started.LinkCode), default);
+        var ask = _telegram.Calls.Last(c => c.Method == "sendMessage");
+        ask.Body["text"]!.Value<string>().Should().Contain("Pixel 8").And.Contain(started.CheckCode);
+        var approve = ask.Body["reply_markup"]!["inline_keyboard"]![0]![0]!["callback_data"]!.Value<string>();
+
+        await _bot.ProcessUpdateAsync(Token, JObject.FromObject(new
+        {
+            update_id = 2,
+            callback_query = new
+            {
+                id = "cb",
+                data = approve,
+                from = new { id = TelegramUserId, first_name = "Vasya", language_code = "ru" },
+                message = new { message_id = 5, chat = new { id = TelegramUserId } }
+            }
+        }), default);
+        _telegram.Calls.Last(c => c.Method == "editMessageText").Body["text"]!.Value<string>().Should().Contain("Вход на «Pixel 8» выполнен");
+
+        await using (var db = Db())
+        {
+            var poll = await DeviceLogins.PollAsync(db, started.PollSecret, DateTime.UtcNow, default);
+            poll.State.Should().Be(DeviceLogins.PollState.Approved);
+            (await db.ApiTokens.SingleAsync()).IsDevice.Should().BeTrue();
+        }
+
+        // The same link again: nothing waits any more.
+        await _bot.ProcessUpdateAsync(Token, Message(3, "/start login_" + started.LinkCode), default);
+        _telegram.Calls.Last(c => c.Method == "sendMessage").Body["text"]!.Value<string>().Should().Contain("устарела");
+    }
+
+    [Theory]
+    [InlineData("dl:42:1", true, 42L, true)]
+    [InlineData("dl:42:0", true, 42L, false)]
+    [InlineData("dl:42:2", false, 0L, false)]
+    [InlineData("dl:x:1", false, 0L, false)]
+    public void DeviceLoginButtons_RoundTrip(string data, bool ok, long id, bool approve)
+    {
+        TelegramBotHandler.TryParseDeviceLoginCallback(data, out var parsedId, out var parsedApprove).Should().Be(ok);
+        if (ok)
+            (parsedId, parsedApprove).Should().Be((id, approve));
     }
 
     [Fact]

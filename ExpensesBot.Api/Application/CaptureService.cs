@@ -15,7 +15,7 @@ namespace ExpensesBot.Api.Application;
 /// confirms them, so what can be decided is decided from history — the card's account, the
 /// category this merchant had last time — and a likely duplicate is not recorded.
 /// </summary>
-public sealed class CaptureService(ExpensesDbContext db, TimeProvider clock)
+public sealed class CaptureService(ExpensesDbContext db, TimeProvider clock, ReceiptImageReader receipts)
 {
     public async Task<Result<CaptureResponse>> CaptureAsync(long userId, CaptureBankMessageRequest request, CancellationToken ct)
     {
@@ -49,6 +49,32 @@ public sealed class CaptureService(ExpensesDbContext db, TimeProvider clock)
         return await RecordAsync(userId, bank, account, request.RecordDuplicate, false, request.Notify, ct);
     }
 
+    /// <summary>
+    /// A photo of a receipt shared to the Android app: the fiscal QR (or the vision model, when set up)
+    /// gives the total, the shop and the time; from there it is recorded like a bank message.
+    /// </summary>
+    public async Task<Result<CaptureResponse>> CaptureReceiptAsync(long userId, CaptureReceiptRequest request, CancellationToken ct)
+    {
+        byte[] image;
+        try
+        {
+            image = Convert.FromBase64String(request.Image ?? "");
+        }
+        catch (FormatException)
+        {
+            return Error.Validation(t => t.ReceiptImageInvalid);
+        }
+
+        if (image.Length is 0 or > ReceiptImageReader.MaxBytes)
+            return Error.Validation(t => t.ReceiptImageInvalid);
+
+        if (await receipts.ReadAsync(image, ct) is not { } receipt)
+            return new CaptureResponse("not_understood", null, null, null);
+
+        var bank = Receipts.AsBankMessage(receipt);
+        return await RecordAsync(userId, bank, null, request.RecordDuplicate, false, request.Notify, ct, TransactionSource.Receipt);
+    }
+
     private async Task<Account?> AccountNamedAsync(long userId, string? card, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(card))
@@ -63,7 +89,8 @@ public sealed class CaptureService(ExpensesDbContext db, TimeProvider clock)
     }
 
     private async Task<Result<CaptureResponse>> RecordAsync(long userId, BankMessage bank, Account? account,
-        bool recordDuplicate, bool reconcileBalance, bool notify, CancellationToken ct)
+        bool recordDuplicate, bool reconcileBalance, bool notify, CancellationToken ct,
+        TransactionSource source = TransactionSource.BankMessage)
     {
         var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == userId, ct);
         var parsed = new ParsedBankMessage(bank.AmountMinor, bank.Currency, (ContractTransactionType)bank.Type, bank.Merchant,
@@ -96,7 +123,7 @@ public sealed class CaptureService(ExpensesDbContext db, TimeProvider clock)
             Note = bank.Merchant ?? texts.AutoNote(null, bank.Type),
             OccurredAtUtc = occurredAt,
             CreatedAtUtc = now,
-            Source = TransactionSource.BankMessage
+            Source = source
         };
         db.Transactions.Add(transaction);
         await WalletNotifications.QueueTransactionAsync(db, transaction, category?.Name, now, ct);

@@ -19,6 +19,7 @@ builder.Services.AddSingleton<BotRateLimiter>();
 builder.Services.AddSingleton<TelegramSender>();
 builder.Services.AddSingleton<TelegramBotHandler>();
 builder.Services.AddSingleton<SpeechToText>();
+builder.Services.AddSingleton<ReceiptImageReader>();
 builder.Services.AddSingleton<ReceiptReader>();
 builder.Services.AddSingleton<ExchangeRateService>();
 builder.Services.AddSingleton<SecurityQuoteService>();

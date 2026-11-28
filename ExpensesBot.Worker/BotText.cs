@@ -262,6 +262,19 @@ public sealed class BotText
         : Pick($"Heard “{heard}”, but no amount in it. Say the number first: “1500 coffee”.",
             $"Услышал «{heard}», но суммы там нет. Скажите сначала число: «1500 кофе».");
 
+    // Signing in to the Android app
+
+    public string DeviceLoginAsk(string device, string checkCode) => Pick(
+        $"📱 Sign in to the app on “{device}”?\n\nThe app should show the code {checkCode}. If it doesn't, or you didn't start this, tap “Not me”.",
+        $"📱 Войти в приложение на «{device}»?\n\nВ приложении должен быть код {checkCode}. Если кода нет или вход начинали не вы — нажмите «Это не я».");
+    public string DeviceLoginApprove => Pick("✅ Sign in", "✅ Войти");
+    public string DeviceLoginDeny => Pick("Not me", "Это не я");
+    public string DeviceLoginApproved(string device) => Pick(
+        $"✅ Signed in on “{device}”. To sign it out, revoke “📱 {device}” in the app: Manage → Access tokens.",
+        $"✅ Вход на «{device}» выполнен. Чтобы выйти, отзовите «📱 {device}» в приложении: Управление → Токены доступа.");
+    public string DeviceLoginDenied => Pick("Sign-in refused. Nothing was given to the device.", "Вход отклонён. Устройство ничего не получило.");
+    public string DeviceLoginExpired => Pick("This sign-in link has expired. Start again in the app.", "Ссылка для входа устарела. Начните вход в приложении заново.");
+
     // Bank messages
 
     public string FromBank(string? bank, string? account, DateTime? at) =>

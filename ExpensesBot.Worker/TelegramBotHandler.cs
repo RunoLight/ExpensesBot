@@ -210,7 +210,9 @@ public sealed class TelegramBotHandler(
         {
             case "/start":
                 // t.me/<bot>?start=join_CODE arrives as "/start join_CODE".
-                if (TryReadJoinCode(text, out var inviteCode) && telegramUserId.HasValue)
+                if (DeviceLogins.TryReadLinkCode(text, out var loginCode) && telegramUserId.HasValue)
+                    await AskDeviceLoginAsync(botToken, t, chatId.Value, loginCode, ct);
+                else if (TryReadJoinCode(text, out var inviteCode) && telegramUserId.HasValue)
                     await JoinWalletAsync(botToken, t, chatId.Value, telegramUserId.Value, firstName, languageCode, inviteCode, ct);
                 else if (telegramUserId.HasValue && await IsNewcomerAsync(telegramUserId.Value, ct))
                     await SendWebAppMessageAsync(botToken, chatId.Value, t.Welcome(firstName), t.OpenAppButton, WebAppUrl, ct);
@@ -333,6 +335,66 @@ public sealed class TelegramBotHandler(
             : string.Empty;
 
         return WalletInvites.Normalize(code) is not null;
+    }
+
+    private const string DeviceLoginCallbackPrefix = "dl:";
+
+    /// <summary>"dl:42:1" approves login 42, "dl:42:0" refuses it.</summary>
+    public static bool TryParseDeviceLoginCallback(string data, out long loginId, out bool approve)
+    {
+        loginId = 0;
+        approve = false;
+        if (!data.StartsWith(DeviceLoginCallbackPrefix, StringComparison.Ordinal))
+            return false;
+
+        var parts = data[DeviceLoginCallbackPrefix.Length..].Split(':');
+        if (parts.Length != 2 || !long.TryParse(parts[0], out loginId) || parts[1] is not ("0" or "1"))
+            return false;
+
+        approve = parts[1] == "1";
+        return true;
+    }
+
+    /// <summary>"/start login_CODE" from the Android app: show the device and its check code, ask to confirm.</summary>
+    private async Task AskDeviceLoginAsync(string botToken, BotText t, long chatId, string code, CancellationToken ct)
+    {
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+        var login = await DeviceLogins.FindWaitingAsync(db, code, clock.GetUtcNow().UtcDateTime, ct);
+        if (login is null)
+        {
+            await SendMessageAsync(botToken, chatId, t.DeviceLoginExpired, null, ct);
+            return;
+        }
+
+        var keyboard = new
+        {
+            inline_keyboard = new object[][]
+            {
+                [
+                    new { text = t.DeviceLoginApprove, callback_data = $"{DeviceLoginCallbackPrefix}{login.Id}:1" },
+                    new { text = t.DeviceLoginDeny, callback_data = $"{DeviceLoginCallbackPrefix}{login.Id}:0" }
+                ]
+            }
+        };
+        await SendMessageAsync(botToken, chatId, t.DeviceLoginAsk(login.DeviceName, login.CheckCode), keyboard, ct);
+    }
+
+    private async Task AnswerDeviceLoginAsync(
+        string botToken, BotText t, long chatId, long? messageId, long telegramUserId, string? firstName, string? languageCode,
+        long loginId, bool approve, CancellationToken ct)
+    {
+        var user = await GetOrCreateUserAsync(telegramUserId, firstName, languageCode, ct);
+
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+        var device = await db.DeviceLogins.AsNoTracking().Where(x => x.Id == loginId).Select(x => x.DeviceName).FirstOrDefaultAsync(ct);
+        var answered = await DeviceLogins.AnswerAsync(db, loginId, user.Id, approve, clock.GetUtcNow().UtcDateTime, ct);
+
+        var text = !answered ? t.DeviceLoginExpired
+            : approve ? t.DeviceLoginApproved(device ?? "Android")
+            : t.DeviceLoginDenied;
+        await EditOrSendAsync(botToken, chatId, messageId, text, ct);
     }
 
     private async Task JoinWalletAsync(
@@ -488,6 +550,13 @@ public sealed class TelegramBotHandler(
             {
                 await SettleFromBotAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, firstName, languageCode,
                     splitWallet, settleTo, settleMinor, settleCurrency, ct);
+                return true;
+            }
+
+            if (telegramUserId is not null && TryParseDeviceLoginCallback(data, out var loginId, out var approveLogin))
+            {
+                await AnswerDeviceLoginAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, firstName, languageCode,
+                    loginId, approveLogin, ct);
                 return true;
             }
 

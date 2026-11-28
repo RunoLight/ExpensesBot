@@ -1,0 +1,134 @@
+@* The Android app's first screen: sign in by confirming in the bot (the API's /device-login). *@
+@implements IDisposable
+
+<main class="app-shell sign-in">
+    <section class="panel">
+        <h2>@T.SignInTitle</h2>
+        <p class="muted profile-section__hint">@T.SignInIntro</p>
+
+        @if (string.IsNullOrWhiteSpace(BotUsername))
+        {
+            <ErrorBanner Message="@T.SignInNoBot" />
+        }
+        else if (error is not null)
+        {
+            <ErrorBanner Message="@error" />
+            <button type="button" class="btn btn--primary" @onclick="StartAsync">@T.SignInAgain</button>
+        }
+        else if (started is null)
+        {
+            <button type="button" class="btn btn--primary" disabled="@busy" @onclick="StartAsync">@T.SignInStart</button>
+        }
+        else if (expired)
+        {
+            <p>@T.SignInExpired</p>
+            <button type="button" class="btn btn--primary" @onclick="StartAsync">@T.SignInAgain</button>
+        }
+        else
+        {
+            <p class="sign-in__code-label muted">@T.SignInCode</p>
+            <p class="sign-in__code">@started.CheckCode</p>
+            <button type="button" class="btn btn--primary" @onclick="OpenBotAsync">@T.SignInOpenBot</button>
+            <p class="muted sign-in__waiting">@T.SignInWaiting</p>
+        }
+    </section>
+</main>
+
+@code {
+    [CascadingParameter] public UiText T { get; set; } = UiText.En;
+
+    /// <summary>"@expenses_shard_bot", from the app's settings.</summary>
+    [Parameter] public string? BotUsername { get; set; }
+
+    [Parameter] public string DeviceName { get; set; } = "Android";
+
+    /// <summary>Called with the device token once the user confirms.</summary>
+    [Parameter] public EventCallback<string> OnSignedIn { get; set; }
+
+    /// <summary>How often to ask the API whether the user has confirmed.</summary>
+    [Parameter] public TimeSpan PollEvery { get; set; } = TimeSpan.FromSeconds(2);
+
+    [Inject] private ExpensesApiClient Api { get; set; } = null!;
+    [Inject] private TelegramService Telegram { get; set; } = null!;
+
+    private DeviceLoginStartedDto? started;
+    private bool expired;
+    private bool busy;
+    private string? error;
+    private CancellationTokenSource? polling;
+
+    private string BotLink => $"https://t.me/{BotUsername!.TrimStart('@')}?start=login_{started!.LinkCode}";
+
+    private async Task StartAsync()
+    {
+        polling?.Cancel();
+        busy = true;
+        error = null;
+        expired = false;
+        try
+        {
+            started = await Api.StartDeviceLoginAsync(DeviceName);
+            polling = new CancellationTokenSource();
+            _ = PollAsync(started.PollSecret, polling.Token);
+            await OpenBotAsync();
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task OpenBotAsync()
+    {
+        try
+        {
+            await Telegram.OpenLinkAsync(BotLink);
+        }
+        catch (JSException)
+        {
+            // The link is still on the button; the user can tap again.
+        }
+    }
+
+    private async Task PollAsync(string secret, CancellationToken ct)
+    {
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                await Task.Delay(PollEvery, ct);
+                DeviceLoginPollDto answer;
+                try
+                {
+                    answer = await Api.PollDeviceLoginAsync(secret, ct);
+                }
+                catch (Exception ex) when (ex is ApiException or HttpRequestException)
+                {
+                    continue; // offline for a moment: ask again
+                }
+
+                if (answer is { Status: "approved", Token: { } token })
+                {
+                    await InvokeAsync(() => OnSignedIn.InvokeAsync(token));
+                    return;
+                }
+
+                if (answer.Status == "gone")
+                {
+                    expired = true;
+                    await InvokeAsync(StateHasChanged);
+                    return;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public void Dispose() => polling?.Cancel();
+}

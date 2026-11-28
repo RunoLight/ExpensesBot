@@ -25,6 +25,9 @@ public sealed class ErrorText
 
     public string NotFound => Pick("Not found.", "Не найдено.");
 
+    public string ReceiptImageInvalid => Pick("Send the receipt as a JPEG, PNG or WebP image up to 10 MB.",
+        "Пришлите чек картинкой JPEG, PNG или WebP до 10 МБ.");
+
     public string TooManyRequests => Pick("Too many requests. Wait a little and try again.",
         "Слишком много запросов. Подождите немного и попробуйте снова.");
 

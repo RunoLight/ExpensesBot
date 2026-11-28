@@ -147,6 +147,11 @@
                     break;
 
                 case TabManage:
+                    @if (Phone is not null)
+                    {
+                        <PhoneCapturePanel Phone="Phone" />
+                    }
+
                     <CategoryManager Categories="categories.InBook(viewWalletId)"
                                      Saving="saving"
                                      OnCreate="AddCategoryAsync"
@@ -298,6 +303,10 @@
     [Inject] private IJSRuntime JS { get; set; } = null!;
     [Inject] private NavigationManager Navigation { get; set; } = null!;
     [Inject] private Microsoft.Extensions.Configuration.IConfiguration Configuration { get; set; } = null!;
+    [Inject] private IServiceProvider Services { get; set; } = null!;
+
+    /// <summary>The phone's own capture: only in the Android app.</summary>
+    private IPhoneCapture? Phone => Services.GetService(typeof(IPhoneCapture)) as IPhoneCapture;
 
     // Data
     private List<CategoryDto> categories = [];

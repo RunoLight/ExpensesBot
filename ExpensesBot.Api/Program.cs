@@ -54,6 +54,8 @@ builder.Services.AddScoped<CapitalService>();
 builder.Services.AddScoped<ReconciliationService>();
 builder.Services.AddScoped<ReportService>();
 builder.Services.AddScoped<ApiTokenService>();
+builder.Services.AddScoped<DeviceLoginService>();
+builder.Services.AddSingleton<ReceiptImageReader>();
 builder.Services.AddScoped<CaptureService>();
 builder.Services.AddScoped<ImportService>();
 builder.Services.AddSingleton<ActivityTracker>();
@@ -156,6 +158,7 @@ api.MapCapitalEndpoints();
 api.MapReportsEndpoints();
 api.MapTokensEndpoints();
 api.MapCaptureEndpoints();
+api.MapDeviceLoginEndpoints();
 
 app.MapMcp("/mcp").RequireAuthorization();
 

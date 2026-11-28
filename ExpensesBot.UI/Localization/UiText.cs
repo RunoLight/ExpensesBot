@@ -982,4 +982,40 @@ public sealed class UiText
     public string EndAfterStart => Pick("The end date must be after the start date.", "Дата окончания должна быть позже даты начала.");
     public string AmountMustBePositive => Pick("The amount must be greater than zero.", "Сумма должна быть больше нуля.");
     public string AmountTooLarge => Pick("The amount is too large.", "Слишком большая сумма.");
+
+    // The Android app: signing in through the bot and the phone's own capture
+    public string SignInTitle => Pick("Sign in with Telegram", "Вход через Telegram");
+    public string SignInIntro => Pick(
+        "Your data lives with the bot. Open it, check that it shows the same code, and tap “Sign in”.",
+        "Ваши данные живут в боте. Откройте его, проверьте, что там тот же код, и нажмите «Войти».");
+    public string SignInOpenBot => Pick("Open the bot", "Открыть бота");
+    public string SignInCode => Pick("Code", "Код");
+    public string SignInWaiting => Pick("Waiting for you in the bot…", "Жду подтверждения в боте…");
+    public string SignInExpired => Pick("The sign-in expired or was refused. Start again.", "Вход истёк или отклонён. Начните заново.");
+    public string SignInAgain => Pick("Start again", "Начать заново");
+    public string SignInStart => Pick("Sign in", "Войти");
+    public string SignInNoBot => Pick("The bot's name isn't set in this build (BotUsername).", "В этой сборке не задано имя бота (BotUsername).");
+    public string PhoneTitle => Pick("📱 This phone", "📱 Этот телефон");
+    public string PhoneIntro => Pick(
+        "Bank apps' notifications become entries by themselves: pick the apps, and only their notifications are sent. Share a photo of a receipt to the app to record it.",
+        "Уведомления банковских приложений сами становятся записями: выберите приложения — отправляются только их уведомления. Чтобы записать чек, поделитесь его фото с приложением.");
+    public string PhoneAccessOff => Pick("Notification access is off.", "Доступ к уведомлениям выключен.");
+    public string PhoneAccessOn => Pick("Notification access is on.", "Доступ к уведомлениям включён.");
+    public string PhoneAccessOpen => Pick("Allow in settings", "Разрешить в настройках");
+    public string PhoneApps => Pick("Bank apps", "Банковские приложения");
+    public string PhoneAppsSearch => Pick("Search apps", "Поиск приложений");
+    public string PhoneAppsShowAll => Pick("Show all apps", "Показать все приложения");
+    public string PhoneRecent => Pick("Recently sent", "Недавно отправлено");
+    public string PhoneNothingYet => Pick("Nothing sent yet.", "Пока ничего не отправлено.");
+    public string PhoneStatus(string status) => status switch
+    {
+        "created" => Pick("recorded", "записано"),
+        "duplicate" => Pick("already recorded", "уже было"),
+        "not_understood" => Pick("not a payment", "не платёж"),
+        "queued" => Pick("waiting for the internet", "ждёт интернета"),
+        _ => status
+    };
+    public string PhoneSignOut => Pick("Sign out on this phone", "Выйти на этом телефоне");
+    public string ConfirmPhoneSignOut => Pick("Sign out? Notifications stop being recorded until you sign in again.",
+        "Выйти? Уведомления перестанут записываться, пока вы снова не войдёте.");
 }
