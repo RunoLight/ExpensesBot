@@ -103,6 +103,17 @@ public sealed class ErrorText
     public string UnknownPattern => Pick("The schedule must be daily, weekly, monthly or yearly.",
         "Расписание должно быть ежедневным, еженедельным, ежемесячным или ежегодным.");
 
+    public string UnknownBudgetPeriod => Pick("A budget is for its own dates (custom) or every month (monthly).",
+        "Бюджет бывает на свои даты (custom) или на каждый месяц (monthly).");
+
+    public string RecurringStartInvalid => Pick("Pick the date of the first payment.", "Укажите дату первого платежа.");
+
+    public string RecurringCountInvalid(int max) => Pick($"The number of payments must be 1–{max}.",
+        $"Число платежей должно быть от 1 до {max}.");
+
+    public string RecurringEndBeforeStart => Pick("The last payment can't be before the first one.",
+        "Последний платёж не может быть раньше первого.");
+
     public string RecurringInactive => Pick("The recurring rule is paused.", "Повторяющееся правило приостановлено.");
 
     public string RecurringEnded => Pick("The recurring rule has ended.", "Повторяющееся правило завершилось.");

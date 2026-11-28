@@ -65,6 +65,8 @@ public sealed class ExpensesDbContext(
             reserve.HasIndex(x => x.NextDueDate);
         });
         modelBuilder.Entity<RecurringTransaction>().HasOne(x => x.Wallet).WithMany().HasForeignKey(x => x.WalletId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<RecurringTransaction>().HasOne(x => x.Account).WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.SetNull);
+        modelBuilder.Entity<RecurringTransaction>().HasIndex(x => new { x.IsActive, x.NextRunDate });
 
         modelBuilder.Entity<Wallet>().Property(x => x.MembersEditAll).HasDefaultValue(true);
 

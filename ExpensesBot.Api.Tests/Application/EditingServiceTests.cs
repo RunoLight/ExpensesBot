@@ -297,6 +297,8 @@ public class RecurringEditingTests : IDisposable
             Currency = "AMD",
             Note = "Gym",
             Pattern = RecurrencePattern.Monthly,
+            StartDate = new DateOnly(2026, 1, 5),
+            NextRunDate = new DateOnly(2026, 12, 5),
             IsActive = true
         };
         await _database.AddAsync(rule);

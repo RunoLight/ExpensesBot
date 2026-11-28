@@ -471,7 +471,9 @@ public class RecurringTransactionsTests : BunitContext
     public void Edit_OpensTheFormWithTheRule_AndSavesIt()
     {
         (long Id, RecurringTransactionForm Form)? saved = null;
-        var rule = new RecurringTransactionDto(9, 150_000, "AMD", null, null, "Rent", "Monthly", null, 0, DateTime.UtcNow, true, DateTime.UtcNow);
+        var rule = new RecurringTransactionDto(9, 150_000, "AMD", null, null, "Rent", "Monthly",
+            new DateOnly(2026, 1, 15), new DateOnly(2026, 12, 15), 30, null, new DateOnly(2028, 6, 15), 19,
+            11, DateTime.UtcNow, true, DateTime.UtcNow);
         var cut = Render<RecurringTransactions>(p => p
             .Add(x => x.Items, new List<RecurringTransactionDto> { rule })
             .Add(x => x.OnUpdate, (long id, RecurringTransactionForm form) =>
@@ -489,6 +491,36 @@ public class RecurringTransactionsTests : BunitContext
         saved!.Value.Id.Should().Be(9);
         saved.Value.Form.Pattern.Should().Be("Weekly");
         saved.Value.Form.Note.Should().Be("Rent");
+        saved.Value.Form.MaxOccurrences.Should().Be(30, "the rule ends after 30 payments");
+        saved.Value.Form.Start.Should().Be(new DateOnly(2026, 1, 15));
+    }
+
+    [Fact]
+    public void Row_ShowsTheDay_TheNextPaymentAndHowManyAreLeft()
+    {
+        var rule = new RecurringTransactionDto(9, 150_000, "AMD", null, null, "Loan", "Monthly",
+            new DateOnly(2026, 1, 15), new DateOnly(2026, 12, 15), 30, null, new DateOnly(2028, 6, 15), 19,
+            11, DateTime.UtcNow, true, DateTime.UtcNow);
+        var cut = Render<RecurringTransactions>(p => p.Add(x => x.Items, new List<RecurringTransactionDto> { rule }));
+
+        cut.Markup.Should().Contain("Monthly on the 15th").And.Contain("19 of 30 left").And.Contain("until 15 Jun 2028");
+    }
+
+    [Fact]
+    public void NewRule_EndingAfterACount_SendsTheCount()
+    {
+        RecurringTransactionForm? created = null;
+        var cut = Render<RecurringTransactions>(p => p
+            .Add(x => x.OnCreate, form => { created = form; return Task.FromResult(true); }));
+
+        cut.Find("button[title='New recurring payment']").Click();
+        cut.Find("input#rec-amount").Change("25000");
+        cut.FindAll(".segmented button")[1].Click();
+        cut.Find("input#rec-count").Change("30");
+        cut.Find("form").Submit();
+
+        created!.MaxOccurrences.Should().Be(30);
+        created.EndDateOnly.Should().BeNull();
     }
 }
 
@@ -767,6 +799,22 @@ public class BudgetsTests : BunitContext
         updated.Value.Form.Amount.Should().Be(750);
         updated.Value.Form.Currency.Should().Be("USD");
         updated.Value.Form.EndDate.Should().Be(new DateTime(2026, 10, 31));
+        updated.Value.Form.Period.Should().Be("custom");
+    }
+
+    [Fact]
+    public void MonthlyBudget_IsTheDefault_AndNeedsNoEndDate()
+    {
+        BudgetForm? created = null;
+        var cut = Render<Budgets>(p => p
+            .Add(x => x.OnCreate, form => { created = form; return Task.FromResult(true); }));
+
+        cut.Find("button[title='New budget']").Click();
+        cut.Find("#budget-amount").Change("100000");
+        cut.Find("form").Submit();
+
+        created!.Period.Should().Be("monthly");
+        created.EndDate.Should().BeNull();
     }
 }
 

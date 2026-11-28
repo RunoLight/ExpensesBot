@@ -135,59 +135,51 @@ public class Worker(
         using var scope = serviceProvider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
 
-        var now = clock.GetUtcNow().UtcDateTime;
-
-        var recurring = await db.RecurringTransactions
-            .Include(x => x.User)
-            .Include(x => x.Category)
-            .Where(x => x.IsActive && x.LastExecutedAtUtc < now)
-            .ToListAsync(ct);
-
-        var created = 0;
-
-        foreach (var rt in recurring)
-        {
-            if (rt.EndsAfter.HasValue && rt.EndsAfter.Value <= now)
-            {
-                rt.IsActive = false;
-                continue;
-            }
-
-            if (!RecurrenceSchedule.IsDue(rt.Pattern, rt.LastExecutedAtUtc, now))
-                continue;
-
-            var transaction = new Transaction
-            {
-                UserId = rt.UserId,
-                CategoryId = rt.CategoryId,
-                AmountMinor = rt.AmountMinor,
-                Currency = rt.Currency,
-                Type = rt.Type,
-                Note = MessageText.For(rt.User.Language).AutoNote(rt.Note, rt.Type),
-                OccurredAtUtc = now,
-                CreatedAtUtc = now,
-                WalletId = rt.WalletId,
-                Source = TransactionSource.Recurring
-            };
-
-            db.Transactions.Add(transaction);
-
-            // A wallet's rule records into the wallet, and its members hear about it like any entry.
-            await WalletNotifications.QueueTransactionAsync(db, transaction, rt.Category?.Name, now, ct);
-
-            rt.TimesExecuted++;
-            rt.LastExecutedAtUtc = now;
-            created++;
-        }
-
-        if (db.ChangeTracker.HasChanges())
-            await db.SaveChangesAsync(ct);
+        var created = await RecordDueRecurringAsync(db, clock.GetUtcNow().UtcDateTime, ct);
 
         if (created > 0)
         {
             Telemetry.TransactionsCreated.Add(created, new KeyValuePair<string, object?>("source", "recurring"));
             logger.LogInformation("Created {Count} transactions from recurring rules", created);
         }
+    }
+
+    /// <summary>
+    /// Records every payment that is due by today, each on its own day: a Worker that was
+    /// down over a payment day catches it up (at most <see cref="RecurringRuns.MaxCatchUp"/> per rule).
+    /// </summary>
+    public static async Task<int> RecordDueRecurringAsync(ExpensesDbContext db, DateTime now, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(now);
+
+        var due = await db.RecurringTransactions
+            .Include(x => x.User)
+            .Include(x => x.Category)
+            .Where(x => x.IsActive && x.NextRunDate <= today)
+            .ToListAsync(ct);
+
+        var created = 0;
+
+        foreach (var rule in due)
+        {
+            for (var i = 0; i < RecurringRuns.MaxCatchUp && rule.IsActive && rule.NextRunDate <= today; i++)
+            {
+                if (PaymentSchedule.HasEnded(rule))
+                {
+                    rule.IsActive = false;
+                    break;
+                }
+
+                await RecurringRuns.RecordAsync(db, rule, RecurringRuns.OccurredAt(rule.NextRunDate, now),
+                    rule.UserId, rule.User.Language, TransactionSource.Recurring, now, ct);
+                created++;
+            }
+        }
+
+        if (db.ChangeTracker.HasChanges())
+            await db.SaveChangesAsync(ct);
+
+        return created;
     }
 
     /// <summary>
@@ -393,7 +385,8 @@ public class Worker(
 
         foreach (var budget in activeBudgets)
         {
-            var key = NotificationLedger.BudgetKey(budget.Id);
+            var key = NotificationLog.BudgetKey(budget, now);
+            var (windowStart, windowEnd) = budget.WindowAt(now);
 
             // A personal budget alerts its owner; a wallet's alerts every member.
             var recipients = budget.WalletId is { } walletId
@@ -415,8 +408,8 @@ public class Worker(
             var spent = await ConvertedTotals.LoadAsync(db,
                 WalletBooks.CountedBy(db, budget.UserId, budget.WalletId)
                     .Where(t => t.Type == TransactionType.Expense &&
-                                t.OccurredAtUtc >= budget.StartDateUtc &&
-                                t.OccurredAtUtc <= budget.EndDateUtc &&
+                                t.OccurredAtUtc >= windowStart &&
+                                t.OccurredAtUtc <= windowEnd &&
                                 (!budget.CategoryId.HasValue || t.CategoryId == budget.CategoryId)),
                 budget.Currency, now, ct);
             var spentMinor = spent.Sum(e => e.AmountMinor);

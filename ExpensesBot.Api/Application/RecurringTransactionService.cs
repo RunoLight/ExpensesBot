@@ -15,27 +15,20 @@ namespace ExpensesBot.Api.Application;
 /// </summary>
 public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvider clock)
 {
-    public Task<List<RecurringTransactionResponse>> GetAllAsync(long userId, CancellationToken ct) =>
-        WalletBooks.VisibleRecurring(db, userId)
+    public async Task<List<RecurringTransactionResponse>> GetAllAsync(long userId, CancellationToken ct)
+    {
+        var rules = await WalletBooks.VisibleRecurring(db, userId)
             .AsNoTracking()
-            .OrderByDescending(x => x.IsActive)
-            .ThenByDescending(x => x.CreatedAtUtc)
-            .Select(x => new RecurringTransactionResponse(
-                x.Id,
-                x.AmountMinor,
-                x.Currency,
-                x.CategoryId,
-                x.Category != null ? x.Category.Name : null,
-                x.Note,
-                x.Pattern.ToString(),
-                x.EndsAfter,
-                x.TimesExecuted,
-                x.LastExecutedAtUtc,
-                x.IsActive,
-                x.CreatedAtUtc,
-                (ContractTransactionType)x.Type,
-                x.WalletId))
+            .Include(x => x.Category)
             .ToListAsync(ct);
+
+        return rules
+            .OrderByDescending(x => x.IsActive)
+            .ThenBy(x => x.NextRunDate)
+            .ThenByDescending(x => x.CreatedAtUtc)
+            .Select(x => ToResponse(x, x.Category?.Name))
+            .ToList();
+    }
 
     public async Task<Result<RecurringTransactionResponse>> CreateAsync(
         long userId,
@@ -64,6 +57,17 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
         if (request.CategoryId.HasValue && category is null)
             return Error.Validation(t => t.CategoryNotFound);
 
+        var today = Today;
+
+        // Without a date the first payment comes one period from now, as before dates could be picked.
+        var start = request.StartDate ?? PaymentSchedule.Occurrence(pattern, today, 1);
+
+        if (ValidateEnd(start, request.MaxOccurrences, request.EndDate) is { } endError)
+            return endError;
+
+        if (await ValidateAccountAsync(userId, request.AccountId, ct) is { } accountError)
+            return accountError;
+
         var recurring = new RecurringTransaction
         {
             UserId = userId,
@@ -74,11 +78,20 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
             Note = note,
             Pattern = pattern,
             Type = (TransactionType)request.Type,
-            EndsAfter = Rules.ToUtc(request.EndsAfter),
-            // The first automatic run happens one period from now.
-            LastExecutedAtUtc = clock.GetUtcNow().UtcDateTime,
+            StartDate = start,
+            // A first date in the past isn't recorded backwards: the schedule starts from today.
+            NextRunDate = PaymentSchedule.FirstOnOrAfter(pattern, start, today),
+            MaxOccurrences = request.MaxOccurrences,
+            EndDate = request.EndDate,
+            AccountId = request.AccountId,
+            LastExecutedAtUtc = DateTime.MinValue,
             IsActive = true
         };
+
+        // Payments before today count as made, so "30 payments" started a year ago has 18 left.
+        recurring.TimesExecuted = PaymentSchedule.IndexOf(pattern, start, recurring.NextRunDate);
+        if (PaymentSchedule.HasEnded(recurring))
+            recurring.IsActive = false;
 
         db.RecurringTransactions.Add(recurring);
         await db.SaveChangesAsync(ct);
@@ -100,13 +113,9 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
         if (recurring is null)
             return Error.NotFound();
 
-        if (request.Pattern is not null)
-        {
-            if (!TryParsePattern(request.Pattern, out var pattern))
-                return Error.Validation(t => t.UnknownPattern);
-
-            recurring.Pattern = pattern;
-        }
+        var pattern = recurring.Pattern;
+        if (request.Pattern is not null && !TryParsePattern(request.Pattern, out pattern))
+            return Error.Validation(t => t.UnknownPattern);
 
         if (request.Type is { } type)
         {
@@ -146,11 +155,67 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
             recurring.Note = note;
         }
 
-        recurring.IsActive = request.IsActive;
+        var (maxOccurrences, endDate) = request.End switch
+        {
+            null => (recurring.MaxOccurrences, recurring.EndDate),
+            "count" => (request.MaxOccurrences, (DateOnly?)null),
+            "date" => ((int?)null, request.EndDate),
+            _ => ((int?)null, (DateOnly?)null)
+        };
+
+        var start = request.StartDate ?? recurring.StartDate;
+        if (ValidateEnd(start, maxOccurrences, endDate) is { } endError)
+            return endError;
+
+        if (request.AccountId is { } accountId)
+        {
+            if (accountId != 0 && await ValidateAccountAsync(userId, accountId, ct) is { } accountError)
+                return accountError;
+
+            recurring.AccountId = accountId == 0 ? null : accountId;
+        }
+
+        // A new day or frequency: the next payment is the first one of the new schedule that is still ahead.
+        if (start != recurring.StartDate || pattern != recurring.Pattern)
+        {
+            var lastRun = recurring.LastExecutedAtUtc > DateTime.MinValue
+                ? DateOnly.FromDateTime(recurring.LastExecutedAtUtc).AddDays(1)
+                : DateOnly.MinValue;
+            var from = Today > lastRun ? Today : lastRun;
+            recurring.StartDate = start;
+            recurring.Pattern = pattern;
+            recurring.NextRunDate = PaymentSchedule.FirstOnOrAfter(pattern, start, from);
+        }
+
+        recurring.MaxOccurrences = maxOccurrences;
+        recurring.EndDate = endDate;
+
+        // Resuming a rule that has payments left, or one whose end was moved on.
+        recurring.IsActive = request.IsActive &&
+                             !PaymentSchedule.HasEnded(recurring) &&
+                             (recurring.MaxOccurrences is not { } max || recurring.TimesExecuted < max);
         await db.SaveChangesAsync(ct);
 
         return ToResponse(recurring, recurring.Category?.Name);
     }
+
+    private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+
+    private static Error? ValidateEnd(DateOnly start, int? maxOccurrences, DateOnly? endDate)
+    {
+        if (start == default)
+            return Error.Validation(t => t.RecurringStartInvalid);
+
+        if (maxOccurrences is { } count && count is < 1 or > PaymentSchedule.MaxOccurrences)
+            return Error.Validation(t => t.RecurringCountInvalid(PaymentSchedule.MaxOccurrences));
+
+        return endDate is { } end && end < start ? Error.Validation(t => t.RecurringEndBeforeStart) : null;
+    }
+
+    private async Task<Error?> ValidateAccountAsync(long userId, long? accountId, CancellationToken ct) =>
+        accountId is { } id && !await WalletBooks.VisibleAccounts(db, userId).AnyAsync(a => a.Id == id && !a.IsArchived, ct)
+            ? Error.Validation(t => t.AccountUnavailable)
+            : null;
 
     private static bool TryParsePattern(string? value, out RecurrencePattern pattern) =>
         Enum.TryParse(value, ignoreCase: true, out pattern) &&
@@ -166,7 +231,10 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
         return deleted == 0 ? Error.NotFound() : Result.Success();
     }
 
-    /// <summary>Creates the transaction now, outside the schedule.</summary>
+    /// <summary>
+    /// Pays the next payment now, ahead of its date: it is recorded today and the rule moves on
+    /// to the payment after it (a loan paid on the 10th instead of the 15th isn't paid twice).
+    /// </summary>
     public async Task<Result<TransactionResponse>> ExecuteNowAsync(long userId, long id, CancellationToken ct)
     {
         var recurring = await WalletBooks.VisibleRecurring(db, userId)
@@ -181,32 +249,16 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
 
         var now = clock.GetUtcNow().UtcDateTime;
 
-        if (recurring.EndsAfter.HasValue && recurring.EndsAfter.Value <= now)
+        if (PaymentSchedule.HasEnded(recurring))
         {
             recurring.IsActive = false;
             await db.SaveChangesAsync(ct);
             return Error.Conflict(t => t.RecurringEnded);
         }
 
-        var transaction = new Transaction
-        {
-            UserId = userId,
-            CategoryId = recurring.CategoryId,
-            AmountMinor = recurring.AmountMinor,
-            Currency = recurring.Currency,
-            Type = recurring.Type,
-            Note = (await db.TextForAsync(userId, ct)).AutoNote(recurring.Note, recurring.Type),
-            OccurredAtUtc = now,
-            CreatedAtUtc = now,
-            WalletId = recurring.WalletId,
-            // Run by hand from the app: the user did it, unlike the scheduled runs.
-            Source = TransactionSource.App
-        };
-
-        db.Transactions.Add(transaction);
-        await WalletNotifications.QueueTransactionAsync(db, transaction, recurring.Category?.Name, now, ct);
-        recurring.TimesExecuted++;
-        recurring.LastExecutedAtUtc = now;
+        // Run by hand from the app: the user did it, unlike the scheduled runs.
+        var language = await db.Users.Where(u => u.Id == userId).Select(u => u.Language).FirstAsync(ct);
+        var transaction = await RecurringRuns.RecordAsync(db, recurring, now, userId, language, TransactionSource.App, now, ct);
         await db.SaveChangesAsync(ct);
 
         return new TransactionResponse(
@@ -221,7 +273,8 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
             (ContractTransactionType)transaction.Type,
             [],
             transaction.WalletId,
-            AuthorId: transaction.UserId);
+            AuthorId: transaction.UserId,
+            AccountId: transaction.AccountId);
     }
 
     /// <summary>An active category of the rule's book.</summary>
@@ -231,20 +284,33 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
             : await WalletBooks.CategoriesOf(db, userId, walletId).FirstOrDefaultAsync(
                 x => x.Id == categoryId.Value && !x.IsArchived, ct);
 
-    private static RecurringTransactionResponse ToResponse(RecurringTransaction recurring, string? categoryName) =>
+    private static RecurringTransactionResponse ToResponse(RecurringTransaction r, string? categoryName) =>
         new(
-            recurring.Id,
-            recurring.AmountMinor,
-            recurring.Currency,
-            recurring.CategoryId,
+            r.Id,
+            r.AmountMinor,
+            r.Currency,
+            r.CategoryId,
             categoryName,
-            recurring.Note,
-            recurring.Pattern.ToString(),
-            recurring.EndsAfter,
-            recurring.TimesExecuted,
-            recurring.LastExecutedAtUtc,
-            recurring.IsActive,
-            recurring.CreatedAtUtc,
-            (ContractTransactionType)recurring.Type,
-            recurring.WalletId);
+            r.Note,
+            r.Pattern.ToString(),
+            r.StartDate,
+            r.NextRunDate,
+            r.MaxOccurrences,
+            r.EndDate,
+            PaymentSchedule.LastDate(r.Pattern, r.StartDate, r.MaxOccurrences, r.EndDate),
+            r.IsActive ? RemainingOf(r) : 0,
+            r.TimesExecuted,
+            r.LastExecutedAtUtc,
+            r.IsActive,
+            r.CreatedAtUtc,
+            (ContractTransactionType)r.Type,
+            r.WalletId,
+            r.AccountId);
+
+    /// <summary>Payments left: by the schedule's last date, and never more than the count allows.</summary>
+    private static int? RemainingOf(RecurringTransaction r)
+    {
+        var bySchedule = PaymentSchedule.Remaining(r.Pattern, r.StartDate, r.NextRunDate, r.MaxOccurrences, r.EndDate);
+        return r.MaxOccurrences is { } max && bySchedule is { } left ? Math.Min(left, Math.Max(0, max - r.TimesExecuted)) : bySchedule;
+    }
 }

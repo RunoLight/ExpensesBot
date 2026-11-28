@@ -1,7 +1,12 @@
 <section class="panel">
     <PanelHeader Title="@T.Budgets" AddTitle="@T.NewBudget" FormOpen="showForm" OnToggleForm="ToggleForm" />
 
-    @foreach (var budget in Items)
+    @if (Items.Count == 0 && !showForm)
+    {
+        <p class="muted">@T.BudgetsIntro</p>
+    }
+
+    @foreach (var budget in Items.OrderByDescending(b => b.IsMonthly).ThenBy(b => b.CategoryName))
     {
         <ProgressCard @key="budget.Id"
                       Title="@($"{budget.CategoryIcon ?? "💰"} {budget.CategoryName ?? T.OverallBudget}")"
@@ -11,7 +16,7 @@
                       OnEdit="() => StartEdit(budget)"
                       OnDelete="() => ConfirmAndDeleteAsync(budget)">
             <Footer>
-                <span>@T.DateRange(budget.StartDateUtc, budget.EndDateUtc)</span>
+                <span>@(budget.IsMonthly ? T.BudgetThisMonth(budget.StartDateUtc) : T.DateRange(budget.StartDateUtc, budget.EndDateUtc))</span>
                 @if (budget.ProgressPercent >= 100)
                 {
                     <span class="card__alert">@T.Exceeded</span>
@@ -37,16 +42,26 @@
             <label for="budget-category">@T.Category</label>
             <CategorySelect Id="budget-category" Categories="Categories" EmptyLabel="@T.OverallBudgetOption" @bind-Value="form.CategoryId" />
 
+            <label>@T.BudgetPeriod</label>
+            <div class="segmented" role="group" aria-label="@T.BudgetPeriod">
+                <button type="button" class="@(form.Period == "monthly" ? "active" : null)" @onclick='() => form.Period = "monthly"'>@T.BudgetMonthly</button>
+                <button type="button" class="@(form.Period == "custom" ? "active" : null)" @onclick="StartCustom">@T.BudgetCustom</button>
+            </div>
+
             <div class="form-row">
                 <div class="form-group">
-                    <label for="budget-start">@T.From</label>
+                    <label for="budget-start">@(form.Period == "monthly" ? T.BudgetStartsMonth : T.From)</label>
                     <InputDate id="budget-start" class="form-control" @bind-Value="form.StartDate" />
                 </div>
                 <div class="form-group">
-                    <label for="budget-end">@T.To</label>
+                    <label for="budget-end">@(form.Period == "monthly" ? T.BudgetEndsOptional : T.To)</label>
                     <InputDate id="budget-end" class="form-control" @bind-Value="form.EndDate" />
                 </div>
             </div>
+            @if (form.Period == "monthly")
+            {
+                <p class="muted profile-section__hint">@T.BudgetMonthlyHint</p>
+            }
             <button class="btn btn--primary" type="submit" disabled="@Saving">@(editingId is null ? T.CreateBudget : T.Save)</button>
         </EditForm>
     }
@@ -76,6 +91,12 @@
         showForm = !showForm;
         editingId = null;
         form = new BudgetForm { Currency = form.Currency };
+    }
+
+    private void StartCustom()
+    {
+        form.Period = "custom";
+        form.EndDate ??= form.StartDate.AddMonths(1).AddDays(-1);
     }
 
     /// <summary>Opens the form with the budget's values; submitting saves instead of creating.</summary>

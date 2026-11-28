@@ -68,8 +68,15 @@ public sealed class BudgetForm
     public double Amount { get; set; }
     public string Currency { get; set; } = "AMD";
     public long? CategoryId { get; set; }
-    public DateTime StartDate { get; set; } = DateTime.Today;
-    public DateTime EndDate { get; set; } = DateTime.Today.AddMonths(1);
+
+    /// <summary>"monthly" (the same limit every month, the default) or "custom" (its own dates).</summary>
+    public string Period { get; set; } = "monthly";
+
+    /// <summary>A monthly budget starts with the current month.</summary>
+    public DateTime StartDate { get; set; } = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+
+    /// <summary>The last day; optional for a monthly budget.</summary>
+    public DateTime? EndDate { get; set; }
 
     /// <summary>The budget's values as form input (dates as whole days).</summary>
     public static BudgetForm From(BudgetDto budget) => new()
@@ -77,8 +84,9 @@ public sealed class BudgetForm
         Amount = budget.AmountMinor / 100.0,
         Currency = budget.Currency,
         CategoryId = budget.CategoryId,
-        StartDate = budget.StartDateUtc.Date,
-        EndDate = budget.EndDateUtc.Date
+        Period = budget.Period,
+        StartDate = (budget.FirstDateUtc ?? budget.StartDateUtc).Date,
+        EndDate = budget.IsMonthly ? budget.LastDateUtc?.Date : budget.EndDateUtc.Date
     };
 }
 
@@ -130,12 +138,38 @@ public sealed class ReserveForm
 /// <summary>Used both for creating a recurring rule and for editing one.</summary>
 public sealed class RecurringTransactionForm
 {
+    public const string EndNever = "never";
+    public const string EndCount = "count";
+    public const string EndDateMode = "date";
+
     public double Amount { get; set; }
     public long? CategoryId { get; set; }
     public string Currency { get; set; } = "AMD";
     public string? Note { get; set; }
     public string Pattern { get; set; } = "Monthly";
     public TransactionType Type { get; set; } = TransactionType.Expense;
+
+    /// <summary>The first payment: its day is the day of every payment (the 15th of each month).</summary>
+    public DateTime StartDate { get; set; } = DateTime.Today.AddDays(1);
+
+    /// <summary>"never", "count" (after <see cref="Count"/> payments) or "date" (up to <see cref="EndDate"/>).</summary>
+    public string End { get; set; } = EndNever;
+
+    /// <summary>Payments in all, counting those already made (30 for a 30-month loan).</summary>
+    public int Count { get; set; } = 12;
+
+    public DateTime? EndDate { get; set; }
+
+    public long? AccountId { get; set; }
+
+    /// <summary>Paused rules record nothing until resumed.</summary>
+    public bool Paused { get; set; }
+
+    public DateOnly Start => DateOnly.FromDateTime(StartDate);
+
+    public int? MaxOccurrences => End == EndCount ? Count : null;
+
+    public DateOnly? EndDateOnly => End == EndDateMode && EndDate is { } end ? DateOnly.FromDateTime(end) : null;
 
     public static RecurringTransactionForm From(RecurringTransactionDto rule) => new()
     {
@@ -144,6 +178,12 @@ public sealed class RecurringTransactionForm
         Currency = rule.Currency,
         Note = rule.Note,
         Pattern = rule.Pattern,
-        Type = rule.Type
+        Type = rule.Type,
+        StartDate = rule.StartDate.ToDateTime(TimeOnly.MinValue),
+        End = rule.MaxOccurrences is not null ? EndCount : rule.EndDate is not null ? EndDateMode : EndNever,
+        Count = rule.MaxOccurrences ?? 12,
+        EndDate = rule.EndDate?.ToDateTime(TimeOnly.MinValue),
+        AccountId = rule.AccountId,
+        Paused = !rule.IsActive
     };
 }

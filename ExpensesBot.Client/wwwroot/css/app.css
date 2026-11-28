@@ -1786,3 +1786,17 @@ label,
     font-size: var(--fs-sm);
     white-space: nowrap;
 }
+
+/* Regular payments: paused and finished rules fold away under the active ones. */
+.recurring__inactive {
+    margin-top: .5rem;
+}
+
+.recurring__inactive summary {
+    cursor: pointer;
+    padding: .25rem 0;
+}
+
+.recurring-row .list-row__meta + .list-row__meta {
+    font-size: var(--text-xs, .75rem);
+}

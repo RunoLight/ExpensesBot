@@ -40,6 +40,12 @@ public sealed class NotificationLog
     public static string BudgetKey(long budgetId) =>
         budgetId.ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>A monthly budget alerts once a month: "42:2026-11".</summary>
+    public static string BudgetKey(Budget budget, DateTime nowUtc) =>
+        budget.Period == BudgetPeriod.Monthly
+            ? string.Create(CultureInfo.InvariantCulture, $"{budget.Id}:{nowUtc:yyyy-MM}")
+            : BudgetKey(budget.Id);
+
     /// <summary>One wallet's evening digest: "2026-11-02:3".</summary>
     public static string WalletDigestKey(DateTime dateUtc, long walletId) =>
         string.Create(CultureInfo.InvariantCulture, $"{DateKey(dateUtc)}:{walletId}");

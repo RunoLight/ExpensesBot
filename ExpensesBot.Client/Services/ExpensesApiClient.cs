@@ -189,44 +189,46 @@ public sealed class ExpensesApiClient(HttpClient http)
         await GetAsync<List<RecurringTransactionDto>>("api/v1/recurring", ct) ?? [];
 
     public Task<RecurringTransactionDto> CreateRecurringTransactionAsync(
+        RecurringTransactionForm form,
         long amountMinor,
-        string currency,
-        long? categoryId,
-        string? note,
-        string pattern,
-        TransactionType type,
         long? walletId = null,
         CancellationToken ct = default) =>
         SendAsync<RecurringTransactionDto>(HttpMethod.Post, "api/v1/recurring", new
         {
             AmountMinor = amountMinor,
-            Currency = currency,
-            CategoryId = categoryId,
-            Note = note,
-            Pattern = pattern,
-            Type = type,
-            WalletId = walletId
+            form.Currency,
+            form.CategoryId,
+            form.Note,
+            form.Pattern,
+            form.Type,
+            WalletId = walletId,
+            StartDate = form.Start,
+            form.MaxOccurrences,
+            EndDate = form.EndDateOnly,
+            form.AccountId
         }, ct);
 
     public Task<RecurringTransactionDto> UpdateRecurringTransactionAsync(
         long id,
+        RecurringTransactionForm form,
         long amountMinor,
-        string currency,
-        long? categoryId,
-        string? note,
-        string pattern,
-        TransactionType type,
         CancellationToken ct = default) =>
         SendAsync<RecurringTransactionDto>(HttpMethod.Put, $"api/v1/recurring/{id}", new
         {
             AmountMinor = amountMinor,
-            Currency = currency,
-            CategoryId = categoryId,
+            form.Currency,
+            form.CategoryId,
             // An empty note clears it; null would keep the old one.
-            Note = note ?? "",
-            IsActive = true,
-            Pattern = pattern,
-            Type = type
+            Note = form.Note ?? "",
+            IsActive = !form.Paused,
+            form.Pattern,
+            form.Type,
+            StartDate = form.Start,
+            form.End,
+            form.MaxOccurrences,
+            EndDate = form.EndDateOnly,
+            // 0 takes the account away; null would keep it.
+            AccountId = form.AccountId ?? 0
         }, ct);
 
     public Task ExecuteRecurringTransactionAsync(long id, CancellationToken ct = default) =>
@@ -245,8 +247,9 @@ public sealed class ExpensesApiClient(HttpClient http)
         string currency,
         long? categoryId,
         DateTime startDateUtc,
-        DateTime endDateUtc,
+        DateTime? endDateUtc,
         long? walletId = null,
+        string period = "custom",
         CancellationToken ct = default) =>
         SendAsync<BudgetDto>(HttpMethod.Post, "api/v1/budgets", new
         {
@@ -255,7 +258,8 @@ public sealed class ExpensesApiClient(HttpClient http)
             CategoryId = categoryId,
             StartDateUtc = startDateUtc,
             EndDateUtc = endDateUtc,
-            WalletId = walletId
+            WalletId = walletId,
+            Period = period
         }, ct);
 
     public Task<BudgetDto> UpdateBudgetAsync(
@@ -264,7 +268,8 @@ public sealed class ExpensesApiClient(HttpClient http)
         string currency,
         long? categoryId,
         DateTime startDateUtc,
-        DateTime endDateUtc,
+        DateTime? endDateUtc,
+        string period = "custom",
         CancellationToken ct = default) =>
         SendAsync<BudgetDto>(HttpMethod.Put, $"api/v1/budgets/{id}", new
         {
@@ -272,7 +277,8 @@ public sealed class ExpensesApiClient(HttpClient http)
             Currency = currency,
             CategoryId = categoryId,
             StartDateUtc = startDateUtc,
-            EndDateUtc = endDateUtc
+            EndDateUtc = endDateUtc,
+            Period = period
         }, ct);
 
     public Task DeleteBudgetAsync(long id, CancellationToken ct = default) =>

@@ -36,8 +36,27 @@ public sealed class RecurringTransaction
 
     public RecurrencePattern Pattern { get; set; } = RecurrencePattern.Monthly;
 
-    public DateTime? EndsAfter { get; set; }
+    /// <summary>
+    /// The first date it records on. It also fixes the day: a monthly rule started on the
+    /// 15th records on every 15th, a yearly one on the same day and month every year.
+    /// </summary>
+    public DateOnly StartDate { get; set; }
 
+    /// <summary>The date it records on next (see <see cref="PaymentSchedule"/>).</summary>
+    public DateOnly NextRunDate { get; set; }
+
+    /// <summary>How many times it records in all (30 loan payments); null for no limit.</summary>
+    public int? MaxOccurrences { get; set; }
+
+    /// <summary>It records for the last time on or before this date; null for no end date.</summary>
+    public DateOnly? EndDate { get; set; }
+
+    /// <summary>The account each entry is recorded to; null for none.</summary>
+    public long? AccountId { get; set; }
+
+    public Account? Account { get; set; }
+
+    /// <summary>How many times it has recorded (on schedule or paid early from the app).</summary>
     public int TimesExecuted { get; set; }
 
     public DateTime LastExecutedAtUtc { get; set; } = DateTime.MinValue;

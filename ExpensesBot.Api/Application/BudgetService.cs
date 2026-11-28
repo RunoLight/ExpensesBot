@@ -21,26 +21,16 @@ public sealed class BudgetService(ExpensesDbContext db, TimeProvider clock)
             .AsNoTracking()
             .Where(x => x.IsActive)
             .OrderByDescending(x => x.EndDateUtc)
-            .Select(x => new
-            {
-                x.Id,
-                x.AmountMinor,
-                x.Currency,
-                x.CategoryId,
-                CategoryName = x.Category != null ? x.Category.Name : null,
-                CategoryIcon = x.Category != null ? x.Category.Icon : null,
-                x.StartDateUtc,
-                x.EndDateUtc,
-                x.IsActive,
-                x.WalletId
-            })
+            .Include(x => x.Category)
             .ToListAsync(ct);
 
         if (budgets.Count == 0)
             return [];
 
-        var from = budgets.Min(x => x.StartDateUtc);
-        var to = budgets.Max(x => x.EndDateUtc);
+        var now = clock.GetUtcNow().UtcDateTime;
+        var windows = budgets.ToDictionary(b => b.Id, b => b.WindowAt(now));
+        var from = windows.Values.Min(w => w.Start);
+        var to = windows.Values.Max(w => w.End);
         var walletIds = budgets.Where(b => b.WalletId != null).Select(b => b.WalletId).Distinct().ToList();
 
         var expenses = await db.Transactions
@@ -57,28 +47,45 @@ public sealed class BudgetService(ExpensesDbContext db, TimeProvider clock)
         return budgets
             .Select(b =>
             {
+                var (start, end) = windows[b.Id];
                 var spent = expenses
                     .Where(t => (b.WalletId is null ? t.UserId == userId : t.WalletId == b.WalletId) &&
-                                t.OccurredAtUtc >= b.StartDateUtc &&
-                                t.OccurredAtUtc <= b.EndDateUtc &&
+                                t.OccurredAtUtc >= start &&
+                                t.OccurredAtUtc <= end &&
                                 (b.CategoryId == null || t.CategoryId == b.CategoryId))
                     .Sum(t => rates.ConvertOrZero(t.AmountMinor, t.Currency, b.Currency, t.OccurredAtUtc));
 
-                return new BudgetResponse(
-                    b.Id,
-                    b.AmountMinor,
-                    b.Currency,
-                    b.CategoryId,
-                    b.CategoryName,
-                    b.CategoryIcon,
-                    b.StartDateUtc,
-                    b.EndDateUtc,
-                    b.IsActive,
-                    spent,
-                    ProgressMath.Percent(spent, b.AmountMinor),
-                    b.WalletId);
+                return ToResponse(b, b.Category, spent, now);
             })
             .ToList();
+    }
+
+    private static BudgetResponse ToResponse(Budget b, Category? category, long spent, DateTime now)
+    {
+        var (start, end) = b.WindowAt(now);
+        var monthly = b.Period == BudgetPeriod.Monthly;
+        return new BudgetResponse(
+            b.Id, b.AmountMinor, b.Currency, b.CategoryId, category?.Name, category?.Icon,
+            start, end, b.IsActive, spent, ProgressMath.Percent(spent, b.AmountMinor), b.WalletId,
+            monthly ? "monthly" : "custom",
+            monthly ? b.StartDateUtc : null,
+            monthly && b.EndDateUtc < Budget.NoEnd ? b.EndDateUtc : null);
+    }
+
+    /// <summary>"monthly" or "custom" (the default); a monthly budget may run without an end.</summary>
+    private static Error? ValidatePeriod(string? value, DateTime startUtc, DateTime? endUtc, out BudgetPeriod period, out DateTime end)
+    {
+        period = BudgetPeriod.Custom;
+        end = endUtc is { } e ? DateTime.SpecifyKind(e, DateTimeKind.Utc) : Budget.NoEnd;
+
+        if (value is not null &&
+            (!Enum.TryParse(value, ignoreCase: true, out period) || !Enum.IsDefined(period)))
+            return Error.Validation(t => t.UnknownBudgetPeriod);
+
+        if (period == BudgetPeriod.Custom && endUtc is null)
+            return Error.Validation(t => t.EndBeforeStart);
+
+        return end <= startUtc ? Error.Validation(t => t.EndBeforeStart) : null;
     }
 
     public async Task<Result<BudgetResponse>> CreateAsync(long userId, CreateBudgetRequest request, CancellationToken ct)
@@ -86,8 +93,9 @@ public sealed class BudgetService(ExpensesDbContext db, TimeProvider clock)
         if (Rules.ValidateAmount(request.AmountMinor) is { } amountError)
             return amountError;
 
-        if (request.EndDateUtc <= request.StartDateUtc)
-            return Error.Validation(t => t.EndBeforeStart);
+        var startUtc = DateTime.SpecifyKind(request.StartDateUtc, DateTimeKind.Utc);
+        if (ValidatePeriod(request.Period, startUtc, request.EndDateUtc, out var period, out var endUtc) is { } periodError)
+            return periodError;
 
         if (Rules.ValidateCurrency(request.Currency, out var currency) is { } currencyError)
             return currencyError;
@@ -112,18 +120,17 @@ public sealed class BudgetService(ExpensesDbContext db, TimeProvider clock)
             CategoryId = category?.Id,
             AmountMinor = request.AmountMinor,
             Currency = currency,
-            StartDateUtc = DateTime.SpecifyKind(request.StartDateUtc, DateTimeKind.Utc),
-            EndDateUtc = DateTime.SpecifyKind(request.EndDateUtc, DateTimeKind.Utc),
+            StartDateUtc = startUtc,
+            EndDateUtc = endUtc,
+            Period = period,
             IsActive = true
         };
 
         db.Budgets.Add(budget);
         await db.SaveChangesAsync(ct);
 
-        return new BudgetResponse(
-            budget.Id, budget.AmountMinor, budget.Currency, budget.CategoryId,
-            category?.Name, category?.Icon, budget.StartDateUtc, budget.EndDateUtc,
-            budget.IsActive, 0, 0, budget.WalletId);
+        var now = clock.GetUtcNow().UtcDateTime;
+        return ToResponse(budget, category, await SpentAsync(userId, budget, now, ct), now);
     }
 
     public async Task<Result<BudgetResponse>> UpdateAsync(long userId, long id, UpdateBudgetRequest request, CancellationToken ct)
@@ -135,8 +142,9 @@ public sealed class BudgetService(ExpensesDbContext db, TimeProvider clock)
         if (Rules.ValidateAmount(request.AmountMinor) is { } amountError)
             return amountError;
 
-        if (request.EndDateUtc <= request.StartDateUtc)
-            return Error.Validation(t => t.EndBeforeStart);
+        var startUtc = DateTime.SpecifyKind(request.StartDateUtc, DateTimeKind.Utc);
+        if (ValidatePeriod(request.Period ?? budget.Period.ToString(), startUtc, request.EndDateUtc, out var period, out var endUtc) is { } periodError)
+            return periodError;
 
         if (Rules.ValidateCurrency(request.Currency, out var currency) is { } currencyError)
             return currencyError;
@@ -154,21 +162,20 @@ public sealed class BudgetService(ExpensesDbContext db, TimeProvider clock)
                 return Error.Validation(t => t.CategoryNotFound);
         }
 
-        var startUtc = DateTime.SpecifyKind(request.StartDateUtc, DateTimeKind.Utc);
-        var endUtc = DateTime.SpecifyKind(request.EndDateUtc, DateTimeKind.Utc);
-
         var limitChanged =
             budget.AmountMinor != request.AmountMinor ||
             budget.Currency != currency ||
             budget.CategoryId != category?.Id ||
             budget.StartDateUtc != startUtc ||
-            budget.EndDateUtc != endUtc;
+            budget.EndDateUtc != endUtc ||
+            budget.Period != period;
 
         budget.AmountMinor = request.AmountMinor;
         budget.Currency = currency;
         budget.CategoryId = category?.Id;
         budget.StartDateUtc = startUtc;
         budget.EndDateUtc = endUtc;
+        budget.Period = period;
 
         await db.SaveChangesAsync(ct);
 
@@ -177,32 +184,30 @@ public sealed class BudgetService(ExpensesDbContext db, TimeProvider clock)
             // The 90% alert is sent once per budget. A new limit or period is
             // effectively a new budget, so let the Worker alert about it again.
             var alertKey = NotificationLog.BudgetKey(budget.Id);
+            var monthlyKeys = alertKey + ":";
             // A wallet's budget alerted every member: all of them may hear about the new limit.
             await db.NotificationLogs
-                .Where(x => x.Kind == NotificationKind.BudgetAlert && x.Key == alertKey)
+                .Where(x => x.Kind == NotificationKind.BudgetAlert && (x.Key == alertKey || x.Key.StartsWith(monthlyKeys)))
                 .ExecuteDeleteAsync(ct);
         }
 
-        var spent = await SpentAsync(budget.UserId, budget, ct);
-
-        return new BudgetResponse(
-            budget.Id, budget.AmountMinor, budget.Currency, budget.CategoryId,
-            category?.Name, category?.Icon, budget.StartDateUtc, budget.EndDateUtc,
-            budget.IsActive, spent, ProgressMath.Percent(spent, budget.AmountMinor), budget.WalletId);
+        var now = clock.GetUtcNow().UtcDateTime;
+        return ToResponse(budget, category, await SpentAsync(budget.UserId, budget, now, ct), now);
     }
 
-    private async Task<long> SpentAsync(long userId, Budget budget, CancellationToken ct)
+    private async Task<long> SpentAsync(long userId, Budget budget, DateTime now, CancellationToken ct)
     {
+        var (start, end) = budget.WindowAt(now);
         var expenses = await WalletBooks.CountedBy(db, userId, budget.WalletId)
             .AsNoTracking()
             .Where(t => t.Type == TransactionType.Expense &&
-                        t.OccurredAtUtc >= budget.StartDateUtc &&
-                        t.OccurredAtUtc <= budget.EndDateUtc &&
+                        t.OccurredAtUtc >= start &&
+                        t.OccurredAtUtc <= end &&
                         (budget.CategoryId == null || t.CategoryId == budget.CategoryId))
             .Select(t => new { t.Currency, t.OccurredAtUtc, t.AmountMinor })
             .ToListAsync(ct);
 
-        var rates = await RateHistory.LoadForAsync(db, expenses.Select(t => t.OccurredAtUtc), clock.GetUtcNow().UtcDateTime, ct);
+        var rates = await RateHistory.LoadForAsync(db, expenses.Select(t => t.OccurredAtUtc), now, ct);
         return expenses.Sum(t => rates.ConvertOrZero(t.AmountMinor, t.Currency, budget.Currency, t.OccurredAtUtc));
     }
 

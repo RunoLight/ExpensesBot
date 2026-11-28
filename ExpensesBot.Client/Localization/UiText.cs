@@ -194,18 +194,69 @@ public sealed class UiText
 
     // Recurring
 
-    public string Recurring => Pick("Recurring", "Повторяющиеся");
-    public string NewRecurring => Pick("New recurring transaction", "Новая повторяющаяся операция");
+    public string Recurring => Pick("Recurring payments", "Регулярные платежи");
+    public string NewRecurring => Pick("New recurring payment", "Новый регулярный платёж");
+    public string RecurringIntro => Pick(
+        "Rent, salary, subscriptions, a loan's monthly payment: they are recorded by themselves on their day.",
+        "Аренда, зарплата, подписки, платёж по кредиту — записываются сами в свой день.");
+    public string FirstPayment => Pick("First payment", "Первый платёж");
+    public string FirstPaymentHint(string pattern) => pattern switch
+    {
+        "Monthly" => Pick("Its day is the day of every payment.", "Его число — день каждого платежа."),
+        "Yearly" => Pick("Every year on this day.", "Каждый год в этот день."),
+        "Weekly" => Pick("Every week on this weekday.", "Каждую неделю в этот день недели."),
+        _ => ""
+    };
+    public string Ends => Pick("Ends", "Окончание");
+    public string EndsNever => Pick("Never — until stopped", "Никогда — пока не остановлю");
+    public string EndsAfterCount => Pick("After a number of payments", "После числа платежей");
+    public string EndsOnDate => Pick("On a date", "В дату");
+    public string PaymentsInAll => Pick("Payments in all", "Всего платежей");
+    public string PaymentsInAllHint => Pick("Counting those already made: a 30-month loan is 30.",
+        "Вместе с уже сделанными: кредит на 30 месяцев — это 30.");
+    public string LastPaymentDate => Pick("Last payment no later than", "Последний платёж не позже");
+    public string PausedRule => Pick("Paused — records nothing", "На паузе — ничего не записывает");
+    public string RecurringInactiveTitle => Pick("Paused and finished", "На паузе и завершённые");
+    public string Next(DateOnly date) => Pick($"next {Date(date.ToDateTime(TimeOnly.MinValue))}", $"след. {Date(date.ToDateTime(TimeOnly.MinValue))}");
+    public string PaymentsLeft(int left, int? total) => total is { } all
+        ? Pick($"{left} of {all} left", $"осталось {left} из {all}")
+        : Count(left, "payment left", "payments left", "платёж остался", "платежа осталось", "платежей осталось");
+    public string UntilDate(DateOnly date) => Pick($"until {Date(date.ToDateTime(TimeOnly.MinValue))}", $"до {Date(date.ToDateTime(TimeOnly.MinValue))}");
+    public string Finished => Pick("finished", "завершён");
+    public string Paused => Pick("paused", "на паузе");
+    public string PerMonthAbout(string amount) => Pick($"≈ {amount} a month", $"≈ {amount} в месяц");
+
+    /// <summary>"Monthly on the 15th" / "Ежемесячно, 15-го".</summary>
+    public string ScheduleLabel(string pattern, DateOnly start) => pattern switch
+    {
+        "Monthly" => Pick($"Monthly on the {Ordinal(start.Day)}", $"Ежемесячно, {start.Day}-го"),
+        "Yearly" => Pick($"Yearly on {DayMonth(start.ToDateTime(TimeOnly.MinValue))}", $"Ежегодно, {DayMonth(start.ToDateTime(TimeOnly.MinValue))}"),
+        "Weekly" => Pick($"Weekly on {start.DayOfWeek}", $"Еженедельно, {WeekdayRu(start.DayOfWeek)}"),
+        _ => PatternLabel(pattern)
+    };
+
+    private static string Ordinal(int day) => day + ((day % 100) is 11 or 12 or 13 ? "th" : (day % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
+
+    private static string WeekdayRu(DayOfWeek day) => day switch
+    {
+        DayOfWeek.Monday => "по понедельникам",
+        DayOfWeek.Tuesday => "по вторникам",
+        DayOfWeek.Wednesday => "по средам",
+        DayOfWeek.Thursday => "по четвергам",
+        DayOfWeek.Friday => "по пятницам",
+        DayOfWeek.Saturday => "по субботам",
+        _ => "по воскресеньям"
+    };
     public string RecurringNotePlaceholder => Pick("For example, rent or salary", "Например, аренда или зарплата");
     public string Frequency => Pick("Frequency", "Периодичность");
     public string Daily => Pick("Daily", "Ежедневно");
     public string Weekly => Pick("Weekly", "Еженедельно");
     public string Monthly => Pick("Monthly", "Ежемесячно");
     public string Yearly => Pick("Yearly", "Ежегодно");
-    public string RunNow => Pick("Record now", "Выполнить сейчас");
+    public string RunNow => Pick("Pay the next one now", "Оплатить следующий сейчас");
     public string ConfirmRunRecurring(string name) => Pick(
-        $"Record “{name}” now? The next automatic payment will be counted from today.",
-        $"Записать «{name}» сейчас? Следующий автоматический платёж будет отсчитываться от сегодняшнего дня.");
+        $"Record the next payment of “{name}” now? The one after it stays on its own day.",
+        $"Записать следующий платёж «{name}» сейчас? Платёж после него останется в свой день.");
     public string ConfirmDeleteRecurring(string name) => Pick(
         $"Delete the recurring transaction “{name}”? Transactions created so far stay.",
         $"Удалить повторяющуюся операцию «{name}»? Уже созданные операции останутся.");
@@ -310,6 +361,15 @@ public sealed class UiText
     public string From => Pick("From", "С");
     public string To => Pick("To", "По");
     public string CreateBudget => Pick("Create budget", "Создать бюджет");
+    public string BudgetPeriod => Pick("Period", "Период");
+    public string BudgetMonthly => Pick("Every month", "Каждый месяц");
+    public string BudgetCustom => Pick("Own dates", "Свои даты");
+    public string BudgetStartsMonth => Pick("Starts with", "Начиная с");
+    public string BudgetEndsOptional => Pick("Last day (optional)", "Последний день (необязательно)");
+    public string BudgetMonthlyHint => Pick("The limit starts again on the 1st of every month.", "Лимит начинается заново 1-го числа каждого месяца.");
+    public string BudgetThisMonth(DateTime month) => Pick($"Monthly · {MonthTitle(month)}", $"Ежемесячно · {MonthTitle(month)}");
+    public string BudgetsIntro => Pick("A limit for a category or for all spending: monthly, or for your own dates.",
+        "Лимит на категорию или на все траты: ежемесячный или на свои даты.");
     public string ConfirmDeleteBudget(string name) => Pick($"Delete the budget “{name}”?", $"Удалить бюджет «{name}»?");
 
     // Transaction form and history

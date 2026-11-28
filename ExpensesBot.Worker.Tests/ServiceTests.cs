@@ -7,32 +7,61 @@ namespace ExpensesBot.Worker.Tests;
 
 public class RecurrenceScheduleTests
 {
-    private static readonly DateTime Now = new(2026, 10, 16, 12, 0, 0, DateTimeKind.Utc);
+    private static DateOnly D(int y, int m, int d) => new(y, m, d);
+
+    [Fact]
+    public void Monthly_KeepsTheDay_EvenAfterAShortMonth()
+    {
+        var start = D(2026, 1, 31);
+
+        PaymentSchedule.Occurrence(RecurrencePattern.Monthly, start, 1).Should().Be(D(2026, 2, 28));
+        PaymentSchedule.Occurrence(RecurrencePattern.Monthly, start, 2).Should().Be(D(2026, 3, 31));
+        PaymentSchedule.After(RecurrencePattern.Monthly, start, D(2026, 2, 28)).Should().Be(D(2026, 3, 31));
+    }
 
     [Theory]
-    [InlineData(RecurrencePattern.Daily, -1, true)]
-    [InlineData(RecurrencePattern.Daily, 0, false)]
-    [InlineData(RecurrencePattern.Weekly, -6, false)]
-    [InlineData(RecurrencePattern.Weekly, -7, true)]
-    [InlineData(RecurrencePattern.Monthly, -27, false)]
-    [InlineData(RecurrencePattern.Monthly, -31, true)]
-    [InlineData(RecurrencePattern.Yearly, -364, false)]
-    [InlineData(RecurrencePattern.Yearly, -366, true)]
-    [InlineData(RecurrencePattern.None, -1000, false)]
-    public void IsDue_RespectsPattern(RecurrencePattern pattern, int lastRunDaysAgo, bool expected)
-    {
-        var lastRun = Now.AddDays(lastRunDaysAgo);
+    [InlineData(RecurrencePattern.Daily, "2026-10-17")]
+    [InlineData(RecurrencePattern.Weekly, "2026-10-23")]
+    [InlineData(RecurrencePattern.Monthly, "2026-11-16")]
+    [InlineData(RecurrencePattern.Yearly, "2027-10-16")]
+    public void After_MovesOnePeriod(RecurrencePattern pattern, string expected) =>
+        PaymentSchedule.After(pattern, D(2026, 10, 16), D(2026, 10, 16)).Should().Be(DateOnly.Parse(expected));
 
-        RecurrenceSchedule.IsDue(pattern, lastRun, Now).Should().Be(expected);
+    [Fact]
+    public void FirstOnOrAfter_SkipsDatesInThePast()
+    {
+        PaymentSchedule.FirstOnOrAfter(RecurrencePattern.Monthly, D(2026, 1, 15), D(2026, 11, 28)).Should().Be(D(2026, 12, 15));
+        PaymentSchedule.FirstOnOrAfter(RecurrencePattern.Monthly, D(2026, 1, 15), D(2026, 11, 15)).Should().Be(D(2026, 11, 15));
     }
 
     [Fact]
-    public void IsDue_DailyRunsOncePerCalendarDay()
+    public void ThirtyPayments_EndTwentyNineMonthsAfterTheFirst()
     {
-        var earlyToday = Now.Date.AddHours(1);
+        var start = D(2026, 12, 15);
 
-        RecurrenceSchedule.IsDue(RecurrencePattern.Daily, earlyToday, Now).Should().BeFalse();
-        RecurrenceSchedule.IsDue(RecurrencePattern.Daily, earlyToday, Now.Date.AddDays(1)).Should().BeTrue();
+        PaymentSchedule.LastDate(RecurrencePattern.Monthly, start, 30, null).Should().Be(D(2029, 5, 15));
+        PaymentSchedule.Remaining(RecurrencePattern.Monthly, start, start, 30, null).Should().Be(30);
+        PaymentSchedule.Remaining(RecurrencePattern.Monthly, start, D(2029, 5, 15), 30, null).Should().Be(1);
+        PaymentSchedule.Remaining(RecurrencePattern.Monthly, start, start, null, null).Should().BeNull();
+    }
+
+    [Fact]
+    public void EndDate_EndsOnTheLastPaymentBeforeIt() =>
+        PaymentSchedule.LastDate(RecurrencePattern.Monthly, D(2026, 1, 20), null, D(2026, 6, 10)).Should().Be(D(2026, 5, 20));
+
+    [Fact]
+    public void Dates_ListsPaymentsInARangeUpToTheEnd()
+    {
+        var rule = new RecurringTransaction
+        {
+            Pattern = RecurrencePattern.Monthly,
+            StartDate = D(2026, 1, 10),
+            NextRunDate = D(2026, 12, 10),
+            MaxOccurrences = 13,
+            IsActive = true
+        };
+
+        PaymentSchedule.Dates(rule, D(2026, 12, 1), D(2027, 6, 1)).Should().Equal(D(2026, 12, 10), D(2027, 1, 10));
     }
 
     [Fact]

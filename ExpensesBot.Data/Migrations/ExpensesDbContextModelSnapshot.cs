@@ -86,6 +86,9 @@ namespace ExpensesBot.Data.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("Period")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("StartDateUtc")
                         .HasColumnType("TEXT");
 
@@ -341,6 +344,9 @@ namespace ExpensesBot.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<long?>("AccountId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long>("AmountMinor")
                         .HasColumnType("INTEGER");
 
@@ -355,7 +361,7 @@ namespace ExpensesBot.Data.Migrations
                         .HasMaxLength(3)
                         .HasColumnType("TEXT");
 
-                    b.Property<DateTime?>("EndsAfter")
+                    b.Property<DateOnly?>("EndDate")
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("IsActive")
@@ -364,12 +370,21 @@ namespace ExpensesBot.Data.Migrations
                     b.Property<DateTime>("LastExecutedAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("MaxOccurrences")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("NextRunDate")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Note")
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
                     b.Property<int>("Pattern")
                         .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("TEXT");
 
                     b.Property<int>("TimesExecuted")
                         .HasColumnType("INTEGER");
@@ -385,11 +400,15 @@ namespace ExpensesBot.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AccountId");
+
                     b.HasIndex("CategoryId");
 
                     b.HasIndex("UserId");
 
                     b.HasIndex("WalletId");
+
+                    b.HasIndex("IsActive", "NextRunDate");
 
                     b.ToTable("RecurringTransactions");
                 });
@@ -848,6 +867,11 @@ namespace ExpensesBot.Data.Migrations
 
             modelBuilder.Entity("ExpensesBot.Data.Entities.RecurringTransaction", b =>
                 {
+                    b.HasOne("ExpensesBot.Data.Entities.Account", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("ExpensesBot.Data.Entities.Category", "Category")
                         .WithMany()
                         .HasForeignKey("CategoryId")
@@ -863,6 +887,8 @@ namespace ExpensesBot.Data.Migrations
                         .WithMany()
                         .HasForeignKey("WalletId")
                         .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Account");
 
                     b.Navigation("Category");
 
