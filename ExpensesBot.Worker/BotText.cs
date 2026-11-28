@@ -53,6 +53,8 @@ public sealed class BotText
         "/report — summary for 7 days\n" +
         "/undo — delete the latest entry\n" +
         "/wallet — personal or shared: where new entries go\n" +
+        "/capital — net worth, assets and debts\n" +
+        "/reconcile — check balances and plans against reality\n" +
         "/idea — suggest an idea or report a problem\n" +
         "/language — Русский язык\n\n" +
         "Or just send an amount with a description, like “1500 coffee” or “+50000 salary”, and I'll pick a category and record it.",
@@ -63,6 +65,8 @@ public sealed class BotText
         "/report — сводка за 7 дней\n" +
         "/undo — удалить последнюю запись\n" +
         "/wallet — лично или в общий кошелёк: куда записывать\n" +
+        "/capital — капитал, активы и долги\n" +
+        "/reconcile — сверить балансы и планы с реальностью\n" +
         "/idea — предложить идею или сообщить о проблеме\n" +
         "/language — English\n\n" +
         "Или просто отправьте сумму с описанием, например «1500 кофе» или «+50000 зарплата», — я подберу категорию и запишу.");
@@ -77,6 +81,12 @@ public sealed class BotText
     public string OpenAppButton => Pick("Open ExpensesBot", "Открыть ExpensesBot");
     public string RecordIncomePrompt => Pick("📈 Open the app to record income:", "📈 Откройте приложение, чтобы записать доход:");
     public string RecordIncomeButton => Pick("📈 Record income", "📈 Записать доход");
+    public string ReconcileInApp => Pick(
+        "⚖️ Reconciliation: update account balances, what assets are worth, debts and planned amounts — all on one screen in the app.",
+        "⚖️ Сверка: обновите остатки на счетах, оценку активов, долги и суммы в планах — всё на одном экране в приложении.");
+    public string ReconcileButton => Pick("⚖️ Reconcile", "⚖️ Сверка");
+    public string CapitalInApp => Pick("💼 Net worth, assets and debts are in the app:", "💼 Капитал, активы и долги — в приложении:");
+    public string CapitalButton => Pick("💼 Capital", "💼 Капитал");
     public string GoalsInApp => Pick("Goals and categories are set up in the app:", "Цели и категории настраиваются в приложении:");
 
     // Menu

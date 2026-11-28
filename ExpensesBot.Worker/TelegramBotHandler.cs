@@ -164,6 +164,15 @@ public sealed class TelegramBotHandler(
                 await SendWebAppMessageAsync(botToken, chatId.Value, t.OpenAppPrompt, t.OpenAppButton, WebAppUrl, ct);
                 return true;
 
+            // Reconciliation and capital live in the app: the bot only opens them.
+            case "/reconcile" or "/сверка":
+                await SendWebAppMessageAsync(botToken, chatId.Value, t.ReconcileInApp, t.ReconcileButton, MiniAppLinks.Open(WebAppUrl, MiniAppLinks.Reconcile), ct);
+                return true;
+
+            case "/capital":
+                await SendWebAppMessageAsync(botToken, chatId.Value, t.CapitalInApp, t.CapitalButton, MiniAppLinks.Open(WebAppUrl, MiniAppLinks.Capital), ct);
+                return true;
+
             case "/income":
                 await SendWebAppMessageAsync(botToken, chatId.Value, t.RecordIncomePrompt, t.RecordIncomeButton, WebAppUrl, ct);
                 return true;

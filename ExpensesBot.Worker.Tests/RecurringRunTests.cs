@@ -120,3 +120,12 @@ public sealed class NetWorthSnapshotTests : IDisposable
 
     public void Dispose() => _connection.Dispose();
 }
+
+public class MiniAppLinksTests
+{
+    [Theory]
+    [InlineData("https://runolight.github.io/ExpensesBot/", "https://runolight.github.io/ExpensesBot/?open=reconcile")]
+    [InlineData("https://example.org/app?v=2", "https://example.org/app?v=2&open=reconcile")]
+    public void Open_AddsTheScreenToTheAppsUrl(string url, string expected) =>
+        MiniAppLinks.Open(url, MiniAppLinks.Reconcile).Should().Be(expected);
+}

@@ -73,7 +73,8 @@
                              OnUpdateLiability="UpdateLiabilityAsync"
                              OnRepay="RepayLiabilityAsync"
                              OnDeleteLiability="DeleteLiabilityAsync"
-                             LoadSchedule="LoadLiabilityScheduleAsync" />
+                             LoadSchedule="LoadLiabilityScheduleAsync"
+                             OnReconcile="() => dialog = Dialog.Reconcile" />
                     break;
 
                 case TabCharts:
@@ -206,6 +207,14 @@
             <ImportModal Categories="categories.InBook(null)" OnClose="CloseDialog" OnImported="ReloadTransactionDataAsync" />
             break;
 
+        case Dialog.Reconcile:
+            <ReconcileModal WalletId="viewWalletId"
+                            Currency="@entryCurrency"
+                            Load="LoadReconciliationAsync"
+                            OnSave="SaveReconciliationAsync"
+                            OnClose="CloseDialog" />
+            break;
+
         case Dialog.Feedback:
             <FeedbackModal OnSend="SendFeedbackAsync" OnClose="CloseDialog" />
             break;
@@ -236,11 +245,12 @@
     private const string TabCharts = "charts";
     private const string TabAccounts = "accounts";
     private const string TabCapital = "capital";
+    private const string TabReports = "reports";
     private const string TabPlanning = "planning";
     private const string TabManage = "manage";
     private const string TabStats = "stats";
 
-    private enum Dialog { None, Help, Profile, Import, DeleteAccount, Edit, Feedback }
+    private enum Dialog { None, Help, Profile, Import, DeleteAccount, Edit, Feedback, Reconcile }
 
     [CascadingParameter] public UiText T { get; set; } = UiText.En;
 
@@ -248,6 +258,7 @@
     [Inject] private LanguageState Language { get; set; } = null!;
     [Inject] private TelegramService Telegram { get; set; } = null!;
     [Inject] private IJSRuntime JS { get; set; } = null!;
+    [Inject] private NavigationManager Navigation { get; set; } = null!;
     [Inject] private Microsoft.Extensions.Configuration.IConfiguration Configuration { get; set; } = null!;
 
     // Data
@@ -342,6 +353,7 @@
         }
 
         await LoadAsync();
+        await OpenFromLinkAsync();
 
         // After the first load, which clears the error banner, so a failed join stays visible.
         if (await JoinWalletFromStartParameterAsync())
@@ -519,6 +531,38 @@
             error = T.WithReason(T.ErrorLoadCapital, ex);
             StateHasChanged();
             return null;
+        }
+    }
+
+    // Reconciliation
+
+    private async Task<ReconciliationDto?> LoadReconciliationAsync(long? walletId)
+    {
+        try
+        {
+            return await Api.GetReconciliationAsync(walletId);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Everything may have changed: balances, valuations, debts and the plan.</summary>
+    private async Task<string?> SaveReconciliationAsync(object request)
+    {
+        try
+        {
+            await Api.ReconcileAsync(request);
+            CloseDialog();
+            tab = TabCapital;
+            await LoadAsync();
+            StateHasChanged();
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return T.WithReason(T.ErrorReconcile, ex);
         }
     }
 
@@ -1364,6 +1408,37 @@
         darkTheme = !darkTheme;
         await TryJsAsync(async () => await JS.InvokeVoidAsync("localStorage.setItem", ThemeStorageKey, darkTheme ? "dark" : "light"));
         await TryJsAsync(async () => await Telegram.ApplyThemeAsync(darkTheme));
+    }
+
+    /// <summary>
+    /// The bot's buttons open a screen of the app directly: "?open=reconcile" (or
+    /// t.me/your_bot/app?startapp=open_reconcile) opens the reconciliation, "?open=capital"
+    /// and "?open=reports" those tabs.
+    /// </summary>
+    private async Task OpenFromLinkAsync()
+    {
+        string? target = null;
+        await TryJsAsync(async () => target = await Telegram.GetStartParamAsync("open"));
+
+        if (string.IsNullOrEmpty(target))
+        {
+            var query = new Uri(Navigation.Uri).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries);
+            target = query.Select(p => p.Split('=', 2)).FirstOrDefault(p => p[0] == "open" && p.Length == 2)?[1];
+        }
+
+        switch (target)
+        {
+            case "reconcile":
+                tab = TabCapital;
+                dialog = Dialog.Reconcile;
+                break;
+            case "capital":
+                tab = TabCapital;
+                break;
+            case "reports":
+                tab = TabReports;
+                break;
+        }
     }
 
     /// <summary>

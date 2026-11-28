@@ -534,6 +534,20 @@ public sealed class UiText
     public string ConfirmDeleteLiability(string name) => Pick(
         $"Delete the debt “{name}” and its regular payment? Payments already recorded stay.",
         $"Удалить долг «{name}» и его регулярный платёж? Уже записанные платежи останутся.");
+    public string ReconcileTitle => Pick("Reconciliation", "Сверка");
+    public string ReconcileOpen => Pick("Check balances and plans", "Сверить балансы и планы");
+    public string ReconcileIntro => Pick(
+        "Change only what differs from reality: a balance from the bank, what the flat is worth, a new insurance price. The rest stays as it is.",
+        "Поменяйте только то, что расходится с реальностью: остаток из банка, оценку квартиры, новую цену страховки. Остальное останется как есть.");
+    public string LastReconciled(DateTime when) => Pick($"Last reconciled {Date(when)}.", $"Последняя сверка — {Date(when)}.");
+    public string MoneyElsewhere => Pick("Money not in any account yet", "Деньги, которых ещё нет в счетах");
+    public string ReconcileDebtsHint => Pick("Owed now and the monthly payment, as the bank shows them.", "Остаток долга и платёж в месяц — как в банке.");
+    public string ReconcileReservesHint => Pick("The payment's size and what is already set aside.", "Размер платежа и сколько уже отложено.");
+    public string ReservePaymentAmount => Pick("Payment", "Платёж");
+    public string ReserveSavedAmount => Pick("Set aside", "Отложено");
+    public string NothingChangedSave => Pick("All correct — mark as checked", "Всё верно — отметить сверку");
+    public string SaveChanges(int count) => Pick($"Save {count} change{(count == 1 ? "" : "s")}", $"Сохранить изменения: {count}");
+    public string ErrorReconcile => Pick("Couldn't save the reconciliation", "Не удалось сохранить сверку");
     public string EnterName => Pick("Enter a name", "Введите название");
     public string ErrorCapital => Pick("Couldn't save", "Не удалось сохранить");
     public string ErrorLoadCapital => Pick("Couldn't load the capital", "Не удалось загрузить капитал");

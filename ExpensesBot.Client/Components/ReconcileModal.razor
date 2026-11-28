@@ -1,0 +1,231 @@
+@* Reconciliation: every balance, valuation, debt and planned amount of the book on one screen; only what changed is saved. *@
+<Modal Title="@($"⚖️ {T.ReconcileTitle}")" Wide="true" OnClose="OnClose">
+    @if (data is null)
+    {
+        <p class="muted">@(loadError ?? T.Loading)</p>
+    }
+    else
+    {
+        <p class="muted profile-section__hint">
+            @T.ReconcileIntro
+            @if (data.LastReconciledAtUtc is { } last)
+            {
+                <br />@T.LastReconciled(last.ToLocalTime())
+            }
+        </p>
+
+        <EditForm Model="this" OnValidSubmit="SaveAsync" class="reconcile">
+            <section class="reconcile__section">
+                <h4>💳 @T.Accounts</h4>
+                @foreach (var account in data.Accounts)
+                {
+                    var edit = accounts[account.Id];
+                    <div class="reconcile__row @(edit.Changed ? "reconcile__row--changed" : null)" @key="account.Id">
+                        <label for="rc-account-@account.Id">@account.Name</label>
+                        <InputNumber id="@($"rc-account-{account.Id}")" class="form-control" @bind-Value="edit.Value" />
+                        <span class="muted">@account.Currency</span>
+                    </div>
+                }
+                @foreach (var row in newAccounts)
+                {
+                    <div class="reconcile__row reconcile__row--new">
+                        <input class="form-control" placeholder="@T.Name" @bind="row.Name" />
+                        <InputNumber class="form-control" @bind-Value="row.Balance" />
+                        <select class="form-control reconcile__currency" @bind="row.Currency">
+                            @foreach (var currencyCode in Money.Currencies)
+                            {
+                                <option value="@currencyCode">@currencyCode</option>
+                            }
+                        </select>
+                        <select class="form-control reconcile__currency" @bind="row.Kind">
+                            <option value="cash">💵</option>
+                            <option value="card">💳</option>
+                            <option value="deposit">🏦</option>
+                            <option value="other">📦</option>
+                        </select>
+                        <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => newAccounts.Remove(row)">✕</button>
+                    </div>
+                }
+                <button type="button" class="btn btn--secondary btn--small" @onclick="AddAccountRow">+ @T.MoneyElsewhere</button>
+            </section>
+
+            @if (data.Assets.Count > 0)
+            {
+                <section class="reconcile__section">
+                    <h4>🏠 @T.AssetsTitle</h4>
+                    @foreach (var asset in data.Assets)
+                    {
+                        var edit = assets[asset.Id];
+                        <div class="reconcile__row @(edit.Changed ? "reconcile__row--changed" : null)" @key="asset.Id">
+                            <label for="rc-asset-@asset.Id">@asset.Name</label>
+                            <InputNumber id="@($"rc-asset-{asset.Id}")" class="form-control" @bind-Value="edit.Value" />
+                            <span class="muted">@asset.Currency</span>
+                        </div>
+                    }
+                </section>
+            }
+
+            @if (data.Liabilities.Count > 0)
+            {
+                <section class="reconcile__section">
+                    <h4>🏦 @T.LiabilitiesTitle</h4>
+                    <p class="muted profile-section__hint">@T.ReconcileDebtsHint</p>
+                    @foreach (var debt in data.Liabilities)
+                    {
+                        var balance = debts[debt.Id];
+                        var payment = debtPayments[debt.Id];
+                        <div class="reconcile__row reconcile__row--two @(balance.Changed || payment.Changed ? "reconcile__row--changed" : null)" @key="debt.Id">
+                            <label for="rc-debt-@debt.Id">@debt.Name</label>
+                            <InputNumber id="@($"rc-debt-{debt.Id}")" class="form-control" title="@T.OwedNow" @bind-Value="balance.Value" />
+                            <InputNumber id="@($"rc-debt-pay-{debt.Id}")" class="form-control" title="@T.MonthlyPayment" @bind-Value="payment.Value" />
+                            <span class="muted">@debt.Currency</span>
+                        </div>
+                    }
+                </section>
+            }
+
+            @if (data.Reserves.Count > 0)
+            {
+                <section class="reconcile__section">
+                    <h4>🗓️ @T.Reserves</h4>
+                    <p class="muted profile-section__hint">@T.ReconcileReservesHint</p>
+                    @foreach (var reserve in data.Reserves)
+                    {
+                        var amount = reserveAmounts[reserve.Id];
+                        var saved = reserveSaved[reserve.Id];
+                        <div class="reconcile__row reconcile__row--two @(amount.Changed || saved.Changed ? "reconcile__row--changed" : null)" @key="reserve.Id">
+                            <label for="rc-reserve-@reserve.Id">@reserve.Name</label>
+                            <InputNumber id="@($"rc-reserve-{reserve.Id}")" class="form-control" title="@T.ReservePaymentAmount" @bind-Value="amount.Value" />
+                            <InputNumber id="@($"rc-reserve-saved-{reserve.Id}")" class="form-control" title="@T.ReserveSavedAmount" @bind-Value="saved.Value" />
+                            <span class="muted">@reserve.Currency</span>
+                        </div>
+                    }
+                </section>
+            }
+
+            @if (data.Recurring.Count > 0)
+            {
+                <section class="reconcile__section">
+                    <h4>🔁 @T.Recurring</h4>
+                    @foreach (var rule in data.Recurring)
+                    {
+                        var edit = recurring[rule.Id];
+                        <div class="reconcile__row @(edit.Changed ? "reconcile__row--changed" : null)" @key="rule.Id">
+                            <label for="rc-rule-@rule.Id">@(rule.Type == "Income" ? "+ " : "")@rule.Name <span class="muted">· @T.PatternLabel(rule.Pattern)</span></label>
+                            <InputNumber id="@($"rc-rule-{rule.Id}")" class="form-control" @bind-Value="edit.Value" />
+                            <span class="muted">@rule.Currency</span>
+                        </div>
+                    }
+                </section>
+            }
+
+            @if (data.Budgets.Count > 0)
+            {
+                <section class="reconcile__section">
+                    <h4>💰 @T.Budgets</h4>
+                    @foreach (var budget in data.Budgets)
+                    {
+                        var edit = budgets[budget.Id];
+                        <div class="reconcile__row @(edit.Changed ? "reconcile__row--changed" : null)" @key="budget.Id">
+                            <label for="rc-budget-@budget.Id">@(string.IsNullOrEmpty(budget.Name) ? T.OverallBudget : budget.Name)</label>
+                            <InputNumber id="@($"rc-budget-{budget.Id}")" class="form-control" @bind-Value="edit.Value" />
+                            <span class="muted">@budget.Currency</span>
+                        </div>
+                    }
+                </section>
+            }
+
+            @if (saveError is not null)
+            {
+                <p class="warning-text">@saveError</p>
+            }
+
+            <button class="btn btn--primary" type="submit" disabled="@saving">
+                @(ChangeCount == 0 ? T.NothingChangedSave : T.SaveChanges(ChangeCount))
+            </button>
+        </EditForm>
+    }
+</Modal>
+
+@code {
+    [CascadingParameter] public UiText T { get; set; } = UiText.En;
+
+    /// <summary>The book being reconciled: a wallet's, or the user's own when null.</summary>
+    [Parameter] public long? WalletId { get; set; }
+
+    /// <summary>The currency new money rows start with.</summary>
+    [Parameter] public string Currency { get; set; } = "AMD";
+
+    [Parameter] public Func<long?, Task<ReconciliationDto?>> Load { get; set; } = _ => Task.FromResult<ReconciliationDto?>(null);
+
+    /// <summary>Saves the changes; returns the error to show, or null when saved.</summary>
+    [Parameter] public Func<object, Task<string?>> OnSave { get; set; } = _ => Task.FromResult<string?>(null);
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private ReconciliationDto? data;
+    private string? loadError;
+    private string? saveError;
+    private bool saving;
+    private Dictionary<long, EditedAmount> accounts = [];
+    private Dictionary<long, EditedAmount> assets = [];
+    private Dictionary<long, EditedAmount> debts = [];
+    private Dictionary<long, EditedAmount> debtPayments = [];
+    private Dictionary<long, EditedAmount> reserveAmounts = [];
+    private Dictionary<long, EditedAmount> reserveSaved = [];
+    private Dictionary<long, EditedAmount> recurring = [];
+    private Dictionary<long, EditedAmount> budgets = [];
+    private readonly List<NewAccountRow> newAccounts = [];
+
+    private int ChangeCount =>
+        accounts.Values.Count(e => e.Changed) +
+        newAccounts.Count(r => !string.IsNullOrWhiteSpace(r.Name)) +
+        assets.Values.Count(e => e.Changed) +
+        debts.Keys.Count(id => debts[id].Changed || debtPayments[id].Changed) +
+        reserveAmounts.Keys.Count(id => reserveAmounts[id].Changed || reserveSaved[id].Changed) +
+        recurring.Values.Count(e => e.Changed) +
+        budgets.Values.Count(e => e.Changed);
+
+    protected override async Task OnInitializedAsync()
+    {
+        data = await Load(WalletId);
+        if (data is null)
+        {
+            loadError = T.ErrorLoadCapital;
+            return;
+        }
+
+        accounts = data.Accounts.ToDictionary(a => a.Id, a => new EditedAmount(a.Id, a.BalanceMinor));
+        assets = data.Assets.ToDictionary(a => a.Id, a => new EditedAmount(a.Id, a.ValueMinor));
+        debts = data.Liabilities.ToDictionary(l => l.Id, l => new EditedAmount(l.Id, l.BalanceMinor));
+        debtPayments = data.Liabilities.ToDictionary(l => l.Id, l => new EditedAmount(l.Id, l.MonthlyPaymentMinor));
+        reserveAmounts = data.Reserves.ToDictionary(r => r.Id, r => new EditedAmount(r.Id, r.AmountMinor));
+        reserveSaved = data.Reserves.ToDictionary(r => r.Id, r => new EditedAmount(r.Id, r.SavedMinor));
+        recurring = data.Recurring.ToDictionary(r => r.Id, r => new EditedAmount(r.Id, r.AmountMinor));
+        budgets = data.Budgets.ToDictionary(b => b.Id, b => new EditedAmount(b.Id, b.AmountMinor));
+    }
+
+    private void AddAccountRow() => newAccounts.Add(new NewAccountRow { Currency = Currency });
+
+    private async Task SaveAsync()
+    {
+        var request = new
+        {
+            WalletId,
+            Accounts = accounts.Values.Where(e => e.Changed).Select(e => new { e.Id, BalanceMinor = e.ValueMinor }).ToList(),
+            NewAccounts = newAccounts.Where(r => !string.IsNullOrWhiteSpace(r.Name))
+                .Select(r => new { r.Name, r.Kind, r.Currency, BalanceMinor = Money.ToMinor(r.Balance) }).ToList(),
+            Assets = assets.Values.Where(e => e.Changed).Select(e => new { e.Id, ValueMinor = e.ValueMinor }).ToList(),
+            Liabilities = debts.Keys.Where(id => debts[id].Changed || debtPayments[id].Changed)
+                .Select(id => new { Id = id, BalanceMinor = debts[id].ValueMinor, MonthlyPaymentMinor = debtPayments[id].ValueMinor }).ToList(),
+            Reserves = reserveAmounts.Keys.Where(id => reserveAmounts[id].Changed || reserveSaved[id].Changed)
+                .Select(id => new { Id = id, AmountMinor = reserveAmounts[id].ValueMinor, SavedMinor = reserveSaved[id].ValueMinor }).ToList(),
+            Recurring = recurring.Values.Where(e => e.Changed).Select(e => new { e.Id, AmountMinor = e.ValueMinor }).ToList(),
+            Budgets = budgets.Values.Where(e => e.Changed).Select(e => new { e.Id, AmountMinor = e.ValueMinor }).ToList()
+        };
+
+        saving = true;
+        saveError = await OnSave(request);
+        saving = false;
+    }
+}

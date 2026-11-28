@@ -1895,3 +1895,43 @@ label,
 .month-bars__down {
     color: var(--color-expense);
 }
+
+/* Reconciliation: one row per number, the changed ones highlighted. */
+.reconcile__section {
+    margin-bottom: 1rem;
+}
+
+.reconcile__section h4 {
+    margin: 0 0 .5rem;
+}
+
+.reconcile__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(6rem, 9rem) auto;
+    align-items: center;
+    gap: .5rem;
+    padding: .25rem .375rem;
+    border-radius: var(--radius-md);
+}
+
+.reconcile__row--two {
+    grid-template-columns: minmax(0, 1fr) minmax(5rem, 8rem) minmax(5rem, 8rem) auto;
+}
+
+.reconcile__row--new {
+    grid-template-columns: minmax(0, 1fr) minmax(5rem, 8rem) auto auto auto;
+}
+
+.reconcile__row--changed {
+    background: color-mix(in srgb, var(--color-income) 12%, transparent);
+}
+
+.reconcile__row label {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.reconcile__currency {
+    width: auto;
+}

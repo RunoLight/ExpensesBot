@@ -246,6 +246,15 @@ public sealed class ExpensesApiClient(HttpClient http)
     public Task DeleteLiabilityAsync(long id, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Delete, $"api/v1/liabilities/{id}", null, ct);
 
+    // Reconciliation
+
+    public async Task<ReconciliationDto?> GetReconciliationAsync(long? walletId, CancellationToken ct = default) =>
+        await GetAsync<ReconciliationDto>("api/v1/reconciliation" + (walletId is { } id ? $"?walletId={id}" : ""), ct);
+
+    /// <summary>Sends only what changed; the server applies it all or nothing.</summary>
+    public Task<ReconcileResultDto> ReconcileAsync(object request, CancellationToken ct = default) =>
+        SendAsync<ReconcileResultDto>(HttpMethod.Post, "api/v1/reconciliation", request, ct);
+
     // Recurring transactions
 
     public async Task<List<RecurringTransactionDto>> GetRecurringTransactionsAsync(CancellationToken ct = default) =>

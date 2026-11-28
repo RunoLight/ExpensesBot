@@ -3,6 +3,7 @@ using ExpensesBot.Api.Application;
 using ExpensesBot.Api.Authentication;
 using ExpensesBot.Api.Common;
 using ExpensesBot.Api.Contracts.Capital;
+using ExpensesBot.Api.Contracts.Reconciliation;
 
 namespace ExpensesBot.Api.Endpoints;
 
@@ -15,6 +16,15 @@ public static class CapitalEndpoints
         // ?walletId= shows a wallet's capital; without it the user's own.
         capital.MapGet("/", async (ClaimsPrincipal user, CapitalService service, CancellationToken ct, long? walletId = null, string? currency = null) =>
             (await service.GetAsync(user.GetUserId(), walletId, currency, ct)).ToOk());
+
+        // One screen to bring balances, valuations, debts and planned amounts in line with reality.
+        var reconciliation = app.MapGroup("/reconciliation").WithTags("Capital").RequireAuthorization();
+
+        reconciliation.MapGet("/", async (ClaimsPrincipal user, ReconciliationService service, CancellationToken ct, long? walletId = null) =>
+            (await service.GetAsync(user.GetUserId(), walletId, ct)).ToOk());
+
+        reconciliation.MapPost("/", async (ReconcileRequest request, ClaimsPrincipal user, ReconciliationService service, CancellationToken ct) =>
+            (await service.ApplyAsync(user.GetUserId(), request, ct)).ToOk());
 
         var assets = app.MapGroup("/assets").WithTags("Capital").RequireAuthorization();
 

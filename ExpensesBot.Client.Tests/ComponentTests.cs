@@ -1017,3 +1017,39 @@ public class CapitalTests : BunitContext
         sent.Should().Be(new LiabilityRepayment(2, 1_000_000_00, "payment", null));
     }
 }
+
+public class ReconcileModalTests : BunitContext
+{
+    [Fact]
+    public void SendsOnlyWhatChanged_AndNewMoney()
+    {
+        var data = new ReconciliationDto(
+            [new ReconcileAccountDto(1, "Card", "card", "AMD", 25_000_00), new ReconcileAccountDto(2, "Rubles", "card", "RUB", 30_000_00)],
+            [],
+            [],
+            [new ReconcileReserveDto(5, "Insurance", "AMD", 30_000_00, 0, 12, new DateOnly(2027, 3, 1))],
+            [],
+            [],
+            null);
+        object? sent = null;
+
+        var cut = Render<ReconcileModal>(p => p
+            .Add(x => x.Load, _ => Task.FromResult<ReconciliationDto?>(data))
+            .Add(x => x.OnSave, request => { sent = request; return Task.FromResult<string?>(null); }));
+
+        cut.Find("button[type='submit']").TextContent.Should().Contain("mark as checked");
+
+        cut.Find("#rc-account-1").Change("30000");
+        cut.Find("#rc-reserve-5").Change("29000");
+        cut.FindAll("button").First(b => b.TextContent.Contains("Money not in any account")).Click();
+        cut.Find(".reconcile__row--new input").Change("Cash");
+
+        cut.Find("button[type='submit']").TextContent.Should().Contain("Save 3 changes");
+        cut.Find("form").Submit();
+
+        var json = System.Text.Json.JsonSerializer.Serialize(sent);
+        json.Should().Contain("\"Accounts\":[{\"Id\":1,\"BalanceMinor\":3000000}]");
+        json.Should().Contain("\"Reserves\":[{\"Id\":5,\"AmountMinor\":2900000,\"SavedMinor\":0}]");
+        json.Should().Contain("\"Name\":\"Cash\"");
+    }
+}

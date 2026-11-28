@@ -48,6 +48,9 @@ public sealed class User
     /// <summary>Messages about other members' entries in shared wallets.</summary>
     public WalletAlertMode WalletAlerts { get; set; } = WalletAlertMode.Each;
 
+    /// <summary>When the user last checked their balances and plans against reality (the reconciliation screen).</summary>
+    public DateTime? LastReconciledAtUtc { get; set; }
+
     public List<Category> Categories { get; set; } = [];
 
     public List<Transaction> Transactions { get; set; } = [];

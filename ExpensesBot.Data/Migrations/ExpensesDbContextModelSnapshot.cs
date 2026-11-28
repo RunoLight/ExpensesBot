@@ -825,6 +825,9 @@ namespace ExpensesBot.Data.Migrations
                         .HasMaxLength(2)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("LastReconciledAtUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<long>("TelegramUserId")
                         .HasColumnType("INTEGER");
 
