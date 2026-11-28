@@ -1,0 +1,27 @@
+using System.Security.Claims;
+using ExpensesBot.Api.Application;
+using ExpensesBot.Api.Authentication;
+using ExpensesBot.Api.Common;
+using ExpensesBot.Api.Contracts.Capture;
+using ExpensesBot.Api.Contracts.Import;
+
+namespace ExpensesBot.Api.Endpoints;
+
+public static class CaptureEndpoints
+{
+    public static IEndpointRouteBuilder MapCaptureEndpoints(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/capture").WithTags("Capture").RequireAuthorization();
+
+        // For phone automations: the bank's SMS or push as text, signed in with a personal access token.
+        group.MapPost("/bank-message", async (CaptureBankMessageRequest request, ClaimsPrincipal user, CaptureService service, CancellationToken ct) =>
+            (await service.CaptureAsync(user.GetUserId(), request, ct)).ToOk());
+
+        // A bank statement (CSV): Commit=false previews new rows and duplicates, Commit=true imports them.
+        var import = app.MapGroup("/import").WithTags("Capture").RequireAuthorization();
+        import.MapPost("/statement", async (StatementImportRequest request, ClaimsPrincipal user, ImportService service, CancellationToken ct) =>
+            (await service.ImportAsync(user.GetUserId(), request, ct)).ToOk());
+
+        return app;
+    }
+}

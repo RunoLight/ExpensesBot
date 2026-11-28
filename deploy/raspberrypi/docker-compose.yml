@@ -37,6 +37,10 @@ services:
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:?Set TELEGRAM_BOT_TOKEN in .env}
       Telegram__WebAppUrl: ${WEBAPP_URL:-https://runolight.github.io/ExpensesBot/}
       Telegram__AdminChatId: ${ADMIN_CHAT_ID:-}
+      # Voice messages: an OpenAI-compatible transcription service (optional; off without a key).
+      Speech__ApiKey: ${SPEECH_API_KEY:-}
+      Speech__Endpoint: ${SPEECH_ENDPOINT:-https://api.openai.com/v1/audio/transcriptions}
+      Speech__Model: ${SPEECH_MODEL:-whisper-1}
     volumes:
       - expenses-data:/data
     depends_on:

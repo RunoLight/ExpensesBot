@@ -101,6 +101,8 @@ public sealed class ExpensesDbContext(
         // Deleting a debt stops its payments: the service deletes the rule first, this only unlinks a stray one.
         modelBuilder.Entity<RecurringTransaction>().HasOne(x => x.Liability).WithMany().HasForeignKey(x => x.LiabilityId).OnDelete(DeleteBehavior.SetNull);
 
+        modelBuilder.Entity<Account>().Property(x => x.CardSuffix).HasMaxLength(4);
+
         modelBuilder.Entity<ApiToken>(token =>
         {
             token.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);

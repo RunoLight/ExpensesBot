@@ -20,7 +20,8 @@ public sealed record AccountResponse(
     long BalanceMinor,
     long DisplayBalanceMinor,
     bool IsArchived,
-    long? WalletId);
+    long? WalletId,
+    string? CardSuffix = null);
 
 /// <param name="TotalMinor">Active accounts together, in <paramref name="Currency"/>.</param>
 /// <param name="UsesFallbackRates">Today's rates weren't available: the conversion is approximate.</param>
@@ -35,14 +36,16 @@ public sealed record CreateAccountRequest(
     string? Kind,
     string Currency,
     long OpeningBalanceMinor = 0,
-    long? WalletId = null);
+    long? WalletId = null,
+    string? CardSuffix = null);
 
-/// <summary>The currency is fixed: entries and transfers are counted in it.</summary>
+/// <summary>The currency is fixed: entries and transfers are counted in it. <c>CardSuffix</c>: the card's last four digits, empty to clear.</summary>
 public sealed record UpdateAccountRequest(
     string? Name,
     string? Kind,
     long OpeningBalanceMinor,
-    bool IsArchived = false);
+    bool IsArchived = false,
+    string? CardSuffix = null);
 
 /// <param name="BalanceMinor">What the bank or the wallet actually shows; the difference is recorded as a correction.</param>
 public sealed record ReconcileAccountRequest(long BalanceMinor, string? Note = null);

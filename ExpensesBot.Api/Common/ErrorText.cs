@@ -36,6 +36,12 @@ public sealed class ErrorText
     public string AccountUnavailable => Pick("Pick an active account you can use.", "Выберите активный доступный счёт.");
     public string TransferToSameAccount => Pick("Pick two different accounts.", "Выберите два разных счёта.");
 
+    public string CardSuffixInvalid => Pick("The card's last four digits, like 1234.", "Последние четыре цифры карты, например 1234.");
+
+    public string StatementUnreadable => Pick(
+        "Couldn't read the statement: it needs a CSV header with a date and an amount (or debit and credit) column.",
+        "Не удалось прочитать выписку: нужен CSV с заголовком, где есть дата и сумма (или списание и зачисление).");
+
     // Capital
 
     public string UnknownAssetKind => Pick("Asset kinds: realestate, vehicle, investment, valuables, other.",

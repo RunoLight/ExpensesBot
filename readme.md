@@ -23,6 +23,9 @@ Built with .NET 10, ASP.NET Core Minimal APIs and EF Core.
 - **MCP server** — Claude or any MCP client can do all of the above as you: `/mcp` (Streamable HTTP) with a personal access token made in the app.
 - **Shared wallets** — a family budget: invite people by code or `t.me/<bot>?start=join_CODE`, see who spent what; the other members get a message about each entry. The first wallet you create or join becomes where new entries go, from the bot and the app alike; `лично 500 кофе` / `500 coffee personal` or the “→ 👤 Personal” button under a recorded entry keep one personal, `/wallet` changes the default.
 - **Tags**, **CSV export and import** (the export can be re-imported).
+- **Bank SMS and pushes** — forward a bank's notification to the bot (Sber, T-Bank, Ameriabank, ACBA and others, in Russian, English or Armenian): it reads the amount, direction, merchant, card and balance, records it to the account with that card's last digits, suggests the category the merchant had last time, warns about a likely duplicate and offers to set the account to the balance the bank reported. Phone automations (iOS Shortcuts, MacroDroid) can post the SMS to `/api/v1/capture/bank-message` with a personal token.
+- **Statement import** — any bank's CSV (columns recognised by the header, UTF-8 or Windows-1251) or the app's own export: a preview of new rows, rows already recorded and unreadable ones, then the import into the statement's account.
+- **Voice** — a voice message to the bot (“полторы тысячи кофе”) is transcribed (an OpenAI-compatible service, optional) and recorded like a typed one.
 - **Undo** — a ↩️ button under every entry recorded from the chat, and `/undo` for the latest one.
 - **English and Russian** — a new account starts in the language of the user's Telegram app; the language switch in the Mini App's profile or `/language` in the bot switches the app, the bot and notifications together.
 - **💡 Suggest an idea** — a form in the profile and `/idea` in the bot; the Worker forwards each one to the developer's Telegram chat.
@@ -226,6 +229,8 @@ GitHub Actions runs build and tests on every push and pull request (`.github/wor
 | GET/POST | `/api/v1/reconciliation[?walletId=]` | Every number to check, and saving the ones that changed in one transaction |
 | GET | `/api/v1/reports[?walletId=&months=12]` | Months, averages and savings rate, categories, budgets vs spending, net worth, structure, 12-month forecast, runway |
 | GET/POST/DELETE | `/api/v1/profile/tokens[/{id}]` | Personal access tokens (MCP, scripts) — only from the Mini App, never with a token |
+| POST | `/api/v1/capture/bank-message` | A bank's SMS or push from a phone automation: recorded to the card's account with the remembered category, duplicates skipped, optionally reconciled to the reported balance |
+| POST | `/api/v1/import/statement` | A CSV statement: `commit=false` previews new, duplicate and unreadable rows; `commit=true` imports |
 | POST | `/mcp` | MCP server (Streamable HTTP, stateless): ~30 tools over the same services, `Authorization: Bearer eb_…` |
 | GET/POST/PUT/DELETE | `/api/v1/tags[/{id}]` | Tags |
 | GET/POST/PUT/DELETE | `/api/v1/accounts[/{id}]`, `POST /{id}/reconcile`, `GET /{id}/history?from=&to=` | Accounts (cash, card, deposit) with balances in their currency and converted at today's rate, personal or a wallet's; reconciling records the difference as a correction; the balance at the end of each day |

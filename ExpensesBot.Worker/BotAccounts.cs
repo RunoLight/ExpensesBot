@@ -15,6 +15,24 @@ public static class BotAccounts
     public const string SetPrefix = "ac:";
     public const string DefaultPrefix = "da:";
     public const string SetAsidePrefix = "rs:";
+    public const string BalancePrefix = "rb:";
+
+    /// <summary>"rb:{accountId}:{balanceMinor}" sets the account to the balance a bank's message reported.</summary>
+    public static string Balance(long accountId, long balanceMinor) => Invariant($"{BalancePrefix}{accountId}:{balanceMinor}");
+
+    public static bool TryParseBalance(string data, out long accountId, out long balanceMinor)
+    {
+        accountId = 0;
+        balanceMinor = 0;
+        if (!data.StartsWith(BalancePrefix, StringComparison.Ordinal))
+            return false;
+
+        var parts = data[BalancePrefix.Length..].Split(':');
+        return parts.Length == 2 &&
+               long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out accountId) &&
+               long.TryParse(parts[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out balanceMinor) &&
+               accountId > 0;
+    }
 
     /// <summary>"ap:{transactionId}" shows the accounts an entry can be moved to.</summary>
     public static string Pick(long transactionId) => Invariant($"{PickPrefix}{transactionId}");

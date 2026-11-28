@@ -33,5 +33,11 @@ public enum TransactionSource
     App = 1,
     Bot = 2,
     Recurring = 3,
-    Import = 4
+    Import = 4,
+
+    /// <summary>Read from a bank's SMS or push (forwarded to the bot or sent by a phone automation).</summary>
+    BankMessage = 5,
+
+    /// <summary>Spoken to the bot as a voice message.</summary>
+    Voice = 6
 }

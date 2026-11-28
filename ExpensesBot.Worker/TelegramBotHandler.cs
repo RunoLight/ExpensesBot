@@ -27,6 +27,9 @@ public sealed class TelegramBotHandler(
     private const string CancelData = "cancel";
     private const string KeepData = "keep";
 
+    /// <summary>Starts the bot's message with a voice message's transcript.</summary>
+    public const string VoicePrefix = "🎙 ";
+
     private string WebAppUrl =>
         configuration["Telegram:WebAppUrl"] ?? "https://runolight.github.io/ExpensesBot/";
 
@@ -127,6 +130,40 @@ public sealed class TelegramBotHandler(
         var telegramUserId = message["from"]?["id"]?.Value<long>();
         var firstName = message["from"]?["first_name"]?.Value<string>();
         var languageCode = message["from"]?["language_code"]?.Value<string>();
+
+        // A voice message: transcribed, the text is shown as the bot's message and the rest goes
+        // on from it as if typed (the questions reply to that message, so the note is read back from it).
+        if (message["voice"] is JObject voice && chatId is not null && telegramUserId is not null)
+        {
+            var vt = await TextForAsync(telegramUserId, languageCode, ct);
+            var speech = serviceProvider.GetService<SpeechToText>();
+            if (speech is not { IsEnabled: true })
+            {
+                await SendMessageAsync(botToken, chatId.Value, vt.VoiceOff, null, ct);
+                return true;
+            }
+
+            if (voice["duration"]?.Value<int>() > SpeechToText.MaxSeconds)
+            {
+                await SendMessageAsync(botToken, chatId.Value, vt.VoiceTooLong(SpeechToText.MaxSeconds), null, ct);
+                return true;
+            }
+
+            var language = (await GetOrCreateUserAsync(telegramUserId.Value, firstName, languageCode, ct)).Language;
+            var spoken = voice["file_id"]?.Value<string>() is { } fileId
+                ? await speech.TranscribeAsync(botToken, fileId, language, ct) is { } heard ? SpokenNumbers.Normalize(heard) : null
+                : null;
+            if (spoken is null || !TryParseEntry(spoken, out var spokenEntry))
+            {
+                await SendMessageAsync(botToken, chatId.Value, vt.VoiceNotUnderstood(spoken), null, ct);
+                return true;
+            }
+
+            var transcript = await SendTextForIdAsync(botToken, chatId.Value, VoicePrefix + spoken, messageId, ct);
+            await AskToConfirmAsync(botToken, vt, chatId.Value, transcript ?? messageId, telegramUserId.Value, firstName, languageCode,
+                spokenEntry, ct);
+            return true;
+        }
 
         if (string.IsNullOrWhiteSpace(text) || chatId is null)
             return false;
@@ -232,6 +269,13 @@ public sealed class TelegramBotHandler(
                 }
 
                 return true;
+        }
+
+        // A bank's SMS or push, forwarded or pasted: read it and offer it as an entry.
+        if (telegramUserId.HasValue && BankMessageParser.TryParse(text, out var bankMessage))
+        {
+            await OfferBankMessageAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, firstName, languageCode, bankMessage, ct);
+            return true;
         }
 
         if (telegramUserId.HasValue && TryParseEntry(text, out var entry))
@@ -404,6 +448,12 @@ public sealed class TelegramBotHandler(
                 return true;
             }
 
+            if (telegramUserId is not null && BotAccounts.TryParseBalance(data, out var balanceAccount, out var balanceMinor))
+            {
+                await ReconcileToBankAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, balanceAccount, balanceMinor, ct);
+                return true;
+            }
+
             if (telegramUserId is not null && BotAccounts.TryParseSetAside(data, out var reserveId))
             {
                 await SetAsideFromBotAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, firstName, languageCode, reserveId, ct);
@@ -443,7 +493,10 @@ public sealed class TelegramBotHandler(
 
             var user = await GetOrCreateUserAsync(telegramUserId.Value, firstName, languageCode, ct);
             var question = ReadEntryFromQuestion(callbackQuery);
-            var recorded = await RecordTransactionAsync(t, user, request, question?.Note, question?.Wallet ?? WalletChoice.Default, ct);
+            var bank = ReadBankFromQuestion(callbackQuery);
+            var spokenEntry = callbackQuery["message"]?["reply_to_message"]?["text"]?.Value<string>()?.StartsWith(VoicePrefix, StringComparison.Ordinal) == true;
+            var recorded = await RecordTransactionAsync(t, user, request, question?.Note, question?.Wallet ?? WalletChoice.Default, ct, bank,
+                spokenEntry ? TransactionSource.Voice : null);
 
             if (recorded is not { } entry)
             {
@@ -454,7 +507,7 @@ public sealed class TelegramBotHandler(
             // The record buttons are replaced with "undo" and "move", so the same
             // transaction can't be recorded twice by tapping again.
             var (result, keyboard) = await DescribeRecordedAsync(t, user.Id, entry.Transaction,
-                entry.Category is { } category ? $"{category.Icon} {category.Name}" : null, ct);
+                entry.Category is { } category ? $"{category.Icon} {category.Name}" : null, ct, bank);
 
             if (messageId is { } recordedMessageId)
                 await EditMessageAsync(botToken, chatId.Value, recordedMessageId, result, keyboard, ct);
@@ -513,7 +566,61 @@ public sealed class TelegramBotHandler(
     private static BotEntry? ReadEntryFromQuestion(JObject callbackQuery)
     {
         var original = callbackQuery["message"]?["reply_to_message"]?["text"]?.Value<string>();
+
+        // The transcript of a voice message: "🎙 1500 coffee".
+        if (original?.StartsWith(VoicePrefix, StringComparison.Ordinal) == true)
+            original = original[VoicePrefix.Length..];
+
+        if (original is not null && BankMessageParser.TryParse(original, out var bank))
+            return new BotEntry(bank.AmountMinor / 100m, bank.Currency, bank.Type, bank.Merchant);
+
         return original is not null && TryParseEntry(original, out var entry) ? entry : null;
+    }
+
+    /// <summary>The bank's message the bot's question was a reply to, if it was one.</summary>
+    private static BankMessage? ReadBankFromQuestion(JObject callbackQuery) =>
+        callbackQuery["message"]?["reply_to_message"]?["text"]?.Value<string>() is { } original &&
+        BankMessageParser.TryParse(original, out var bank)
+            ? bank
+            : null;
+
+    /// <summary>
+    /// A bank's message: the account comes from the card's digits, the category from what this
+    /// merchant was last time, and a possible duplicate is pointed out before anything is recorded.
+    /// The usual category picker follows, so one tap records it.
+    /// </summary>
+    private async Task OfferBankMessageAsync(
+        string botToken, BotText t, long chatId, long? messageId, long telegramUserId, string? firstName, string? languageCode,
+        BankMessage bank, CancellationToken ct)
+    {
+        var user = await GetOrCreateUserAsync(telegramUserId, firstName, languageCode, ct);
+
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+
+        var account = await Capture.AccountForCardAsync(db, user.Id, bank.CardSuffix, ct);
+        var currency = bank.Currency ?? account?.Currency ?? user.EntryCurrency;
+        if (!Currencies.TryNormalize(currency, out currency))
+        {
+            await SendMessageAsync(botToken, chatId, t.BankCurrencyUnsupported(bank.Currency ?? "?", Currencies.SupportedList), null, ct);
+            return;
+        }
+
+        var walletId = account is not null ? account.WalletId : await ResolveWalletAsync(user.Id, WalletChoice.Default, ct);
+        var now = clock.GetUtcNow().UtcDateTime;
+        var duplicate = await Capture.FindDuplicateAsync(db, user.Id, walletId, bank.AmountMinor, currency, bank.Type,
+            Capture.OccurredAt(bank, now), ct);
+
+        var remembered = await Capture.RememberedCategoryAsync(db, user.Id, walletId, bank.Merchant, bank.Type, ct);
+        var guess = remembered is { } id
+            ? await db.Categories.AsNoTracking().Where(c => c.Id == id).Select(c => new CategoryOption(c.Id, c.Name, c.Icon)).FirstOrDefaultAsync(ct)
+            : await GuessCategoryAsync(user.Id, walletId, bank.Merchant, ct);
+
+        var request = new RecordCallback(bank.Type, bank.AmountMinor / 100m, currency, guess?.Id);
+        var heading = t.FromBank(bank.Bank, account?.Name, bank.OccurredAt) +
+                      (duplicate is not null ? "\n" + t.PossibleDuplicate(duplicate.OccurredAtUtc, duplicate.Note) : "");
+
+        await ShowCategoryPickerAsync(botToken, t, chatId, user, request, bank.Merchant, walletId, null, messageId, ct, heading);
     }
 
     /// <summary>
@@ -583,7 +690,8 @@ public sealed class TelegramBotHandler(
         long? walletId,
         long? messageIdToEdit,
         long? replyToMessageId,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? heading = null)
     {
         await using var scope = serviceProvider.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
@@ -620,7 +728,8 @@ public sealed class TelegramBotHandler(
             })
             .ToArray();
 
-        var text = DescribeEntry(request.Amount, request.Currency ?? user.EntryCurrency, note, guess) +
+        var text = (heading is null ? "" : heading + "\n") +
+                   DescribeEntry(request.Amount, request.Currency ?? user.EntryCurrency, note, guess) +
                    "\n\n" + t.ChooseCategory(request.Type);
         var keyboard = new { inline_keyboard = rows };
 
@@ -721,7 +830,8 @@ public sealed class TelegramBotHandler(
     private sealed record RecordedEntry(Transaction Transaction, CategoryOption? Category);
 
     private async Task<RecordedEntry?> RecordTransactionAsync(
-        BotText t, User user, RecordCallback request, string? note, WalletChoice wallet, CancellationToken ct)
+        BotText t, User user, RecordCallback request, string? note, WalletChoice wallet, CancellationToken ct, BankMessage? bank = null,
+        TransactionSource? source = null)
     {
         var amountMinor = decimal.ToInt64(decimal.Round(request.Amount * 100m, 0, MidpointRounding.AwayFromZero));
         if (amountMinor <= 0)
@@ -730,7 +840,9 @@ public sealed class TelegramBotHandler(
         await using var scope = serviceProvider.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
 
-        var walletId = await DefaultWallet.ResolveAsync(db, user.Id, wallet, ct);
+        // A bank's message goes to the account of its card, and into that account's book.
+        var bankAccount = bank is null ? null : await Capture.AccountForCardAsync(db, user.Id, bank.CardSuffix, ct);
+        var walletId = bankAccount is not null ? bankAccount.WalletId : await DefaultWallet.ResolveAsync(db, user.Id, wallet, ct);
 
         // The id comes from a button, so check that the user can still see the category and
         // it's active; one from another book (the default wallet changed meanwhile) follows by name.
@@ -758,15 +870,16 @@ public sealed class TelegramBotHandler(
             Currency = request.Currency ?? user.EntryCurrency,
             Type = request.Type,
             Note = note ?? t.DefaultNote(request.Type),
-            OccurredAtUtc = now,
+            OccurredAtUtc = bank is null ? now : Capture.OccurredAt(bank, now),
             CreatedAtUtc = now,
-            Source = TransactionSource.Bot,
+            Source = source ?? (bank is null ? TransactionSource.Bot : TransactionSource.BankMessage),
             WalletId = walletId,
-            // The default account, if it's still active and the user can still use it (e.g. a wallet they left).
-            AccountId = user.DefaultAccountId is { } accountId &&
-                        await WalletBooks.VisibleAccounts(db, user.Id).AnyAsync(a => a.Id == accountId && !a.IsArchived, ct)
-                ? accountId
-                : null
+            // The card's account, or the default one if it's still active and the user can still use it (e.g. a wallet they left).
+            AccountId = bankAccount?.Id ??
+                        (user.DefaultAccountId is { } accountId &&
+                         await WalletBooks.VisibleAccounts(db, user.Id).AnyAsync(a => a.Id == accountId && !a.IsArchived, ct)
+                            ? accountId
+                            : null)
         };
 
         db.Transactions.Add(transaction);
@@ -925,7 +1038,7 @@ public sealed class TelegramBotHandler(
     /// between personal and shared.
     /// </summary>
     private async Task<(string Text, object Keyboard)> DescribeRecordedAsync(
-        BotText t, long userId, Transaction transaction, string? category, CancellationToken ct)
+        BotText t, long userId, Transaction transaction, string? category, CancellationToken ct, BankMessage? bank = null)
     {
         await using var scope = serviceProvider.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
@@ -970,7 +1083,46 @@ public sealed class TelegramBotHandler(
             buttons.Add(new { text = t.MoveToWalletButton(target.Name), callback_data = BuildMoveCallback(transaction.Id, target.WalletId) });
         }
 
-        return (text, new { inline_keyboard = new[] { buttons.ToArray() } });
+        var rows = new List<object[]> { buttons.ToArray() };
+
+        // The bank told the balance after it: offer to bring the account in line when it differs.
+        if (bank is { BalanceMinor: { } bankBalance } && transaction.AccountId is { } recordedAccount &&
+            await db.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == recordedAccount, ct) is { } bankAccount &&
+            (bank.BalanceCurrency ?? bankAccount.Currency) == bankAccount.Currency)
+        {
+            var balances = await AccountBalances.ComputeAsync(db, [bankAccount], clock.GetUtcNow().UtcDateTime, ct);
+            if (balances[bankAccount.Id] != bankBalance)
+                rows.Add([new { text = t.ReconcileToBankButton(FormatAmount(bankBalance / 100m), bankAccount.Currency), callback_data = BotAccounts.Balance(bankAccount.Id, bankBalance) }]);
+        }
+
+        return (text, new { inline_keyboard = rows.ToArray() });
+    }
+
+    /// <summary>"⚖️ Balance 12 345 — reconcile": the account takes the balance the bank reported.</summary>
+    private async Task ReconcileToBankAsync(
+        string botToken, BotText t, long chatId, long? messageId, long telegramUserId, long accountId, long balanceMinor, CancellationToken ct)
+    {
+        await using var scope = serviceProvider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+
+        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.TelegramUserId == telegramUserId, ct);
+        var account = user is null
+            ? null
+            : await WalletBooks.VisibleAccounts(db, user.Id).AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId && !a.IsArchived, ct);
+        if (user is null || account is null)
+        {
+            await SendMessageAsync(botToken, chatId, t.AccountUnavailable, null, ct);
+            return;
+        }
+
+        await Capture.ReconcileAsync(db, account, balanceMinor, user.Id, MessageText.For(user.Language).ReconcileNote,
+            clock.GetUtcNow().UtcDateTime, ct);
+        await db.SaveChangesAsync(ct);
+
+        if (messageId is { } id)
+            await CallTelegramAsync(botToken, "editMessageReplyMarkup",
+                new { chat_id = chatId, message_id = id, reply_markup = new { inline_keyboard = Array.Empty<object[]>() } }, ct);
+        await SendMessageAsync(botToken, chatId, t.ReconciledToBank(account.Name, FormatAmount(balanceMinor / 100m), account.Currency), null, ct);
     }
 
     /// <summary>The "→ 👤 Personal" / "→ 👥 Family" button under a recorded entry.</summary>
@@ -1438,6 +1590,32 @@ public sealed class TelegramBotHandler(
         string.IsNullOrWhiteSpace(callbackId)
             ? Task.CompletedTask
             : CallTelegramAsync(botToken, "answerCallbackQuery", new { callback_query_id = callbackId }, ct);
+
+    /// <summary>Sends a text and returns the new message's id (null when Telegram refused).</summary>
+    private async Task<long?> SendTextForIdAsync(string botToken, long chatId, string text, long? replyToMessageId, CancellationToken ct)
+    {
+        try
+        {
+            var http = httpClientFactory.CreateClient();
+            var json = JsonConvert.SerializeObject(new
+            {
+                chat_id = chatId,
+                text,
+                reply_parameters = replyToMessageId is { } id ? new { message_id = id, allow_sending_without_reply = true } : null
+            }, new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore });
+
+            using var content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+            using var response = await http.PostAsync($"https://api.telegram.org/bot{botToken}/sendMessage", content, ct);
+            return response.IsSuccessStatusCode
+                ? JObject.Parse(await response.Content.ReadAsStringAsync(ct))["result"]?["message_id"]?.Value<long>()
+                : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Telegram sendMessage call failed");
+            return null;
+        }
+    }
 
     private async Task CallTelegramAsync(string botToken, string method, object payload, CancellationToken ct)
     {

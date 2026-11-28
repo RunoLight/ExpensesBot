@@ -208,3 +208,18 @@ public class BotAccountsTests
         BotAccounts.TryParsePick("mv:1:2", out _).Should().BeFalse();
     }
 }
+
+public class SpokenNumbersTests
+{
+    [Theory]
+    [InlineData("полторы тысячи кофе", "1500 кофе")]
+    [InlineData("две тысячи триста такси", "2300 такси")]
+    [InlineData("пятьсот рублей метро", "500 рублей метро")]
+    [InlineData("сто двадцать пять тысяч зарплата", "125000 зарплата")]
+    [InlineData("fifteen hundred coffee", "1500 coffee")]
+    [InlineData("a thousand dram lunch", "1000 dram lunch")]
+    [InlineData("1500 кофе", "1500 кофе")]
+    [InlineData("кофе с собой", "кофе с собой")]
+    public void WordsBecomeDigits(string spoken, string expected) =>
+        SpokenNumbers.Normalize(spoken).Should().Be(expected);
+}

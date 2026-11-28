@@ -227,6 +227,12 @@ public sealed class MessageText
         return string.Join("\n", lines);
     }
 
+    public string CapturedFromBank(string amount, string? merchant, string? category, string? account) =>
+        Pick("📩 Recorded from the bank: ", "📩 Записано из банка: ") + amount +
+        (merchant is null ? "" : $" · {merchant}") +
+        (category is null ? Pick(" · no category", " · без категории") : $" · {category}") +
+        (account is null ? "" : $" · 💳 {account}");
+
     public string ReconcileButton => Pick("⚖️ Reconcile", "⚖️ Сверка");
 
     public string BudgetAlert(string categoryName, long spentMinor, long budgetMinor, string currency)

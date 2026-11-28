@@ -116,6 +116,13 @@
             <label for="account-opening">@T.OpeningBalance</label>
             <InputNumber id="account-opening" class="form-control" @bind-Value="accountForm.OpeningBalance" />
 
+            @if (accountForm.Kind == "card")
+            {
+                <label for="account-card">@T.CardLastDigits</label>
+                <InputText id="account-card" class="form-control" inputmode="numeric" maxlength="4" placeholder="1234" @bind-Value="accountForm.CardSuffix" />
+                <p class="muted profile-section__hint">@T.CardLastDigitsHint</p>
+            }
+
             @if (editingId is not null)
             {
                 <label class="wallet-setting">

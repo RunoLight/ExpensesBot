@@ -1104,3 +1104,36 @@ public class AccessTokensTests : BunitContext
         cut.Find(".tokens__config").TextContent.Should().Contain("https://api.example.org/mcp").And.Contain("Bearer eb_xyz9876secret");
     }
 }
+
+public class ImportModalTests : BunitContext
+{
+    [Fact]
+    public void PreviewShowsNewAndDuplicates_ThenImportsTheNewOnes()
+    {
+        JSInterop.Setup<string?>("expensesUtils.readFileContent", _ => true).SetResult("Date;Amount\n28.11.2026;-1500");
+        JSInterop.Setup<bool>("telegramApp.confirm", _ => true).SetResult(true);
+        var sent = new List<StatementImportForm>();
+        var preview = new StatementImportDto(2, 1, 1, 0, 0,
+        [
+            new StatementPreviewRowDto(2, new DateTime(2026, 11, 28), 150000, "RUB", TransactionType.Expense, "Пятёрочка", null, null, "duplicate", null, 7),
+            new StatementPreviewRowDto(3, new DateTime(2026, 11, 28), 70000, "RUB", TransactionType.Expense, "Такси", null, null, "new", null, null)
+        ]);
+
+        var cut = Render<ImportModal>(p => p.Add(x => x.Send, form =>
+        {
+            sent.Add(form);
+            return Task.FromResult(form.Commit ? preview with { Created = 1 } : preview);
+        }));
+
+        cut.Find("input.file-input").Change("");
+        cut.FindAll("button").First(b => b.TextContent.Contains("Check the file")).Click();
+
+        cut.Markup.Should().Contain("Пятёрочка").And.Contain("already recorded");
+        cut.FindAll("button").First(b => b.TextContent.Contains("Import 1")).Click();
+
+        sent.Should().HaveCount(2);
+        sent[1].Commit.Should().BeTrue();
+        sent[1].SkipDuplicates.Should().BeTrue();
+        cut.Markup.Should().Contain("Transactions added");
+    }
+}

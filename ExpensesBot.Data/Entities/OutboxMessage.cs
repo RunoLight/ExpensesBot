@@ -24,6 +24,7 @@ public static class OutboxKind
     public const string FeedbackReply = "feedback-reply";
     public const string ReserveReminder = "reserve-reminder";
     public const string MonthlyReport = "monthly-report";
+    public const string BankMessage = "bank-message";
 }
 
 public sealed class OutboxMessage

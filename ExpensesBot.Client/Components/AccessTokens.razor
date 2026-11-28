@@ -29,6 +29,16 @@
         </EditForm>
     }
 
+    <details class="tokens__sms">
+        <summary>@T.SmsAutomationTitle</summary>
+        <p class="muted profile-section__hint">@T.SmsAutomationHint</p>
+        <pre class="tokens__config">POST @CaptureUrl
+Authorization: Bearer eb_…
+Content-Type: application/json
+
+{ "text": "&lt;SMS&gt;", "reconcileBalance": true }</pre>
+    </details>
+
     @foreach (var token in Items)
     {
         <div class="wallet-member" @key="token.Id">
@@ -50,6 +60,8 @@
     [Parameter] public EventCallback<long> OnRevoke { get; set; }
 
     [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    private string CaptureUrl => McpUrl.EndsWith("/mcp", StringComparison.Ordinal) ? McpUrl[..^4] + "/api/v1/capture/bank-message" : McpUrl;
 
     private bool showForm;
     private string name = "";

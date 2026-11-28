@@ -56,6 +56,9 @@ public sealed class AccountService(ExpensesDbContext db, ExchangeRateProvider ex
         if (!await WalletBooks.CanUseAsync(db, userId, request.WalletId, ct))
             return Error.NotFound();
 
+        if (ValidateCardSuffix(request.CardSuffix, out var cardSuffix) is { } cardError)
+            return cardError;
+
         var account = new Account
         {
             UserId = userId,
@@ -64,6 +67,7 @@ public sealed class AccountService(ExpensesDbContext db, ExchangeRateProvider ex
             Kind = kind,
             Currency = currency,
             OpeningBalanceMinor = request.OpeningBalanceMinor,
+            CardSuffix = cardSuffix,
             CreatedAtUtc = clock.GetUtcNow().UtcDateTime
         };
 
@@ -85,10 +89,14 @@ public sealed class AccountService(ExpensesDbContext db, ExchangeRateProvider ex
         if (!TryParseKind(request.Kind, out var kind))
             return Error.Validation(t => t.UnknownAccountKind);
 
+        if (ValidateCardSuffix(request.CardSuffix, out var cardSuffix) is { } cardError)
+            return cardError;
+
         account.Name = name;
         account.Kind = kind;
         account.OpeningBalanceMinor = request.OpeningBalanceMinor;
         account.IsArchived = request.IsArchived;
+        account.CardSuffix = cardSuffix;
         await db.SaveChangesAsync(ct);
 
         return await ResponseAsync(userId, account, ct);
@@ -263,7 +271,16 @@ public sealed class AccountService(ExpensesDbContext db, ExchangeRateProvider ex
 
     private static AccountResponse ToResponse(Account account, long balance, long displayBalance) =>
         new(account.Id, account.Name, account.Kind.ToString().ToLowerInvariant(), account.Currency,
-            account.OpeningBalanceMinor, balance, displayBalance, account.IsArchived, account.WalletId);
+            account.OpeningBalanceMinor, balance, displayBalance, account.IsArchived, account.WalletId, account.CardSuffix);
+
+    /// <summary>Four digits, or nothing.</summary>
+    private static Error? ValidateCardSuffix(string? input, out string? suffix)
+    {
+        suffix = string.IsNullOrWhiteSpace(input) ? null : input.Trim().TrimStart('*');
+        return suffix is null || (suffix.Length == 4 && suffix.All(char.IsAsciiDigit))
+            ? null
+            : Error.Validation(t => t.CardSuffixInvalid);
+    }
 
     private static TransferResponse ToResponse(Transfer t) =>
         new(t.Id, t.FromAccountId, t.ToAccountId, t.FromAmountMinor, t.ToAmountMinor, t.Note, t.OccurredAtUtc);

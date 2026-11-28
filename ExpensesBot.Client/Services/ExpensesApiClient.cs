@@ -98,24 +98,26 @@ public sealed class ExpensesApiClient(HttpClient http)
         await GetAsync<AccountsDto>($"api/v1/accounts?currency={Uri.EscapeDataString(currency)}", ct) ?? AccountsDto.Empty(currency);
 
     public Task<AccountDto> CreateAccountAsync(string name, string kind, string currency, long openingBalanceMinor, long? walletId,
-        CancellationToken ct = default) =>
+        CancellationToken ct = default, string? cardSuffix = null) =>
         SendAsync<AccountDto>(HttpMethod.Post, "api/v1/accounts", new
         {
             Name = name,
             Kind = kind,
             Currency = currency,
             OpeningBalanceMinor = openingBalanceMinor,
-            WalletId = walletId
+            WalletId = walletId,
+            CardSuffix = cardSuffix
         }, ct);
 
     public Task<AccountDto> UpdateAccountAsync(long id, string name, string kind, long openingBalanceMinor, bool isArchived,
-        CancellationToken ct = default) =>
+        CancellationToken ct = default, string? cardSuffix = null) =>
         SendAsync<AccountDto>(HttpMethod.Put, $"api/v1/accounts/{id}", new
         {
             Name = name,
             Kind = kind,
             OpeningBalanceMinor = openingBalanceMinor,
-            IsArchived = isArchived
+            IsArchived = isArchived,
+            CardSuffix = cardSuffix ?? ""
         }, ct);
 
     public Task DeleteMoneyAccountAsync(long id, CancellationToken ct = default) =>
@@ -264,6 +266,10 @@ public sealed class ExpensesApiClient(HttpClient http)
 
     public Task DeleteApiTokenAsync(long id, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Delete, $"api/v1/profile/tokens/{id}", null, ct);
+
+    /// <summary>A bank statement: a preview of new rows and duplicates, or (commit) the import.</summary>
+    public Task<StatementImportDto> ImportStatementAsync(StatementImportForm form, CancellationToken ct = default) =>
+        SendAsync<StatementImportDto>(HttpMethod.Post, "api/v1/import/statement", form, ct);
 
     // Reports
 

@@ -53,6 +53,8 @@ builder.Services.AddScoped<CapitalService>();
 builder.Services.AddScoped<ReconciliationService>();
 builder.Services.AddScoped<ReportService>();
 builder.Services.AddScoped<ApiTokenService>();
+builder.Services.AddScoped<CaptureService>();
+builder.Services.AddScoped<ImportService>();
 builder.Services.AddSingleton<ActivityTracker>();
 
 // MCP: the same services as tools for an assistant acting as the user, at /mcp
@@ -148,6 +150,7 @@ api.MapAccountsEndpoints();
 api.MapCapitalEndpoints();
 api.MapReportsEndpoints();
 api.MapTokensEndpoints();
+api.MapCaptureEndpoints();
 
 app.MapMcp("/mcp").RequireAuthorization();
 

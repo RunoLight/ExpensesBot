@@ -1,0 +1,86 @@
+using ExpensesBot.Api.Common;
+using ExpensesBot.Api.Contracts.Capture;
+using ExpensesBot.Api.Contracts.Transactions;
+using ExpensesBot.Data;
+using ExpensesBot.Data.Entities;
+using Microsoft.EntityFrameworkCore;
+using ContractTransactionType = ExpensesBot.Api.Contracts.Transactions.TransactionType;
+using TransactionType = ExpensesBot.Data.Entities.TransactionType;
+
+namespace ExpensesBot.Api.Application;
+
+/// <summary>
+/// Entries straight from a bank's SMS or push, sent by a phone automation (an iOS Shortcut on
+/// "message received", MacroDroid or Tasker on Android) with a personal access token. Nobody
+/// confirms them, so what can be decided is decided from history — the card's account, the
+/// category this merchant had last time — and a likely duplicate is not recorded.
+/// </summary>
+public sealed class CaptureService(ExpensesDbContext db, TimeProvider clock)
+{
+    public async Task<Result<CaptureResponse>> CaptureAsync(long userId, CaptureBankMessageRequest request, CancellationToken ct)
+    {
+        if (!BankMessageParser.TryParse(request.Text, out var bank))
+            return new CaptureResponse("not_understood", null, null, null);
+
+        var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == userId, ct);
+        var account = await Capture.AccountForCardAsync(db, userId, bank.CardSuffix, ct);
+        var parsed = new ParsedBankMessage(bank.AmountMinor, bank.Currency, (ContractTransactionType)bank.Type, bank.Merchant,
+            bank.CardSuffix, bank.BalanceMinor, bank.OccurredAt, bank.Bank, account?.Id);
+
+        if (!Currencies.TryNormalize(bank.Currency ?? account?.Currency ?? user.EntryCurrency, out var currency))
+            return Error.Validation(t => t.UnsupportedCurrency);
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        var walletId = account is not null ? account.WalletId : await DefaultWallet.ResolveAsync(db, userId, WalletChoice.Default, ct);
+        var occurredAt = Capture.OccurredAt(bank, now);
+
+        if (!request.RecordDuplicate &&
+            await Capture.FindDuplicateAsync(db, userId, walletId, bank.AmountMinor, currency, bank.Type, occurredAt, ct) is { } duplicate)
+            return new CaptureResponse("duplicate", null, duplicate.Id, parsed);
+
+        var categoryId = await Capture.RememberedCategoryAsync(db, userId, walletId, bank.Merchant, bank.Type, ct);
+        var category = categoryId is { } id ? await db.Categories.AsNoTracking().FirstAsync(c => c.Id == id, ct) : null;
+        var texts = MessageText.For(user.Language);
+
+        var transaction = new Transaction
+        {
+            UserId = userId,
+            WalletId = walletId,
+            AccountId = account?.Id,
+            CategoryId = categoryId,
+            AmountMinor = bank.AmountMinor,
+            Currency = currency,
+            Type = bank.Type,
+            Note = bank.Merchant ?? texts.AutoNote(null, bank.Type),
+            OccurredAtUtc = occurredAt,
+            CreatedAtUtc = now,
+            Source = TransactionSource.BankMessage
+        };
+        db.Transactions.Add(transaction);
+        await WalletNotifications.QueueTransactionAsync(db, transaction, category?.Name, now, ct);
+        await db.SaveChangesAsync(ct);
+
+        var reconciled = false;
+        if (request.ReconcileBalance && account is not null && bank.BalanceMinor is { } balance &&
+            (bank.BalanceCurrency ?? account.Currency) == account.Currency)
+        {
+            reconciled = await Capture.ReconcileAsync(db, account, balance, userId, texts.ReconcileNote, now, ct) is not null;
+        }
+
+        if (request.Notify)
+        {
+            db.OutboxMessages.Add(OutboxMessage.Create(userId, OutboxKind.BankMessage,
+                texts.CapturedFromBank($"{Money(transaction.AmountMinor)} {currency}", bank.Merchant,
+                    category is null ? null : $"{category.Icon} {category.Name}", account?.Name), now));
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        return new CaptureResponse("created", new TransactionResponse(
+            transaction.Id, transaction.AmountMinor, transaction.Currency, transaction.CategoryId, category?.Name,
+            transaction.OccurredAtUtc, transaction.CreatedAtUtc, transaction.Note, (ContractTransactionType)transaction.Type, [],
+            transaction.WalletId, AuthorId: userId, AccountId: transaction.AccountId), null, parsed, reconciled);
+    }
+
+    private static string Money(long minor) => (minor / 100m).ToString("#,0.##", System.Globalization.CultureInfo.InvariantCulture);
+}

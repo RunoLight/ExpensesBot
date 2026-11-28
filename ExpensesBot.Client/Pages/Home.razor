@@ -218,7 +218,11 @@
             break;
 
         case Dialog.Import:
-            <ImportModal Categories="categories.InBook(null)" OnClose="CloseDialog" OnImported="ReloadTransactionDataAsync" />
+            <ImportModal Accounts="UsableAccounts.Where(a => a.WalletId == viewWalletId).ToList()"
+                         WalletId="viewWalletId"
+                         Send="form => Api.ImportStatementAsync(form)"
+                         OnClose="CloseDialog"
+                         OnImported="ReloadTransactionDataAsync" />
             break;
 
         case Dialog.Reconcile:
@@ -681,7 +685,8 @@
     private Task<bool> CreateMoneyAccountAsync(AccountForm form) =>
         RunAsync(async () =>
         {
-            await Api.CreateAccountAsync(form.Name, form.Kind, form.Currency, Money.ToMinor(form.OpeningBalance), viewWalletId);
+            await Api.CreateAccountAsync(form.Name, form.Kind, form.Currency, Money.ToMinor(form.OpeningBalance), viewWalletId,
+                cardSuffix: form.CardSuffix);
             await ReloadAccountsAsync();
         }, T.ErrorAccounts);
 
@@ -689,7 +694,7 @@
         RunAsync(async () =>
         {
             await Api.UpdateAccountAsync(update.AccountId, update.Form.Name, update.Form.Kind,
-                Money.ToMinor(update.Form.OpeningBalance), archived);
+                Money.ToMinor(update.Form.OpeningBalance), archived, cardSuffix: update.Form.CardSuffix);
             await ReloadAccountsAsync();
         }, T.ErrorAccounts);
 

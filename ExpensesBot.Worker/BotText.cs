@@ -1,3 +1,4 @@
+using System.Globalization;
 using ExpensesBot.Data;
 using ExpensesBot.Data.Entities;
 
@@ -215,6 +216,34 @@ public sealed class BotText
     public string DefaultWalletPrompt(string current) => Pick(
         $"Where should new entries go? Now: {current}.\n\nFor one entry, start or end the message with “personal” or “shared”: «personal 500 coffee».",
         $"Куда записывать новые операции? Сейчас: {current}.\n\nДля одной записи начните или закончите сообщение словом «лично» или «общее»: «лично 500 кофе».");
+
+    // Voice
+
+    public string VoiceOff => Pick("Voice messages aren't set up in this bot yet: write it as text, “1500 coffee”.",
+        "Голосовые в этом боте пока не настроены: напишите текстом, «1500 кофе».");
+    public string VoiceTooLong(int seconds) => Pick($"Keep it under {seconds} seconds: “fifteen hundred, coffee”.",
+        $"Уложитесь в {seconds} секунд: «полторы тысячи, кофе».");
+    public string VoiceNotUnderstood(string? heard) => heard is null
+        ? Pick("Couldn't make out the voice message. Try again or write it as text.", "Не удалось разобрать голосовое. Попробуйте ещё раз или напишите текстом.")
+        : Pick($"Heard “{heard}”, but no amount in it. Say the number first: “1500 coffee”.",
+            $"Услышал «{heard}», но суммы там нет. Скажите сначала число: «1500 кофе».");
+
+    // Bank messages
+
+    public string FromBank(string? bank, string? account, DateTime? at) =>
+        "📩 " + Pick("From the bank", "Из банка") + (bank is null ? "" : $" {bank}") +
+        (account is null ? "" : $" · 💳 {account}") +
+        (at is { } when ? $" · {when.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture)}" : "");
+    public string PossibleDuplicate(DateTime at, string? note) => Pick(
+        $"⚠️ Looks already recorded: {at.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture)}{(note is null ? "" : $" · {note}")}. Record it only if it's another operation.",
+        $"⚠️ Похоже, уже записано: {at.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture)}{(note is null ? "" : $" · {note}")}. Записывайте, только если это другая операция.");
+    public string BankCurrencyUnsupported(string currency, string supported) => Pick(
+        $"The bank's message is in {currency}; the bot records {supported}. Write the amount in one of them: “1500 AMD coffee”.",
+        $"Сообщение банка в {currency}, а бот записывает в {supported}. Напишите сумму в одной из них: «1500 AMD кофе».");
+    public string ReconcileToBankButton(string balance, string currency) => Pick($"⚖️ Bank says {balance} {currency} — set it", $"⚖️ Банк: {balance} {currency} — сверить");
+    public string ReconciledToBank(string account, string balance, string currency) => Pick(
+        $"⚖️ {account} now shows {balance} {currency}, as the bank does. The difference is a correction.",
+        $"⚖️ На «{account}» теперь {balance} {currency}, как в банке. Разница записана корректировкой.");
 
     // Accounts and reserves in the bot
 

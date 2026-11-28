@@ -41,6 +41,9 @@ public sealed class Account
 
     public bool IsArchived { get; set; }
 
+    /// <summary>The card's last four digits, so a bank's message about "*1234" lands on this account.</summary>
+    public string? CardSuffix { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
 }
 

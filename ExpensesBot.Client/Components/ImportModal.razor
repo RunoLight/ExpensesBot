@@ -1,37 +1,74 @@
-@using System.Globalization
-@using System.Text
-
+@* Importing a bank statement or the app's own export: a preview of what is new, what is already recorded and what can't be read, then the import. *@
 <Modal Title="@T.ImportTitle" Wide="true" OnClose="CloseAsync">
     <ChildContent>
         @switch (status)
         {
             case ImportStatus.Idle:
-                <p>@T.ImportIntro</p>
-                <pre class="code-block">@T.SampleCsv</pre>
+                <p>@T.StatementIntro</p>
                 <ul class="rules-list">
-                    <li><strong>@T.ImportDateRule</strong> — <code>yyyy-MM-dd HH:mm</code> @T.ImportDateFormat <code>dd.MM.yyyy</code></li>
-                    <li><strong>@T.ImportTypeRule</strong> — @T.ImportTypeValues</li>
-                    <li><strong>@T.Category</strong> — @T.ImportCategoryValues</li>
-                    <li><strong>@T.Amount</strong> — @T.ImportAmountValues</li>
-                    <li><strong>@T.Currency</strong> — @string.Join(", ", Money.Currencies)</li>
-                    <li><strong>@T.Note</strong> — @T.ImportNoteValues</li>
+                    <li>@T.StatementColumns</li>
+                    <li>@T.StatementDuplicates</li>
+                    <li>@T.StatementOwnExport</li>
                 </ul>
-                <input @ref="fileInput" class="file-input" type="file" accept=".csv,text/csv" @onchange="() => hasFile = true" />
+
+                @if (Accounts.Count > 0)
+                {
+                    <label for="import-account">@T.StatementAccount</label>
+                    <select id="import-account" class="form-control" value="@(accountId?.ToString() ?? "")"
+                            @onchange="e => accountId = long.TryParse(e.Value?.ToString(), out var id) ? id : null">
+                        <option value="">@T.NoAccount</option>
+                        @foreach (var account in Accounts)
+                        {
+                            <option value="@account.Id">@account.Icon @account.Name (@account.Currency)</option>
+                        }
+                    </select>
+                }
+
+                <input @ref="fileInput" class="file-input" type="file" accept=".csv,text/csv,text/plain" @onchange="() => hasFile = true" />
                 break;
 
-            case ImportStatus.Importing:
-                <p>@T.Importing</p>
-                <ProgressBar Value="processedCount" Max="Math.Max(totalCount, 1)" />
-                <p class="muted">@T.RowsProgress(processedCount, totalCount)</p>
+            case ImportStatus.Reading or ImportStatus.Importing:
+                <p>@(status == ImportStatus.Reading ? T.Loading : T.Importing)</p>
+                break;
+
+            case ImportStatus.Preview when preview is { } p:
+                <div class="capital__parts">
+                    <div><span class="muted">@T.StatementNew</span><strong>@p.New</strong></div>
+                    <div><span class="muted">@T.StatementAlready</span><strong>@p.Duplicates</strong></div>
+                    <div><span class="muted">@T.StatementUnreadableRows</span><strong>@p.Errors</strong></div>
+                </div>
+                @if (p.Duplicates > 0)
+                {
+                    <label class="wallet-setting">
+                        <input type="checkbox" @bind="skipDuplicates" /> @T.SkipDuplicates
+                    </label>
+                }
+                <div class="capital__schedule">
+                    <table>
+                        <thead><tr><th>@T.DateLabel</th><th>@T.Amount</th><th>@T.Note</th><th>@T.Category</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach (var row in p.Rows)
+                            {
+                                <tr class="@($"import-row--{row.Status}")">
+                                    <td>@(row.Status == "error" && row.Error == "date" ? "—" : T.Date(row.OccurredAtUtc))</td>
+                                    <td>@(row.Type == TransactionType.Income ? "+" : "−")@Money.Format(row.AmountMinor) @row.Currency</td>
+                                    <td>@row.Description</td>
+                                    <td>@row.CategoryName</td>
+                                    <td>@StatusLabel(row)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    @if (p.Total > p.Rows.Count)
+                    {
+                        <p class="muted">@T.AndMoreRows(p.Total - p.Rows.Count)</p>
+                    }
+                </div>
                 break;
 
             case ImportStatus.Completed:
                 <div class="result-box result-box--success">
                     <p>@T.ImportedCount <strong>@createdCount</strong></p>
-                    @if (errorCount > 0)
-                    {
-                        <p>@T.SkippedCount <strong>@errorCount</strong></p>
-                    }
                 </div>
                 break;
 
@@ -45,51 +82,58 @@
     <Actions>
         @if (status == ImportStatus.Idle)
         {
-            <button type="button" class="btn btn--primary" disabled="@(!hasFile)" @onclick="ConfirmAndImportAsync">@T.Upload</button>
+            <button type="button" class="btn btn--primary" disabled="@(!hasFile)" @onclick="PreviewAsync">@T.StatementCheck</button>
         }
-        <button type="button" class="btn btn--secondary" disabled="@(status == ImportStatus.Importing)" @onclick="CloseAsync">
+        else if (status == ImportStatus.Preview && preview is { } p)
+        {
+            var count = p.New + (skipDuplicates ? 0 : p.Duplicates);
+            <button type="button" class="btn btn--primary" disabled="@(count == 0)" @onclick="CommitAsync">@T.ImportRows(count)</button>
+        }
+        <button type="button" class="btn btn--secondary" disabled="@(status is ImportStatus.Importing or ImportStatus.Reading)" @onclick="CloseAsync">
             @(status == ImportStatus.Completed ? T.Done : T.Close)
         </button>
     </Actions>
 </Modal>
 
 @code {
-    private const int BatchSize = 50;
-
     [CascadingParameter] public UiText T { get; set; } = UiText.En;
 
-    private static readonly string[] DateFormats =
-        ["yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd", "dd.MM.yyyy HH:mm", "dd.MM.yyyy"];
+    /// <summary>Accounts a statement can be of: its rows are recorded to the one chosen.</summary>
+    [Parameter] public List<AccountDto> Accounts { get; set; } = [];
 
-    [Parameter] public List<CategoryDto> Categories { get; set; } = [];
+    /// <summary>The book to import into when no account is chosen.</summary>
+    [Parameter] public long? WalletId { get; set; }
+
+    /// <summary>Sends the statement: preview (commit false) or import (commit true).</summary>
+    [Parameter] public Func<StatementImportForm, Task<StatementImportDto>>? Send { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
 
     /// <summary>Raised once when the modal closes after at least one row was imported.</summary>
     [Parameter] public EventCallback OnImported { get; set; }
 
-    [Inject] private ExpensesApiClient Api { get; set; } = null!;
     [Inject] private IJSRuntime JS { get; set; } = null!;
 
-    private enum ImportStatus { Idle, Importing, Completed, Failed }
+    private enum ImportStatus { Idle, Reading, Preview, Importing, Completed, Failed }
 
     private ElementReference fileInput;
     private bool hasFile;
     private ImportStatus status = ImportStatus.Idle;
-    private int processedCount;
-    private int totalCount;
+    private long? accountId;
+    private bool skipDuplicates = true;
+    private string? content;
+    private StatementImportDto? preview;
     private int createdCount;
-    private int errorCount;
     private string? errorMessage;
 
-    private async Task ConfirmAndImportAsync()
+    private string StatusLabel(StatementPreviewRowDto row) => row.Status switch
     {
-        if (await JS.ConfirmAsync(T.ConfirmImport))
-            await ImportAsync();
-    }
+        "new" => "✅",
+        "duplicate" => "⚠️ " + T.StatementAlreadyShort,
+        _ => "❌ " + T.StatementRowError(row.Error)
+    };
 
-    private async Task ImportAsync()
+    private async Task PreviewAsync()
     {
-        string? content;
         try
         {
             content = await JS.InvokeAsync<string?>("expensesUtils.readFileContent", fileInput);
@@ -100,60 +144,45 @@
             return;
         }
 
-        var lines = (content ?? "").Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Skip(1).ToList();
-        if (lines.Count == 0)
+        if (string.IsNullOrWhiteSpace(content))
         {
             Fail(T.NoRows);
             return;
         }
 
-        status = ImportStatus.Importing;
-        totalCount = lines.Count;
-        processedCount = createdCount = errorCount = 0;
-
-        var categoryIds = Categories
-            .GroupBy(c => c.Name.Trim(), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
-
-        var batch = new List<BulkTransactionRequest>(BatchSize);
-        foreach (var line in lines)
-        {
-            if (TryParseRow(ParseCsvLine(line), categoryIds) is { } request)
-                batch.Add(request);
-            else
-                errorCount++;
-
-            processedCount++;
-
-            if (batch.Count == BatchSize)
-                await SendBatchAsync(batch);
-        }
-
-        if (batch.Count > 0)
-            await SendBatchAsync(batch);
-
-        if (createdCount > 0)
-            status = ImportStatus.Completed;
-        else
-            Fail(T.NothingImported);
+        status = ImportStatus.Reading;
+        preview = await SendAsync(commit: false);
+        if (preview is not null)
+            status = ImportStatus.Preview;
     }
 
-    private async Task SendBatchAsync(List<BulkTransactionRequest> batch)
+    private async Task CommitAsync()
     {
+        if (!await JS.ConfirmAsync(T.ConfirmImport))
+            return;
+
+        status = ImportStatus.Importing;
+        if (await SendAsync(commit: true) is { } result)
+        {
+            createdCount = result.Created;
+            status = ImportStatus.Completed;
+        }
+    }
+
+    private async Task<StatementImportDto?> SendAsync(bool commit)
+    {
+        if (Send is null)
+            return null;
+
         try
         {
-            var result = await Api.BulkCreateTransactionsAsync(batch);
-            createdCount += result.Created.Count;
-            errorCount += result.Errors.Count;
+            return await Send(new StatementImportForm(content!, accountId, accountId is null ? WalletId : null, commit, skipDuplicates));
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // A failed batch is reported as skipped rows; the rest of the file still imports.
-            errorCount += batch.Count;
+            Fail(ex.Message);
+            return null;
         }
-
-        batch.Clear();
-        StateHasChanged();
     }
 
     private async Task CloseAsync()
@@ -168,84 +197,5 @@
     {
         errorMessage = message;
         status = ImportStatus.Failed;
-    }
-
-    /// <summary>Columns, as written by the export: date (UTC), type, category, amount, currency, note.</summary>
-    private static BulkTransactionRequest? TryParseRow(List<string> fields, Dictionary<string, long> categoryIds)
-    {
-        if (fields.Count < 5)
-            return null;
-
-        if (!DateTime.TryParseExact(fields[0], DateFormats, CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var occurredAtUtc))
-            return null;
-
-        var type = fields[1].ToLowerInvariant() switch
-        {
-            "доход" or "income" => TransactionType.Income,
-            "расход" or "expense" => TransactionType.Expense,
-            _ => (TransactionType?)null
-        };
-
-        if (type is null ||
-            !decimal.TryParse(fields[3], NumberStyles.Number, CultureInfo.InvariantCulture, out var amount) ||
-            amount <= 0)
-            return null;
-
-        var currency = fields[4].ToUpperInvariant();
-        if (!Money.Currencies.Contains(currency))
-            return null;
-
-        long? categoryId = categoryIds.TryGetValue(Unprotect(fields[2]), out var id) ? id : null;
-        var note = fields.Count > 5 && fields[5].Length > 0 ? Unprotect(fields[5]) : null;
-
-        return new BulkTransactionRequest(
-            decimal.ToInt64(decimal.Round(amount * 100m, 0, MidpointRounding.AwayFromZero)),
-            currency,
-            categoryId,
-            DateTime.SpecifyKind(occurredAtUtc, DateTimeKind.Utc),
-            note,
-            type.Value);
-    }
-
-    /// <summary>Reverses the export's formula-injection guard: "'=x" → "=x".</summary>
-    private static string Unprotect(string value) =>
-        value.Length > 1 && value[0] == '\'' && value[1] is '=' or '+' or '-' or '@' ? value[1..] : value;
-
-    /// <summary>Splits one CSV line, honouring quotes and "" escapes.</summary>
-    private static List<string> ParseCsvLine(string line)
-    {
-        var fields = new List<string>();
-        var current = new StringBuilder();
-        var inQuotes = false;
-
-        for (var i = 0; i < line.Length; i++)
-        {
-            var c = line[i];
-            if (c == '"')
-            {
-                if (inQuotes && i + 1 < line.Length && line[i + 1] == '"')
-                {
-                    current.Append('"');
-                    i++;
-                }
-                else
-                {
-                    inQuotes = !inQuotes;
-                }
-            }
-            else if (c == ',' && !inQuotes)
-            {
-                fields.Add(current.ToString().Trim());
-                current.Clear();
-            }
-            else
-            {
-                current.Append(c);
-            }
-        }
-
-        fields.Add(current.ToString().Trim());
-        return fields;
     }
 }

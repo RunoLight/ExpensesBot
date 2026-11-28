@@ -13,7 +13,8 @@ public sealed record AccountDto(
     long BalanceMinor,
     long DisplayBalanceMinor,
     bool IsArchived,
-    long? WalletId)
+    long? WalletId,
+    string? CardSuffix = null)
 {
     public string Icon => Kind switch
     {
@@ -51,12 +52,16 @@ public sealed class AccountForm
     public string Currency { get; set; } = "AMD";
     public double OpeningBalance { get; set; }
 
+    /// <summary>The card's last four digits: bank messages about "*1234" go to this account.</summary>
+    public string? CardSuffix { get; set; }
+
     public static AccountForm From(AccountDto account) => new()
     {
         Name = account.Name,
         Kind = account.Kind,
         Currency = account.Currency,
-        OpeningBalance = account.OpeningBalanceMinor / 100.0
+        OpeningBalance = account.OpeningBalanceMinor / 100.0,
+        CardSuffix = account.CardSuffix
     };
 }
 

@@ -555,6 +555,10 @@ public sealed class UiText
     public string McpIntro => Pick(
         "Connect Claude or another MCP client: it can read and change everything here as you — transactions, accounts, capital, plans, reports, reconciliation. Make a token for each program and revoke it when you no longer need it.",
         "Подключите Claude или другой MCP-клиент: он сможет читать и менять всё здесь от вашего имени — операции, счета, капитал, планы, отчёты, сверку. Сделайте отдельный токен для каждой программы и отзовите, когда он больше не нужен.");
+    public string SmsAutomationTitle => Pick("Record bank SMS automatically", "Записывать SMS банка автоматически");
+    public string SmsAutomationHint => Pick(
+        "On iPhone: a Shortcuts automation “When I get a message from the bank” → “Get contents of URL” with this request. On Android: MacroDroid or Tasker, “SMS received” → HTTP request. The entry goes to the account with the card's last digits, a duplicate is skipped, and the bot tells you what was recorded. Or just forward the SMS to the bot.",
+        "На iPhone: автоматизация в «Командах» «Когда получаю сообщение от банка» → «Получить содержимое URL» с этим запросом. На Android: MacroDroid или Tasker, «Получено SMS» → HTTP-запрос. Запись попадёт на счёт с последними цифрами карты, дубль пропустится, а бот напишет, что записано. Или просто перешлите SMS боту.");
     public string McpServerUrl => Pick("MCP server address", "Адрес MCP-сервера");
     public string TokenName => Pick("What it is for", "Для чего");
     public string Create => Pick("Create", "Создать");
@@ -565,6 +569,9 @@ public sealed class UiText
     public string ConfirmRevokeToken(string name) => Pick($"Revoke “{name}”? Programs using it lose access at once.",
         $"Отозвать «{name}»? Программы с ним сразу потеряют доступ.");
     public string ErrorTokens => Pick("Couldn't change access tokens", "Не удалось изменить токены доступа");
+    public string CardLastDigits => Pick("Card's last 4 digits (optional)", "Последние 4 цифры карты (необязательно)");
+    public string CardLastDigitsHint => Pick("Bank messages about this card, forwarded to the bot, are recorded to this account.",
+        "Сообщения банка об этой карте, пересланные боту, запишутся на этот счёт.");
     public string ErrorLoadAccounts => Pick("Couldn't load the account's balances", "Не удалось загрузить остатки счёта");
     public string BalanceHistory => Pick("Balance over time", "Остаток по дням");
     public string BalanceOnDate => Pick("Balance at the end of", "Остаток на конец дня");
@@ -755,7 +762,31 @@ public sealed class UiText
 
     // Import
 
-    public string ImportTitle => Pick("📥 Import CSV", "📥 Импорт CSV");
+    public string ImportTitle => Pick("📥 Import a statement", "📥 Импорт выписки");
+    public string StatementIntro => Pick("Upload a bank statement in CSV — or a file exported from here.", "Загрузите выписку банка в CSV — или файл, выгруженный отсюда.");
+    public string StatementColumns => Pick(
+        "Columns are recognised by the header: a date, an amount (minus is spending) or debit and credit, and optionally currency, description, category, status.",
+        "Столбцы узнаются по заголовку: дата, сумма (минус — расход) или списание и зачисление, по желанию валюта, описание, категория, статус.");
+    public string StatementDuplicates => Pick(
+        "Operations already recorded (the same amount around the same time) are found and skipped; categories come from how you categorised the same description before.",
+        "Уже записанные операции (та же сумма примерно в то же время) находятся и пропускаются; категории берутся из того, как вы раньше разносили то же описание.");
+    public string StatementOwnExport => Pick("Windows-1251 and UTF-8 files both work; failed operations are left out.", "Подходят файлы и в UTF-8, и в Windows-1251; неуспешные операции пропускаются.");
+    public string StatementAccount => Pick("The statement's account", "Счёт выписки");
+    public string StatementCheck => Pick("Check the file", "Проверить файл");
+    public string StatementNew => Pick("New", "Новые");
+    public string StatementAlready => Pick("Already recorded", "Уже записаны");
+    public string StatementAlreadyShort => Pick("already recorded", "уже есть");
+    public string StatementUnreadableRows => Pick("Unreadable", "Не прочитаны");
+    public string StatementRowError(string? error) => error switch
+    {
+        "date" => Pick("no date", "нет даты"),
+        "amount" => Pick("no amount", "нет суммы"),
+        "currency" => Pick("currency", "валюта"),
+        _ => Pick("error", "ошибка")
+    };
+    public string SkipDuplicates => Pick("Skip the ones already recorded", "Пропустить уже записанные");
+    public string ImportRows(int count) => Pick($"Import {count}", $"Импортировать: {count}");
+    public string AndMoreRows(int count) => Pick($"…and {count} more", $"…и ещё {count}");
     public string ImportIntro => Pick("Upload a CSV file in the same format as the export:", "Загрузите CSV-файл в том же формате, что и при экспорте:");
     public string ImportDateRule => Pick("Date", "Дата");
     public string ImportDateFormat => Pick("(UTC) or", "(UTC) или");

@@ -18,6 +18,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<BotRateLimiter>();
 builder.Services.AddSingleton<TelegramSender>();
 builder.Services.AddSingleton<TelegramBotHandler>();
+builder.Services.AddSingleton<SpeechToText>();
 builder.Services.AddSingleton<ExchangeRateService>();
 builder.Services.AddSingleton<FeedbackForwarder>();
 builder.Services.AddSingleton<ActivityTracker>();

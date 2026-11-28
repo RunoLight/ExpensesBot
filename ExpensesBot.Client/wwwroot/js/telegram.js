@@ -86,12 +86,18 @@ window.expensesUtils = {
             }
             const reader = new FileReader();
             reader.onload = function (e) {
-                resolve(e.target.result);
+                // Russian banks often export statements in Windows-1251: UTF-8 first, then that.
+                const bytes = new Uint8Array(e.target.result);
+                try {
+                    resolve(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+                } catch {
+                    resolve(new TextDecoder("windows-1251").decode(bytes));
+                }
             };
             reader.onerror = function () {
                 reject(new Error("Error reading file"));
             };
-            reader.readAsText(files[0], "utf-8");
+            reader.readAsArrayBuffer(files[0]);
         });
     },
 

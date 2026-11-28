@@ -10,6 +10,7 @@ using ExpensesBot.Api.Contracts.RecurringTransactions;
 using ExpensesBot.Api.Contracts.Reserves;
 using ExpensesBot.Api.Contracts.Transactions;
 using ExpensesBot.Api.Contracts.Accounts;
+using ExpensesBot.Api.Contracts.Capture;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 
@@ -84,6 +85,15 @@ public static class FinanceTools
             Minor(amount), currency, categoryId, date?.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc), note, ParseType(type),
             WalletId: walletId, AccountId: accountId), ct));
     }
+
+    [McpServerTool(Name = "record_bank_message", Title = "Record a bank's SMS or push")]
+    [Description("Reads a bank's notification (Sber, T-Bank, Ameriabank, ACBA, …) and records it: the account from the card's digits, the category this merchant had before. A likely duplicate is not recorded unless recordDuplicate is true.")]
+    public static async Task<CaptureResponse> RecordBankMessage(
+        IHttpContextAccessor http, CaptureService capture, string text,
+        bool recordDuplicate = false,
+        [Description("Set the card's account to the balance the message reports.")] bool reconcileBalance = false,
+        CancellationToken ct = default) =>
+        Unwrap(http, await capture.CaptureAsync(UserId(http), new CaptureBankMessageRequest(text, recordDuplicate, reconcileBalance, Notify: false), ct));
 
     [McpServerTool(Name = "update_transaction", Title = "Change a transaction")]
     [Description("Changes the amount, currency, category, note, type or date of a transaction.")]
