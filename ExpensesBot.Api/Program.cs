@@ -68,6 +68,9 @@ builder.Services
 // /health reports the database and the Telegram Bot API; see MapDefaultEndpoints.
 builder.Services.AddHttpClient(TelegramHealthCheck.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(5));
 builder.Services.AddSingleton<TelegramHealthCheck>();
+
+// Prices of securities held by ticker, from the Moscow Exchange.
+builder.Services.AddHttpClient(MoexIss.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddHealthChecks()
     .AddDbContextCheck<ExpensesDbContext>("database")
     .AddCheck<TelegramHealthCheck>("telegram");

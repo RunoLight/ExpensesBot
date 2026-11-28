@@ -27,6 +27,7 @@ public sealed record NetWorthPoint(DateOnly Month, long AccountsMinor, long Asse
 /// <param name="ValueMinor">The latest valuation, in the asset's currency.</param>
 /// <param name="ValueDate">The day of the latest valuation.</param>
 /// <param name="ChangeMinor">Since the valuation before it; null with only one.</param>
+/// <param name="Security">For a security held by ticker: units, cost, price and the next payout.</param>
 public sealed record AssetResponse(
     long Id,
     string Name,
@@ -37,19 +38,67 @@ public sealed record AssetResponse(
     DateOnly? ValueDate,
     long? ChangeMinor,
     bool IsArchived,
-    long? WalletId);
+    long? WalletId,
+    HoldingResponse? Security = null);
+
+/// <param name="CostMinor">What the units held cost.</param>
+/// <param name="GainMinor">Value minus cost: positive is a paper profit.</param>
+/// <param name="Price">One unit's latest price; null until the exchange answered.</param>
+/// <param name="NextPayoutMinor">The next dividend or coupon for all the units held, before tax.</param>
+public sealed record HoldingResponse(
+    string Ticker,
+    decimal Quantity,
+    long CostMinor,
+    long GainMinor,
+    decimal? Price,
+    DateOnly? PriceDate,
+    string? Market,
+    DateOnly? NextPayoutDate,
+    decimal? NextPayoutPerUnit,
+    long? NextPayoutMinor);
+
+/// <summary>What the Moscow Exchange says about a ticker.</summary>
+public sealed record SecurityResponse(
+    string Ticker,
+    string Name,
+    string Market,
+    string Currency,
+    decimal Price,
+    DateOnly PriceDate,
+    DateOnly? NextPayoutDate,
+    decimal? NextPayout);
+
+/// <param name="Quantity">Units bought (positive) or sold (negative).</param>
+/// <param name="AmountMinor">What was paid or received for them in all, fees included, in the asset's currency.</param>
+/// <param name="AccountId">The account the money left or came to; nothing is recorded when omitted.</param>
+public sealed record TradeRequest(decimal Quantity, long AmountMinor, long? AccountId = null, DateOnly? Date = null);
+
+/// <param name="AmountMinor">What arrived, after tax, in the asset's currency.</param>
+public sealed record PayoutRequest(long AmountMinor, long? AccountId = null, DateOnly? Date = null);
+
+/// <param name="RealizedGainMinor">For a sale: what it brought minus what the sold units cost.</param>
+public sealed record TradeResponse(AssetResponse Asset, long? RealizedGainMinor);
+
+/// <param name="TransactionId">The income entry recorded.</param>
+public sealed record PayoutResponse(long TransactionId);
 
 public sealed record AssetValuationResponse(long Id, DateOnly Date, long ValueMinor, string? Note);
 
 /// <param name="ValueMinor">What it is worth today.</param>
 /// <param name="Date">The day of the valuation; today when omitted.</param>
+/// <param name="Ticker">A Moscow Exchange ticker: the asset becomes an investment valued at the exchange's price.</param>
+/// <param name="Quantity">Units held, with a ticker.</param>
+/// <param name="CostMinor">What they cost in all, with a ticker; their value today when omitted.</param>
 public sealed record CreateAssetRequest(
     string? Name,
     string? Kind,
     string Currency,
     long ValueMinor,
     long? WalletId = null,
-    DateOnly? Date = null);
+    DateOnly? Date = null,
+    string? Ticker = null,
+    decimal? Quantity = null,
+    long? CostMinor = null);
 
 public sealed record UpdateAssetRequest(string? Name, string? Kind, bool IsArchived = false);
 

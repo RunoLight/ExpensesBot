@@ -27,6 +27,7 @@ public sealed class ExpensesDbContext(
     public DbSet<Transfer> Transfers => Set<Transfer>();
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<AssetValuation> AssetValuations => Set<AssetValuation>();
+    public DbSet<SecurityQuote> SecurityQuotes => Set<SecurityQuote>();
     public DbSet<Liability> Liabilities => Set<Liability>();
     public DbSet<NetWorthSnapshot> NetWorthSnapshots => Set<NetWorthSnapshot>();
     public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
@@ -80,7 +81,19 @@ public sealed class ExpensesDbContext(
             asset.HasOne(x => x.Wallet).WithMany().HasForeignKey(x => x.WalletId).OnDelete(DeleteBehavior.Cascade);
             asset.HasMany(x => x.Valuations).WithOne(x => x.Asset).HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Cascade);
             asset.Property(x => x.Name).HasMaxLength(Asset.MaxNameLength);
+            asset.Property(x => x.Ticker).HasMaxLength(Asset.MaxTickerLength);
+            asset.HasIndex(x => x.Ticker);
             asset.Property(x => x.Currency).HasMaxLength(3);
+        });
+
+        modelBuilder.Entity<SecurityQuote>(quote =>
+        {
+            quote.HasIndex(x => x.Ticker).IsUnique();
+            quote.Property(x => x.Ticker).HasMaxLength(Asset.MaxTickerLength);
+            quote.Property(x => x.Name).HasMaxLength(Asset.MaxNameLength);
+            quote.Property(x => x.Market).HasMaxLength(20);
+            quote.Property(x => x.Board).HasMaxLength(20);
+            quote.Property(x => x.Currency).HasMaxLength(3);
         });
 
         modelBuilder.Entity<AssetValuation>(valuation =>

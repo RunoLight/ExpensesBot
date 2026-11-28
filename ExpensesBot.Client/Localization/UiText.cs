@@ -511,6 +511,32 @@ public sealed class UiText
     public string ValuedOn(DateOnly date) => Pick($"valued {Date(date.ToDateTime(TimeOnly.MinValue))}", $"оценка {Date(date.ToDateTime(TimeOnly.MinValue))}");
     public string UpdateValue => Pick("Update the value", "Обновить оценку");
     public string AssetArchived => Pick("Sold or written off: out of the net worth", "Продан или списан: не входит в капитал");
+
+    // Securities held by ticker
+    public string Ticker => Pick("Moscow Exchange ticker", "Тикер на Мосбирже");
+    public string TickerHint => Pick("SBER, SU26238RMFS4, TMOS — the price will update by itself. Leave empty to value it by hand.",
+        "SBER, SU26238RMFS4, TMOS — цена будет обновляться сама. Оставьте пустым, чтобы оценивать вручную.");
+    public string FindTicker => Pick("Find", "Найти");
+    public string SecurityFound(string name, string price, string currency, string market) =>
+        Pick($"{name}: {price} {currency} per {(market == "bonds" ? "bond" : "unit")}", $"{name}: {price} {currency} за {(market == "bonds" ? "облигацию" : "бумагу")}");
+    public string Units => Pick("Units", "Количество, шт.");
+    public string CostOfUnits => Pick("Paid in all (empty — today's value)", "Заплачено всего (пусто — по текущей цене)");
+    public string HoldingLine(string ticker, string quantity, string? price, string currency) =>
+        price is null ? $"{ticker} · {quantity} {Pick("units", "шт.")}" : $"{ticker} · {quantity} × {price} {currency}";
+    public string Gain(string sign, string amount, string? percent) =>
+        Pick($"{sign}{amount}{(percent is null ? "" : $" ({sign}{percent}%)")} since bought", $"{sign}{amount}{(percent is null ? "" : $" ({sign}{percent}%)")} с покупки");
+    public string NextPayout(bool coupon, DateOnly date, string amount, string currency) => Pick(
+        $"{(coupon ? "Coupon" : "Dividends")} on {Date(date.ToDateTime(TimeOnly.MinValue))}: ≈ {amount} {currency}",
+        $"{(coupon ? "Купон" : "Дивиденды")} {Date(date.ToDateTime(TimeOnly.MinValue))}: ≈ {amount} {currency}");
+    public string BuyOrSell => Pick("Buy or sell", "Купить или продать");
+    public string Buy => Pick("Bought", "Купил");
+    public string Sell => Pick("Sold", "Продал");
+    public string AmountInAll(string currency) => Pick($"For how much in all, {currency}", $"На какую сумму всего, {currency}");
+    public string MoneyAccount => Pick("Account", "Счёт");
+    public string RecordIncome => Pick("Record a dividend, coupon or rent", "Отметить дивиденды, купон или аренду");
+    public string IncomeArrived(string currency) => Pick($"What arrived after tax, {currency}", $"Пришло после налога, {currency}");
+    public string RealizedGain(string sign, string amount, string currency) =>
+        Pick($"Sale result: {sign}{amount} {currency}", $"Результат продажи: {sign}{amount} {currency}");
     public string LiabilityNamePlaceholder => Pick("Mortgage at Ameriabank", "Ипотека в Америабанке");
     public string LiabilityKindLabel(string kind) => kind switch
     {

@@ -20,6 +20,8 @@ builder.Services.AddSingleton<TelegramSender>();
 builder.Services.AddSingleton<TelegramBotHandler>();
 builder.Services.AddSingleton<SpeechToText>();
 builder.Services.AddSingleton<ExchangeRateService>();
+builder.Services.AddSingleton<SecurityQuoteService>();
+builder.Services.AddHttpClient(MoexIss.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddSingleton<FeedbackForwarder>();
 builder.Services.AddSingleton<ActivityTracker>();
 builder.Services.AddHostedService<Worker>();

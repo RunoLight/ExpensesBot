@@ -1,0 +1,25 @@
+@* An account to pick, or none: where money of a trade, payout or repayment went. *@
+@if (Accounts.Count > 0)
+{
+    <label for="@Id">@Label</label>
+    <select id="@Id" class="form-control" value="@(Value?.ToString() ?? "")" @onchange="OnChangedAsync">
+        <option value="">@T.NoAccount</option>
+        @foreach (var account in Accounts)
+        {
+            <option value="@account.Id">@account.Icon @account.Name (@account.Currency)</option>
+        }
+    </select>
+}
+
+@code {
+    [CascadingParameter] public UiText T { get; set; } = UiText.En;
+
+    [Parameter] public string Id { get; set; } = "account";
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public List<AccountDto> Accounts { get; set; } = [];
+    [Parameter] public long? Value { get; set; }
+    [Parameter] public EventCallback<long?> ValueChanged { get; set; }
+
+    private Task OnChangedAsync(ChangeEventArgs e) =>
+        ValueChanged.InvokeAsync(long.TryParse(e.Value?.ToString(), out var id) ? id : null);
+}

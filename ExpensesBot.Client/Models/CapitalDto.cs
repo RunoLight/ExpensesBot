@@ -29,7 +29,8 @@ public sealed record AssetDto(
     DateOnly? ValueDate,
     long? ChangeMinor,
     bool IsArchived,
-    long? WalletId)
+    long? WalletId,
+    HoldingDto? Security = null)
 {
     public string Icon => Kind switch
     {
@@ -40,6 +41,43 @@ public sealed record AssetDto(
         _ => "📦"
     };
 }
+
+/// <summary>Shares, bonds or fund units held by ticker, valued at the Moscow Exchange's price.</summary>
+public sealed record HoldingDto(
+    string Ticker,
+    decimal Quantity,
+    long CostMinor,
+    long GainMinor,
+    decimal? Price,
+    DateOnly? PriceDate,
+    string? Market,
+    DateOnly? NextPayoutDate,
+    decimal? NextPayoutPerUnit,
+    long? NextPayoutMinor)
+{
+    public bool IsBond => Market == "bonds";
+
+    /// <summary>The gain as a percent of the cost; null without a cost.</summary>
+    public double? GainPercent => CostMinor > 0 ? 100.0 * GainMinor / CostMinor : null;
+}
+
+public sealed record SecurityDto(
+    string Ticker,
+    string Name,
+    string Market,
+    string Currency,
+    decimal Price,
+    DateOnly PriceDate,
+    DateOnly? NextPayoutDate,
+    decimal? NextPayout);
+
+/// <param name="Quantity">Units bought (positive) or sold (negative).</param>
+public sealed record HoldingTrade(long AssetId, decimal Quantity, long AmountMinor, long? AccountId);
+
+/// <summary>A dividend, coupon or rent that arrived.</summary>
+public sealed record AssetPayout(long AssetId, long AmountMinor, long? AccountId);
+
+public sealed record TradeResultDto(AssetDto Asset, long? RealizedGainMinor);
 
 /// <param name="Kind">"mortgage", "loan", "creditcard" or "other".</param>
 public sealed record LiabilityDto(
@@ -84,6 +122,16 @@ public sealed class AssetForm
     public string Currency { get; set; } = "AMD";
     public double Value { get; set; }
     public bool Archived { get; set; }
+
+    /// <summary>A Moscow Exchange ticker, for an investment valued at the exchange's price.</summary>
+    public string Ticker { get; set; } = "";
+
+    public double Quantity { get; set; }
+
+    /// <summary>What the units cost in all; 0 takes today's value.</summary>
+    public double Cost { get; set; }
+
+    public bool ByTicker => Kind == "investment" && !string.IsNullOrWhiteSpace(Ticker);
 
     public static AssetForm From(AssetDto asset) => new()
     {

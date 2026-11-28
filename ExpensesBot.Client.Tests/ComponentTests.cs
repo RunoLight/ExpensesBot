@@ -1016,6 +1016,28 @@ public class CapitalTests : BunitContext
 
         sent.Should().Be(new LiabilityRepayment(2, 1_000_000_00, "payment", null));
     }
+
+    [Fact]
+    public void AHolding_ShowsUnitsGainAndDividend_AndSellsWithAMinus()
+    {
+        var shares = new AssetDto(3, "Сбербанк (SBER)", "investment", "RUB", 31_050_00, 31_050_00, new DateOnly(2026, 11, 28), null, false, null,
+            new HoldingDto("SBER", 100, 25_000_00, 6_050_00, 310.5m, new DateOnly(2026, 11, 28), "shares", new DateOnly(2026, 12, 10), 36.5m, 3_650_00));
+        HoldingTrade? sent = null;
+        var cut = Render<Capital>(p => p
+            .Add(x => x.Data, Sample() with { Assets = [shares] })
+            .Add(x => x.OnTrade, t => { sent = t; return Task.FromResult<TradeResultDto?>(new TradeResultDto(shares, 500_00)); }));
+
+        cut.Markup.Should().Contain("SBER · 100 × 310.5 RUB").And.Contain("+6,050.00 (+24.2%)").And.Contain("Dividends on 10 Dec 2026: ≈ 3,650.00 RUB");
+
+        cut.Find("button[title='Buy or sell']").Click();
+        cut.FindAll(".account-reconcile .segmented button")[1].Click();
+        cut.Find("#trade-units").Change("10");
+        cut.Find("#trade-amount").Change("3500");
+        cut.Find(".account-reconcile").Submit();
+
+        sent.Should().Be(new HoldingTrade(3, -10, 3_500_00, null));
+        cut.Markup.Should().Contain("Sale result: +500.00 RUB");
+    }
 }
 
 public class ReconcileModalTests : BunitContext

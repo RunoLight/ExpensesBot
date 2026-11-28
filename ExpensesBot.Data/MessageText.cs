@@ -51,6 +51,24 @@ public sealed class MessageText
 
     public string EarlyRepaymentNote(string debtName) => Pick($"Early repayment: {debtName}", $"Досрочное погашение: {debtName}");
 
+    public string BuyNote(string name) => Pick($"Bought: {name}", $"Покупка: {name}");
+
+    public string SellNote(string name) => Pick($"Sold: {name}", $"Продажа: {name}");
+
+    public string PayoutNote(string name, bool coupon) =>
+        coupon ? Pick($"Coupon: {name}", $"Купон: {name}") : Pick($"Dividends: {name}", $"Дивиденды: {name}");
+
+    /// <summary>A reminder a few days before the payout's record date.</summary>
+    public string PayoutComing(string name, string ticker, bool coupon, DateOnly date, decimal perUnit, long totalMinor, string currency)
+    {
+        var unit = perUnit.ToString("0.####", IsRussian ? RussianMoney : NumberFormatInfo.InvariantInfo);
+        return Pick(
+            $"📈 {name} ({ticker}): {(coupon ? "a coupon" : "dividends")} of {unit} {currency} per unit, record date {date.ToString("d MMM yyyy", CultureInfo.InvariantCulture)}. " +
+            $"For your units that's about {Money(totalMinor, currency)} before tax. When it arrives, mark it: Capital → {name} → 💰.",
+            $"📈 {name} ({ticker}): {(coupon ? "купон" : "дивиденды")} {unit} {currency} на бумагу, отсечка {date.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)}. " +
+            $"На ваши бумаги — около {Money(totalMinor, currency)} до налога. Когда придут, отметьте: Капитал → {name} → 💰.");
+    }
+
     public string ReconcileNote => Pick("Reconciliation", "Сверка");
 
     /// <summary>A month before a reserve's payment is due.</summary>

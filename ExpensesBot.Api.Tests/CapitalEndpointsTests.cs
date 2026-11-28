@@ -83,6 +83,53 @@ public class CapitalEndpointsTests(CustomWebApplicationFactory factory) : IClass
     }
 
     [Fact]
+    public async Task Shares_ByTicker_TradedAndPaid()
+    {
+        var client = Client(777000444);
+
+        var lookup = await client.GetAsync("/api/v1/securities/sber");
+        lookup.StatusCode.Should().Be(HttpStatusCode.OK, await lookup.Content.ReadAsStringAsync());
+        var found = await lookup.Content.ReadFromJsonAsync<JsonElement>();
+        found.GetProperty("name").GetString().Should().Be("Сбербанк");
+        found.GetProperty("currency").GetString().Should().Be("RUB");
+        (await client.GetAsync("/api/v1/securities/NOPE")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        var account = await client.PostAsJsonAsync("/api/v1/accounts", new { Name = "Broker", Kind = "other", Currency = "RUB", OpeningBalanceMinor = 100_000_00 });
+        var accountId = (await account.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt64();
+
+        var created = await client.PostAsJsonAsync("/api/v1/assets", new { Kind = "investment", Currency = "AMD", ValueMinor = 0, Ticker = "SBER", Quantity = 10, CostMinor = 2_800_00 });
+        created.StatusCode.Should().Be(HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+        var asset = await created.Content.ReadFromJsonAsync<JsonElement>();
+        var assetId = asset.GetProperty("id").GetInt64();
+        asset.GetProperty("currency").GetString().Should().Be("RUB", "the exchange's currency, not the one asked");
+        asset.GetProperty("name").GetString().Should().Be("Сбербанк (SBER)");
+        asset.GetProperty("valueMinor").GetInt64().Should().Be(3_000_00);
+        var holding = asset.GetProperty("security");
+        holding.GetProperty("gainMinor").GetInt64().Should().Be(200_00);
+        holding.GetProperty("nextPayoutMinor").GetInt64().Should().Be(350_00);
+
+        var bought = await client.PostAsJsonAsync($"/api/v1/assets/{assetId}/trades", new { Quantity = 10, AmountMinor = 3_000_00, AccountId = accountId });
+        bought.StatusCode.Should().Be(HttpStatusCode.OK, await bought.Content.ReadAsStringAsync());
+        (await bought.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("asset").GetProperty("valueMinor").GetInt64().Should().Be(6_000_00);
+
+        var sold = await client.PostAsJsonAsync($"/api/v1/assets/{assetId}/trades", new { Quantity = -5, AmountMinor = 1_600_00, AccountId = accountId });
+        var sale = await sold.Content.ReadFromJsonAsync<JsonElement>();
+        sale.GetProperty("realizedGainMinor").GetInt64().Should().Be(1_600_00 - 1_450_00, "5 of 20 units carry a quarter of 5 800");
+        (await client.PostAsJsonAsync($"/api/v1/assets/{assetId}/trades", new { Quantity = -100, AmountMinor = 1 }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var paid = await client.PostAsJsonAsync($"/api/v1/assets/{assetId}/payouts", new { AmountMinor = 525_00, AccountId = accountId });
+        paid.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var accounts = await client.GetFromJsonAsync<JsonElement>("/api/v1/accounts?currency=RUB");
+        accounts.GetProperty("accounts").EnumerateArray().Single(a => a.GetProperty("id").GetInt64() == accountId)
+            .GetProperty("balanceMinor").GetInt64().Should().Be(100_000_00 - 3_000_00 + 1_600_00 + 525_00);
+
+        var entries = await client.GetFromJsonAsync<JsonElement>("/api/v1/transactions?search=SBER");
+        entries.EnumerateArray().Should().ContainSingle(t => t.GetProperty("amountMinor").GetInt64() == 525_00);
+    }
+
+    [Fact]
     public async Task AnotherUsersWallet_IsNotFound() =>
         (await Client(777000222).GetAsync("/api/v1/reports?walletId=999999")).StatusCode.Should().Be(HttpStatusCode.NotFound);
 }

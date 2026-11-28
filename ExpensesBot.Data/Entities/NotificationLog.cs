@@ -8,7 +8,8 @@ public enum NotificationKind
     WeeklyReport = 2,
     BudgetAlert = 3,
     WalletDigest = 4,
-    MonthlyReport = 5
+    MonthlyReport = 5,
+    PayoutReminder = 6
 }
 
 /// <summary>

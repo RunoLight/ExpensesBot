@@ -194,6 +194,37 @@ public static class FinanceTools
         [Description(BookHint)] long? walletId = null, CancellationToken ct = default) =>
         Unwrap(http, await capital.CreateAssetAsync(UserId(http), new CreateAssetRequest(name, kind, currency, Minor(value), walletId), ct));
 
+    [McpServerTool(Name = "find_security", ReadOnly = true, Title = "Look up a Moscow Exchange ticker")]
+    [Description("The exchange's name, current price and next dividend or coupon of a ticker (SBER, SU26238RMFS4, TMOS).")]
+    public static async Task<SecurityResponse> FindSecurity(IHttpContextAccessor http, CapitalService capital, string ticker, CancellationToken ct = default) =>
+        Unwrap(http, await capital.FindSecurityAsync(ticker, ct));
+
+    [McpServerTool(Name = "add_holding", Title = "Add shares, bonds or fund units by ticker")]
+    [Description("An investment valued at the Moscow Exchange's price from now on. The currency and name come from the exchange.")]
+    public static async Task<AssetResponse> AddHolding(
+        IHttpContextAccessor http, CapitalService capital, string ticker,
+        [Description("Units held.")] decimal quantity,
+        [Description("What they cost in all; today's value when omitted.")] decimal? cost = null,
+        [Description("A name of your own; the exchange's when omitted.")] string? name = null,
+        [Description(BookHint)] long? walletId = null, CancellationToken ct = default) =>
+        Unwrap(http, await capital.CreateAssetAsync(UserId(http), new CreateAssetRequest(
+            name, "investment", "RUB", 0, walletId, Ticker: ticker, Quantity: quantity, CostMinor: cost is { } c ? Minor(c) : null), ct));
+
+    [McpServerTool(Name = "trade_holding", Title = "Buy or sell units of a holding")]
+    [Description("Positive quantity buys, negative sells. With accountId the money leaves or reaches that account. Returns the realized gain of a sale.")]
+    public static async Task<TradeResponse> TradeHolding(
+        IHttpContextAccessor http, CapitalService capital, long assetId, decimal quantity,
+        [Description("Paid or received in all, fees included.")] decimal amount,
+        long? accountId = null, [Description("yyyy-MM-dd; today when omitted.")] DateOnly? date = null, CancellationToken ct = default) =>
+        Unwrap(http, await capital.TradeAsync(UserId(http), assetId, new TradeRequest(quantity, Minor(amount), accountId, date), ct));
+
+    [McpServerTool(Name = "record_asset_income", Title = "Record a dividend, coupon or rent")]
+    [Description("Income an asset brought, after tax: recorded as income in the asset's book.")]
+    public static async Task<PayoutResponse> RecordAssetIncome(
+        IHttpContextAccessor http, CapitalService capital, long assetId, decimal amount,
+        long? accountId = null, [Description("yyyy-MM-dd; today when omitted.")] DateOnly? date = null, CancellationToken ct = default) =>
+        Unwrap(http, await capital.RecordPayoutAsync(UserId(http), assetId, new PayoutRequest(Minor(amount), accountId, date), ct));
+
     [McpServerTool(Name = "value_asset", Title = "Update what an asset is worth")]
     public static async Task<AssetResponse> ValueAsset(IHttpContextAccessor http, CapitalService capital, long assetId, decimal value, string? note = null, CancellationToken ct = default) =>
         Unwrap(http, await capital.ValueAssetAsync(UserId(http), assetId, new ValueAssetRequest(Minor(value), Note: note), ct));

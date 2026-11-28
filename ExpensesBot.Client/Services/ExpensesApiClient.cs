@@ -197,14 +197,40 @@ public sealed class ExpensesApiClient(HttpClient http)
                                    (walletId is { } id ? $"&walletId={id}" : ""), ct) ?? CapitalDto.Empty(currency);
 
     public Task<AssetDto> CreateAssetAsync(AssetForm form, long? walletId, CancellationToken ct = default) =>
-        SendAsync<AssetDto>(HttpMethod.Post, "api/v1/assets", new
-        {
-            form.Name,
-            form.Kind,
-            form.Currency,
-            ValueMinor = Money.ToMinor(form.Value),
-            WalletId = walletId
-        }, ct);
+        SendAsync<AssetDto>(HttpMethod.Post, "api/v1/assets", form.ByTicker
+            ? new
+            {
+                form.Name,
+                form.Kind,
+                form.Currency,
+                ValueMinor = 0L,
+                WalletId = walletId,
+                Ticker = form.Ticker.Trim().ToUpperInvariant(),
+                Quantity = (decimal?)form.Quantity,
+                CostMinor = form.Cost > 0 ? Money.ToMinor(form.Cost) : (long?)null
+            }
+            : new
+            {
+                form.Name,
+                form.Kind,
+                form.Currency,
+                ValueMinor = Money.ToMinor(form.Value),
+                WalletId = walletId,
+                Ticker = (string?)null,
+                Quantity = (decimal?)null,
+                CostMinor = (long?)null
+            }, ct);
+
+    /// <summary>The exchange's name, price and next payout of a ticker; null when it doesn't know it.</summary>
+    public Task<SecurityDto?> FindSecurityAsync(string ticker, CancellationToken ct = default) =>
+        GetAsync<SecurityDto>($"api/v1/securities/{Uri.EscapeDataString(ticker.Trim().ToUpperInvariant())}", ct);
+
+    public Task<TradeResultDto> TradeAsync(HoldingTrade trade, CancellationToken ct = default) =>
+        SendAsync<TradeResultDto>(HttpMethod.Post, $"api/v1/assets/{trade.AssetId}/trades",
+            new { trade.Quantity, trade.AmountMinor, trade.AccountId }, ct);
+
+    public Task RecordPayoutAsync(AssetPayout payout, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, $"api/v1/assets/{payout.AssetId}/payouts", new { payout.AmountMinor, payout.AccountId }, ct);
 
     public Task<AssetDto> UpdateAssetAsync(long id, AssetForm form, CancellationToken ct = default) =>
         SendAsync<AssetDto>(HttpMethod.Put, $"api/v1/assets/{id}", new { form.Name, form.Kind, IsArchived = form.Archived }, ct);

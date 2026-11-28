@@ -44,6 +44,14 @@ public sealed class ErrorText
 
     // Capital
 
+    public string TickerInvalid => Pick("A ticker is letters and digits as on the exchange: SBER, SU26238RMFS4, TMOS.",
+        "Тикер — буквы и цифры, как на бирже: SBER, SU26238RMFS4, TMOS.");
+    public string TickerUnknown => Pick("The Moscow Exchange doesn't know this ticker, or has no price for it in AMD, USD or RUB.",
+        "Мосбиржа не знает такой тикер или не даёт по нему цену в AMD, USD или RUB.");
+    public string NotASecurity => Pick("This asset has no ticker: change its value by hand.",
+        "У этого актива нет тикера — меняйте его стоимость вручную.");
+    public string TradeInvalid => Pick("Say how many units were bought (more than 0) or sold (less than 0, no more than you hold), and for how much.",
+        "Укажите, сколько бумаг куплено (больше 0) или продано (меньше 0, не больше, чем есть), и на какую сумму.");
     public string UnknownAssetKind => Pick("Asset kinds: realestate, vehicle, investment, valuables, other.",
         "Виды активов: realestate, vehicle, investment, valuables, other.");
     public string UnknownLiabilityKind => Pick("Debt kinds: mortgage, loan, creditcard, other.",

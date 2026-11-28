@@ -92,6 +92,10 @@ public class Worker(
             .GetRequiredService<ExchangeRateService>()
             .UpdateRatesAsync(ct);
 
+        await serviceProvider
+            .GetRequiredService<SecurityQuoteService>()
+            .UpdateAsync(!string.IsNullOrWhiteSpace(botToken), ct);
+
         if (!string.IsNullOrWhiteSpace(botToken))
         {
             await QueueScheduledNotificationsAsync(ct);

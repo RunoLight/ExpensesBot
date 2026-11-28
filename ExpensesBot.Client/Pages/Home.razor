@@ -75,6 +75,9 @@
                              OnRepay="RepayLiabilityAsync"
                              OnDeleteLiability="DeleteLiabilityAsync"
                              LoadSchedule="LoadLiabilityScheduleAsync"
+                             FindSecurity="FindSecurityAsync"
+                             OnTrade="TradeAsync"
+                             OnPayout="RecordPayoutAsync"
                              OnReconcile="() => dialog = Dialog.Reconcile" />
                     break;
 
@@ -570,6 +573,38 @@
         {
             await Api.ValueAssetAsync(id, valueMinor);
             await ReloadCapitalAsync();
+        }, T.ErrorCapital);
+
+    private async Task<(SecurityDto?, string?)> FindSecurityAsync(string ticker)
+    {
+        try
+        {
+            return (await Api.FindSecurityAsync(ticker), null);
+        }
+        catch (Exception ex)
+        {
+            return (null, T.WithReason(T.FindTicker, ex));
+        }
+    }
+
+    /// <summary>Units bought or sold; the account's balance and the transfers change too.</summary>
+    private async Task<TradeResultDto?> TradeAsync(HoldingTrade trade)
+    {
+        TradeResultDto? result = null;
+        await RunAsync(async () =>
+        {
+            result = await Api.TradeAsync(trade);
+            await ReloadAccountsAsync();
+        }, T.ErrorCapital);
+        return result;
+    }
+
+    /// <summary>A dividend, coupon or rent is income: the list, the summary and the account follow.</summary>
+    private Task<bool> RecordPayoutAsync(AssetPayout payout) =>
+        RunAsync(async () =>
+        {
+            await Api.RecordPayoutAsync(payout);
+            await ReloadTransactionDataAsync();
         }, T.ErrorCapital);
 
     private Task DeleteAssetAsync(long id) =>

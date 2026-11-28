@@ -69,7 +69,41 @@
                 </div>
             </div>
 
-            @if (editingAssetId is null)
+            @if (editingAssetId is null && assetForm.Kind == "investment")
+            {
+                <label for="asset-ticker">@T.Ticker</label>
+                <div class="form-row">
+                    <InputText id="asset-ticker" class="form-control" placeholder="SBER" @bind-Value="assetForm.Ticker" @bind-Value:after="() => found = null" />
+                    <button type="button" class="btn btn--secondary" disabled="@(string.IsNullOrWhiteSpace(assetForm.Ticker) || looking)" @onclick="FindAsync">@T.FindTicker</button>
+                </div>
+                @if (found is { } security)
+                {
+                    <p class="muted capital__found">@T.SecurityFound(security.Name, security.Price.ToString("0.####"), security.Currency, security.Market)</p>
+                }
+                else if (lookupError is not null)
+                {
+                    <p class="capital__found capital__found--error">@lookupError</p>
+                }
+                else
+                {
+                    <p class="muted capital__found">@T.TickerHint</p>
+                }
+            }
+
+            @if (editingAssetId is null && assetForm.ByTicker)
+            {
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="asset-quantity">@T.Units</label>
+                        <InputNumber id="asset-quantity" class="form-control" @bind-Value="assetForm.Quantity" />
+                    </div>
+                    <div class="form-group">
+                        <label for="asset-cost">@T.CostOfUnits</label>
+                        <InputNumber id="asset-cost" class="form-control" @bind-Value="assetForm.Cost" />
+                    </div>
+                </div>
+            }
+            else if (editingAssetId is null)
             {
                 <label for="asset-value">@T.WorthNow</label>
                 <InputNumber id="asset-value" class="form-control" @bind-Value="assetForm.Value" />
@@ -190,7 +224,24 @@
                     <span class="list-row__icon">@asset.Icon</span>
                     <div class="list-row__body">
                         <strong>@asset.Name</strong>
-                        <span class="list-row__meta">@T.AssetKindLabel(asset.Kind)@(asset.ValueDate is { } date ? $" · {T.ValuedOn(date)}" : "")</span>
+                        @if (asset.Security is { } holding)
+                        {
+                            <span class="list-row__meta">@T.HoldingLine(holding.Ticker, holding.Quantity.ToString("0.####"), holding.Price?.ToString("0.####"), asset.Currency)</span>
+                            @if (holding.CostMinor > 0 && holding.GainMinor != 0)
+                            {
+                                <span class="list-row__meta @(holding.GainMinor > 0 ? "month-bars__up" : "month-bars__down")">
+                                    @T.Gain(holding.GainMinor > 0 ? "+" : "−", Money.Format(Math.Abs(holding.GainMinor)), holding.GainPercent is { } p ? Math.Abs(p).ToString("0.#") : null)
+                                </span>
+                            }
+                            @if (holding.NextPayoutDate is { } payoutDate && holding.NextPayoutMinor is { } payout)
+                            {
+                                <span class="list-row__meta">💰 @T.NextPayout(holding.IsBond, payoutDate, Money.Format(payout), asset.Currency)</span>
+                            }
+                        }
+                        else
+                        {
+                            <span class="list-row__meta">@T.AssetKindLabel(asset.Kind)@(asset.ValueDate is { } date ? $" · {T.ValuedOn(date)}" : "")</span>
+                        }
                     </div>
                     <div class="account-row__balance">
                         <strong>@Money.Format(asset.ValueMinor) @asset.Currency</strong>
@@ -203,12 +254,54 @@
                             <span class="muted">≈ @Money.Format(asset.DisplayValueMinor) @Data.Currency</span>
                         }
                         <div class="account-row__actions">
-                            <button type="button" class="btn-icon-textless" title="@T.UpdateValue" @onclick="() => StartValue(asset)">📝</button>
+                            @if (asset.Security is not null)
+                            {
+                                <button type="button" class="btn-icon-textless" title="@T.BuyOrSell" @onclick="() => StartTrade(asset)">🔁</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn-icon-textless" title="@T.UpdateValue" @onclick="() => StartValue(asset)">📝</button>
+                            }
+                            <button type="button" class="btn-icon-textless" title="@T.RecordIncome" @onclick="() => StartPayout(asset)">💰</button>
                             <button type="button" class="btn-icon-textless" title="@T.Edit" @onclick="() => StartEditAsset(asset)">✏️</button>
                             <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmDeleteAssetAsync(asset)">✕</button>
                         </div>
                     </div>
                 </article>
+                @if (tradingId == asset.Id)
+                {
+                    <EditForm Model="trade" OnValidSubmit="() => SubmitTradeAsync(asset)" class="account-reconcile">
+                        <div class="segmented" role="group" aria-label="@T.BuyOrSell">
+                            <button type="button" class="@(trade.Selling ? null : "active")" @onclick="() => trade.Selling = false">@T.Buy</button>
+                            <button type="button" class="@(trade.Selling ? "active" : null)" @onclick="() => trade.Selling = true">@T.Sell</button>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="trade-units">@T.Units</label>
+                                <InputNumber id="trade-units" class="form-control" @bind-Value="trade.Units" />
+                            </div>
+                            <div class="form-group">
+                                <label for="trade-amount">@T.AmountInAll(asset.Currency)</label>
+                                <InputNumber id="trade-amount" class="form-control" @bind-Value="trade.Amount" />
+                            </div>
+                        </div>
+                        <AccountPicker Id="trade-account" Accounts="Accounts" @bind-Value="trade.AccountId" Label="@T.MoneyAccount" />
+                        <button class="btn btn--primary" type="submit" disabled="@Saving">@T.Save</button>
+                        @if (tradeResult is { } result)
+                        {
+                            <p class="muted">@result</p>
+                        }
+                    </EditForm>
+                }
+                @if (payoutId == asset.Id)
+                {
+                    <EditForm Model="payout" OnValidSubmit="() => SubmitPayoutAsync(asset)" class="account-reconcile">
+                        <label for="payout-amount">@T.IncomeArrived(asset.Currency)</label>
+                        <InputNumber id="payout-amount" class="form-control" @bind-Value="payout.Amount" />
+                        <AccountPicker Id="payout-account" Accounts="Accounts" @bind-Value="payout.AccountId" Label="@T.MoneyAccount" />
+                        <button class="btn btn--primary" type="submit" disabled="@Saving">@T.Save</button>
+                    </EditForm>
+                }
                 @if (valuingId == asset.Id)
                 {
                     <EditForm Model="valueInput" OnValidSubmit="() => SubmitValueAsync(asset)" class="account-reconcile">
@@ -326,6 +419,12 @@
     [Parameter] public EventCallback<long> OnDeleteLiability { get; set; }
     [Parameter] public Func<long, Task<LiabilityScheduleDto?>> LoadSchedule { get; set; } = _ => Task.FromResult<LiabilityScheduleDto?>(null);
 
+    /// <summary>Looks a ticker up on the exchange: the security, or why it couldn't be found.</summary>
+    [Parameter] public Func<string, Task<(SecurityDto? Security, string? Error)>> FindSecurity { get; set; } =
+        _ => Task.FromResult<(SecurityDto?, string?)>((null, null));
+    [Parameter] public Func<HoldingTrade, Task<TradeResultDto?>> OnTrade { get; set; } = _ => Task.FromResult<TradeResultDto?>(null);
+    [Parameter] public Func<AssetPayout, Task<bool>> OnPayout { get; set; } = _ => Task.FromResult(false);
+
     /// <summary>Opens the reconciliation of every balance and plan at once.</summary>
     [Parameter] public EventCallback OnReconcile { get; set; }
 
@@ -343,6 +442,81 @@
     private long? scheduleFor;
     private LiabilityScheduleDto? schedule;
     private bool showAllRows;
+    private SecurityDto? found;
+    private string? lookupError;
+    private bool looking;
+    private long? tradingId;
+    private TradeInput trade = new();
+    private string? tradeResult;
+    private long? payoutId;
+    private PayoutInput payout = new();
+
+    private sealed class TradeInput
+    {
+        public bool Selling { get; set; }
+        public double Units { get; set; }
+        public double Amount { get; set; }
+        public long? AccountId { get; set; }
+    }
+
+    private sealed class PayoutInput
+    {
+        public double Amount { get; set; }
+        public long? AccountId { get; set; }
+    }
+
+    private async Task FindAsync()
+    {
+        looking = true;
+        lookupError = null;
+        (found, lookupError) = await FindSecurity(assetForm.Ticker);
+        if (found is not null)
+        {
+            assetForm.Currency = found.Currency;
+            if (assetForm.Quantity > 0 && assetForm.Cost == 0)
+                assetForm.Cost = Math.Round(assetForm.Quantity * (double)found.Price, 2);
+        }
+        looking = false;
+    }
+
+    private void StartTrade(AssetDto asset)
+    {
+        tradingId = tradingId == asset.Id ? null : asset.Id;
+        payoutId = null;
+        valuingId = null;
+        tradeResult = null;
+        trade = new TradeInput { AccountId = Accounts.FirstOrDefault(a => a.Currency == asset.Currency)?.Id };
+    }
+
+    private void StartPayout(AssetDto asset)
+    {
+        payoutId = payoutId == asset.Id ? null : asset.Id;
+        tradingId = null;
+        valuingId = null;
+        payout = new PayoutInput { AccountId = Accounts.FirstOrDefault(a => a.Currency == asset.Currency)?.Id };
+    }
+
+    private async Task SubmitTradeAsync(AssetDto asset)
+    {
+        var units = (decimal)trade.Units * (trade.Selling ? -1 : 1);
+        var result = await OnTrade(new HoldingTrade(asset.Id, units, Money.ToMinor(trade.Amount), trade.AccountId));
+        if (result is null)
+            return;
+
+        if (result.RealizedGainMinor is { } gain)
+        {
+            tradeResult = T.RealizedGain(gain >= 0 ? "+" : "−", Money.Format(Math.Abs(gain)), asset.Currency);
+            trade = new TradeInput { AccountId = trade.AccountId, Selling = true };
+        }
+        else
+            tradingId = null;
+    }
+
+    private async Task SubmitPayoutAsync(AssetDto asset)
+    {
+        if (await OnPayout(new AssetPayout(asset.Id, Money.ToMinor(payout.Amount), payout.AccountId)))
+            payoutId = null;
+    }
 
     private sealed class AmountInput
     {
@@ -377,6 +551,8 @@
         editingAssetId = null;
         editingLiabilityId = null;
         assetForm = new AssetForm { Currency = Data.Currency };
+        found = null;
+        lookupError = null;
         liabilityForm = new LiabilityForm { Currency = Data.Currency, AccountId = Accounts.FirstOrDefault()?.Id };
     }
 

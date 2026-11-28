@@ -43,6 +43,16 @@ public static class CapitalEndpoints
         assets.MapPost("/{id:long}/valuations", async (long id, ValueAssetRequest request, ClaimsPrincipal user, CapitalService service, CancellationToken ct) =>
             (await service.ValueAssetAsync(user.GetUserId(), id, request, ct)).ToOk());
 
+        assets.MapPost("/{id:long}/trades", async (long id, TradeRequest request, ClaimsPrincipal user, CapitalService service, CancellationToken ct) =>
+            (await service.TradeAsync(user.GetUserId(), id, request, ct)).ToOk());
+
+        assets.MapPost("/{id:long}/payouts", async (long id, PayoutRequest request, ClaimsPrincipal user, CapitalService service, CancellationToken ct) =>
+            (await service.RecordPayoutAsync(user.GetUserId(), id, request, ct)).ToOk());
+
+        app.MapGroup("/securities").WithTags("Capital").RequireAuthorization()
+            .MapGet("/{ticker}", async (string ticker, CapitalService service, CancellationToken ct) =>
+                (await service.FindSecurityAsync(ticker, ct)).ToOk());
+
         var liabilities = app.MapGroup("/liabilities").WithTags("Capital").RequireAuthorization();
 
         liabilities.MapPost("/", async (CreateLiabilityRequest request, ClaimsPrincipal user, CapitalService service, CancellationToken ct) =>

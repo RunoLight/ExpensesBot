@@ -199,4 +199,56 @@ public sealed class NotificationLedgerTests : IDisposable
             reserve.RemindedForDate.Should().Be(today.AddDays(20));
         }
     }
+    [Fact]
+    public async Task Holdings_FollowTheExchange_AndHearOfTheNextDividend()
+    {
+        var userId = await AddUserAsync(1);
+        var today = DateOnly.FromDateTime(Now);
+
+        await using (var db = CreateContext())
+        {
+            db.Assets.Add(new Asset
+            {
+                UserId = userId, Name = "Сбер", Kind = AssetKind.Investment, Currency = "RUB", Ticker = "SBER", Quantity = 100,
+                CostMinor = 25_000_00, CreatedAtUtc = Now,
+                Valuations = [new AssetValuation { Date = today.AddDays(-3), ValueMinor = 28_000_00 }]
+            });
+            await db.SaveChangesAsync();
+        }
+
+        using var http = new HttpClient(new ExchangeStub(today.AddDays(5)));
+        await using (var db = CreateContext())
+            (await SecurityQuoteService.RefreshAsync(db, http, Now, default)).Should().Be(1);
+
+        for (var run = 0; run < 2; run++)
+        {
+            await using var db = CreateContext();
+            await SecurityQuoteService.QueuePayoutRemindersAsync(db, new NotificationLedger(db), Now, default);
+        }
+
+        await using (var db = CreateContext())
+        {
+            var valuation = await db.AssetValuations.SingleAsync(v => v.Date == today);
+            valuation.ValueMinor.Should().Be(31_050_00, "100 units at 310.50");
+
+            var message = await db.OutboxMessages.SingleAsync();
+            message.Kind.Should().Be(OutboxKind.PayoutReminder);
+            message.Text.Should().Contain("SBER").And.Contain("3,650.00 RUB");
+        }
+    }
+
+    /// <summary>SBER at 310.50 with a dividend of 36.50 on the given day.</summary>
+    private sealed class ExchangeStub(DateOnly dividendDate) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var url = request.RequestUri!.ToString();
+            var json = url.Contains("/boards/TQBR/")
+                ? """{"securities": {"columns": ["SECID", "SHORTNAME", "CURRENCYID"], "data": [["SBER", "Сбербанк", "SUR"]]}, "marketdata": {"columns": ["LAST"], "data": [[310.5]]}}"""
+                : url.Contains("dividends")
+                    ? $$$"""{"dividends": {"columns": ["registryclosedate", "value", "currencyid"], "data": [["{{{dividendDate:yyyy-MM-dd}}}", 36.5, "RUB"]]}}"""
+                    : """{"boards": {"columns": ["boardid", "market", "engine", "is_primary", "is_traded"], "data": [["TQBR", "shares", "stock", 1, 1]]}}""";
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(json) });
+        }
+    }
 }

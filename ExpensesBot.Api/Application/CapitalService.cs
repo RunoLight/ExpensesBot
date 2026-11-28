@@ -12,7 +12,7 @@ namespace ExpensesBot.Api.Application;
 /// in the plan; each payment lowers the balance by its principal part, and early repayments
 /// shorten the term or lower the payment.
 /// </summary>
-public sealed class CapitalService(ExpensesDbContext db, TimeProvider clock)
+public sealed class CapitalService(ExpensesDbContext db, TimeProvider clock, IHttpClientFactory? httpFactory = null)
 {
     /// <summary>Months of history drawn on the capital screen.</summary>
     public const int HistoryMonths = 24;
@@ -40,6 +40,7 @@ public sealed class CapitalService(ExpensesDbContext db, TimeProvider clock)
 
         var payments = await PaymentRulesAsync(book.Liabilities.Select(l => l.Id).ToList(), ct);
         var history = await HistoryAsync(book.BookKey, target, now, ct);
+        var quotes = await StoredQuotesAsync(book.Assets.Select(a => a.Asset.Ticker), ct);
 
         var usesFallback = book.Rates.IsFallback &&
                            (book.Accounts.Any(a => a.Account.Currency != target) ||
@@ -54,7 +55,7 @@ public sealed class CapitalService(ExpensesDbContext db, TimeProvider clock)
             book.NetWorthIn(target),
             book.Liabilities.Sum(l => book.Rates.Convert(l.MonthlyPaymentMinor, l.Currency, target) ?? 0),
             book.Assets.OrderBy(a => a.Asset.Kind).ThenBy(a => a.Asset.Name)
-                .Select(a => ToResponse(a.Asset, a.Latest, a.Previous, book.Rates, target)).ToList(),
+                .Select(a => ToResponse(a.Asset, a.Latest, a.Previous, book.Rates, target, QuoteOf(quotes, a.Asset))).ToList(),
             book.Liabilities.OrderBy(l => l.Kind).ThenBy(l => l.Name)
                 .Select(l => ToResponse(l, payments.GetValueOrDefault(l.Id), book.Rates, target)).ToList(),
             history,
@@ -94,6 +95,9 @@ public sealed class CapitalService(ExpensesDbContext db, TimeProvider clock)
 
     public async Task<Result<AssetResponse>> CreateAssetAsync(long userId, CreateAssetRequest request, CancellationToken ct)
     {
+        if (!string.IsNullOrWhiteSpace(request.Ticker))
+            return await CreateHoldingAsync(userId, request, ct);
+
         if (ValidateName(request.Name, Asset.MaxNameLength, out var name) is { } nameError)
             return nameError;
 
@@ -200,6 +204,198 @@ public sealed class CapitalService(ExpensesDbContext db, TimeProvider clock)
         return Result.Success();
     }
 
+    // Securities: assets held by Moscow Exchange ticker
+
+    /// <summary>The exchange's name, price and next payout of a ticker (cached for an hour).</summary>
+    public async Task<Result<SecurityResponse>> FindSecurityAsync(string? ticker, CancellationToken ct)
+    {
+        if (MoexIss.Normalize(ticker) is not { } code || !MoexIss.IsTicker(code))
+            return Error.Validation(t => t.TickerInvalid);
+
+        var quote = await QuoteAsync(code, ct);
+        if (quote is null)
+            return Error.NotFound(t => t.TickerUnknown);
+
+        await db.SaveChangesAsync(ct);
+        return new SecurityResponse(quote.Ticker, quote.Name, quote.Market, quote.Currency, quote.Price, quote.PriceDate,
+            quote.NextPayoutDate, quote.NextPayout);
+    }
+
+    /// <summary>
+    /// Shares, bonds or fund units by ticker: the currency and (unless given) the name come from the
+    /// exchange, the value is units × price, and the cost is what was paid (today's value when not said).
+    /// </summary>
+    private async Task<Result<AssetResponse>> CreateHoldingAsync(long userId, CreateAssetRequest request, CancellationToken ct)
+    {
+        if (MoexIss.Normalize(request.Ticker) is not { } ticker || !MoexIss.IsTicker(ticker))
+            return Error.Validation(t => t.TickerInvalid);
+
+        if (request.Quantity is not > 0 || request.CostMinor is < 0)
+            return Error.Validation(t => t.TradeInvalid);
+
+        if (!await WalletBooks.CanUseAsync(db, userId, request.WalletId, ct))
+            return Error.NotFound();
+
+        var quote = await QuoteAsync(ticker, ct);
+        if (quote is null)
+            return Error.Validation(t => t.TickerUnknown);
+
+        var requestedName = string.IsNullOrWhiteSpace(request.Name) ? $"{quote.Name} ({ticker})" : request.Name;
+        if (ValidateName(requestedName.Length > Asset.MaxNameLength ? requestedName[..Asset.MaxNameLength] : requestedName,
+                Asset.MaxNameLength, out var name) is { } nameError)
+            return nameError;
+
+        var quantity = request.Quantity.Value;
+        var value = Holdings.ValueMinor(quantity, quote.Price);
+        if (ValidateValue(value) is { } valueError)
+            return valueError;
+
+        var asset = new Asset
+        {
+            UserId = userId,
+            WalletId = request.WalletId,
+            Name = name,
+            Kind = AssetKind.Investment,
+            Currency = quote.Currency,
+            Ticker = ticker,
+            Quantity = quantity,
+            CostMinor = request.CostMinor ?? value,
+            CreatedAtUtc = Now,
+            Valuations = [new AssetValuation { Date = Today, ValueMinor = value }]
+        };
+
+        db.Assets.Add(asset);
+        await db.SaveChangesAsync(ct);
+        await SnapshotAsync(userId, asset.WalletId, ct);
+
+        return await AssetResponseAsync(userId, asset.Id, ct);
+    }
+
+    /// <summary>
+    /// Units bought or sold. The money leaves or reaches an account when one is given (a transfer, not
+    /// spending: buying shares moves money into an asset). Today's value follows the new number of units.
+    /// </summary>
+    public async Task<Result<TradeResponse>> TradeAsync(long userId, long id, TradeRequest request, CancellationToken ct)
+    {
+        var today = request.Date ?? Today;
+        var asset = await VisibleAssets(userId)
+            .Include(a => a.Valuations.Where(v => v.Date == today))
+            .FirstOrDefaultAsync(a => a.Id == id, ct);
+        if (asset is null)
+            return Error.NotFound();
+
+        if (asset.Ticker is null)
+            return Error.Validation(t => t.NotASecurity);
+
+        if (request.AmountMinor > 0 && Rules.ValidateAmount(request.AmountMinor) is { } amountError)
+            return amountError;
+
+        Account? account = null;
+        if (request.AccountId is { } accountId)
+        {
+            account = await WalletBooks.VisibleAccounts(db, userId).AsNoTracking()
+                .FirstOrDefaultAsync(a => a.Id == accountId && !a.IsArchived, ct);
+            if (account is null)
+                return Error.Validation(t => t.AccountUnavailable);
+        }
+
+        var (ok, soldCost) = Holdings.Trade(asset, request.Quantity, request.AmountMinor);
+        if (!ok)
+            return Error.Validation(t => t.TradeInvalid);
+
+        var quote = await db.SecurityQuotes.AsNoTracking().FirstOrDefaultAsync(q => q.Ticker == asset.Ticker, ct);
+        var price = quote is not null && quote.Currency == asset.Currency
+            ? quote.Price
+            : request.AmountMinor / 100m / Math.Abs(request.Quantity);
+        Holdings.SetValue(asset, Holdings.ValueMinor(asset.Quantity, price), today);
+
+        if (account is not null && request.AmountMinor > 0)
+        {
+            var now = Now;
+            var at = request.Date is { } d && d != DateOnly.FromDateTime(now) ? d.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc) : now;
+            var rates = await RateHistory.LoadForAsync(db, [at], now, ct);
+            var inAccount = rates.ConvertOrZero(request.AmountMinor, asset.Currency, account.Currency, at);
+            var text = await db.TextForAsync(userId, ct);
+            var buying = request.Quantity > 0;
+            db.Transfers.Add(new Transfer
+            {
+                UserId = userId,
+                FromAccountId = buying ? account.Id : null,
+                ToAccountId = buying ? null : account.Id,
+                FromAmountMinor = inAccount,
+                ToAmountMinor = inAccount,
+                Note = buying ? text.BuyNote(asset.Name) : text.SellNote(asset.Name),
+                OccurredAtUtc = at,
+                CreatedAtUtc = now
+            });
+        }
+
+        await db.SaveChangesAsync(ct);
+        await SnapshotAsync(userId, asset.WalletId, ct);
+
+        var response = await AssetResponseAsync(userId, id, ct);
+        return new TradeResponse(response, request.Quantity < 0 ? request.AmountMinor - soldCost : null);
+    }
+
+    /// <summary>
+    /// Income an asset brought: a dividend, a coupon, rent. Recorded as income in the asset's book,
+    /// to the account when one is given.
+    /// </summary>
+    public async Task<Result<PayoutResponse>> RecordPayoutAsync(long userId, long id, PayoutRequest request, CancellationToken ct)
+    {
+        var asset = await VisibleAssets(userId).AsNoTracking().FirstOrDefaultAsync(a => a.Id == id, ct);
+        if (asset is null)
+            return Error.NotFound();
+
+        if (Rules.ValidateAmount(request.AmountMinor) is { } amountError)
+            return amountError;
+
+        if (request.AccountId is { } accountId &&
+            !await WalletBooks.VisibleAccounts(db, userId).AnyAsync(a => a.Id == accountId && !a.IsArchived, ct))
+            return Error.Validation(t => t.AccountUnavailable);
+
+        var now = Now;
+        var coupon = asset.Ticker is not null &&
+                     await db.SecurityQuotes.AnyAsync(q => q.Ticker == asset.Ticker && q.Market == "bonds", ct);
+        var entry = new Transaction
+        {
+            UserId = userId,
+            WalletId = asset.WalletId,
+            Type = TransactionType.Income,
+            AmountMinor = request.AmountMinor,
+            Currency = asset.Currency,
+            Note = (await db.TextForAsync(userId, ct)).PayoutNote(asset.Name, coupon),
+            OccurredAtUtc = request.Date is { } d && d != DateOnly.FromDateTime(now) ? d.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc) : now,
+            CreatedAtUtc = now,
+            AccountId = request.AccountId,
+            Source = TransactionSource.App
+        };
+
+        db.Transactions.Add(entry);
+        await db.SaveChangesAsync(ct);
+        return new PayoutResponse(entry.Id);
+    }
+
+    private async Task<SecurityQuote?> QuoteAsync(string ticker, CancellationToken ct)
+    {
+        if (httpFactory is null)
+            return await db.SecurityQuotes.FirstOrDefaultAsync(q => q.Ticker == ticker, ct);
+
+        using var http = httpFactory.CreateClient(MoexIss.HttpClientName);
+        return await Holdings.QuoteAsync(db, http, ticker, Now, ct);
+    }
+
+    private async Task<Dictionary<string, SecurityQuote>> StoredQuotesAsync(IEnumerable<string?> tickers, CancellationToken ct)
+    {
+        var wanted = tickers.OfType<string>().Distinct().ToList();
+        return wanted.Count == 0
+            ? []
+            : await db.SecurityQuotes.AsNoTracking().Where(q => wanted.Contains(q.Ticker)).ToDictionaryAsync(q => q.Ticker, ct);
+    }
+
+    private static SecurityQuote? QuoteOf(Dictionary<string, SecurityQuote> quotes, Asset asset) =>
+        asset.Ticker is { } ticker ? quotes.GetValueOrDefault(ticker) : null;
+
     private IQueryable<Asset> VisibleAssets(long userId) =>
         db.Assets.Where(x =>
             (x.WalletId == null && x.UserId == userId) ||
@@ -210,18 +406,31 @@ public sealed class CapitalService(ExpensesDbContext db, TimeProvider clock)
         var asset = await db.Assets.AsNoTracking().Include(a => a.Valuations).FirstAsync(a => a.Id == id, ct);
         var latest = asset.Valuations.OrderByDescending(v => v.Date).Take(2).ToList();
         var (rates, display) = await DisplayAsync(userId, ct);
-        return ToResponse(asset, latest.ElementAtOrDefault(0), latest.ElementAtOrDefault(1), rates, display);
+        var quotes = await StoredQuotesAsync([asset.Ticker], ct);
+        return ToResponse(asset, latest.ElementAtOrDefault(0), latest.ElementAtOrDefault(1), rates, display, QuoteOf(quotes, asset));
     }
 
-    private static AssetResponse ToResponse(Asset a, AssetValuation? latest, AssetValuation? previous, ExchangeRateTable rates, string display)
+    private static AssetResponse ToResponse(Asset a, AssetValuation? latest, AssetValuation? previous, ExchangeRateTable rates, string display,
+        SecurityQuote? quote = null)
     {
         var value = latest?.ValueMinor ?? 0;
+        var sameCurrency = quote is not null && quote.Currency == a.Currency;
         return new AssetResponse(
             a.Id, a.Name, a.Kind.ToString().ToLowerInvariant(), a.Currency, value,
             rates.Convert(value, a.Currency, display) ?? 0,
             latest?.Date,
             previous is null ? null : value - previous.ValueMinor,
-            a.IsArchived, a.WalletId);
+            a.IsArchived, a.WalletId,
+            a.Ticker is null
+                ? null
+                : new HoldingResponse(
+                    a.Ticker, a.Quantity, a.CostMinor, value - a.CostMinor,
+                    sameCurrency ? quote!.Price : null,
+                    sameCurrency ? quote!.PriceDate : null,
+                    quote?.Market,
+                    sameCurrency ? quote!.NextPayoutDate : null,
+                    sameCurrency ? quote!.NextPayout : null,
+                    sameCurrency && quote!.NextPayout is { } perUnit ? Holdings.ValueMinor(a.Quantity, perUnit) : null));
     }
 
     // Liabilities

@@ -42,6 +42,53 @@ public sealed class Asset
     public DateTime CreatedAtUtc { get; set; }
 
     public List<AssetValuation> Valuations { get; set; } = [];
+
+    public const int MaxTickerLength = 20;
+
+    /// <summary>
+    /// A security traded on the Moscow Exchange (SBER, SU26238RMFS4, TMOS): its price comes from
+    /// there and the asset is revalued by itself. Null for anything valued by hand.
+    /// </summary>
+    public string? Ticker { get; set; }
+
+    /// <summary>How many shares, bonds or fund units are held (with a ticker).</summary>
+    public decimal Quantity { get; set; }
+
+    /// <summary>What the units held cost, in the asset's currency: buys add, sells take their share away.</summary>
+    public long CostMinor { get; set; }
+}
+
+/// <summary>
+/// The last known price of a security on the Moscow Exchange and its next payout (a dividend or a
+/// coupon). One per ticker, shared by everyone who holds it; refreshed by the Worker.
+/// </summary>
+public sealed class SecurityQuote
+{
+    public long Id { get; set; }
+
+    public string Ticker { get; set; } = string.Empty;
+
+    /// <summary>The exchange's short name: "Сбербанк", "ОФЗ 26238".</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>"shares", "bonds" — bonds pay coupons, the rest dividends.</summary>
+    public string Market { get; set; } = string.Empty;
+
+    public string Board { get; set; } = string.Empty;
+
+    public string Currency { get; set; } = Currencies.Default;
+
+    /// <summary>One unit's price; for a bond its clean price plus the accrued coupon.</summary>
+    public decimal Price { get; set; }
+
+    public DateOnly PriceDate { get; set; }
+
+    public DateOnly? NextPayoutDate { get; set; }
+
+    /// <summary>The next dividend or coupon per unit, in <see cref="Currency"/>.</summary>
+    public decimal? NextPayout { get; set; }
+
+    public DateTime UpdatedAtUtc { get; set; }
 }
 
 /// <summary>What an asset was worth on a day; one per asset and day.</summary>

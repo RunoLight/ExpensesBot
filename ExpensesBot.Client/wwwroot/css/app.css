@@ -2032,3 +2032,13 @@ label,
     background: var(--color-surface);
     color: var(--color-text);
 }
+
+/* Securities by ticker: what the exchange said, under the ticker field. */
+.capital__found {
+    margin: 0.25rem 0 0.5rem;
+    font-size: 0.85rem;
+}
+
+.capital__found--error {
+    color: var(--color-error-text);
+}

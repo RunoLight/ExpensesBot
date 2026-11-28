@@ -53,6 +53,11 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             .AddHttpClient(TelegramHealthCheck.HttpClientName)
             .ConfigurePrimaryHttpMessageHandler(() => new StubHandler(TelegramGetMe)));
 
+        // Nor the Moscow Exchange.
+        builder.ConfigureServices(services => services
+            .AddHttpClient(ExpensesBot.Data.MoexIss.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new Infrastructure.MoexStub()));
+
         return base.CreateHost(builder);
     }
 
