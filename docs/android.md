@@ -137,4 +137,4 @@ Some phones (Xiaomi, Huawei, Samsung with battery optimisation) stop background 
 
 - Android only. On iPhone, iOS doesn't let apps read other apps' notifications, so the iOS Shortcuts recipe (`/capture/payment`) stays the way there.
 - CSV export from the profile downloads through the browser and doesn't work inside the app yet. Import does work.
-- Built and installed in CI and on an emulator. Bank notification formats from real Armenian and Russian banks still need checking on a real phone.
+- What has been checked: the release `.apk` builds and installs, and the .NET runtime starts and opens the web view on an x86_64 Android 14 emulator. The screens were not seen there: that emulator ran without hardware acceleration, and Chromium's renderer crashes under software CPU emulation. The screens themselves are tested with bUnit and work in the Mini App. The first run on a real phone (sign-in, notification access, a shared receipt) and real banks' notification texts still need checking.
