@@ -1,0 +1,52 @@
+@* The Android app's root: the sign-in screen until the bot hands out a device token, then the shared app. *@
+@implements IDisposable
+@inject DeviceSession Session
+@inject LanguageState Language
+@inject CaptureQueue Queue
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+
+@if (!loaded)
+{
+    return;
+}
+
+@if (Session.IsSignedIn)
+{
+    <App />
+}
+else
+{
+    <CascadingValue Value="Language.Text">
+        <DeviceSignIn BotUsername="@Configuration["BotUsername"]" DeviceName="@DeviceSession.DeviceName" OnSignedIn="SignInAsync" />
+    </CascadingValue>
+}
+
+@code {
+    private bool loaded;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Until the profile loads (it carries the language chosen in the bot), the phone's language.
+        Language.Set(UiText.LanguageFromTelegram(System.Globalization.CultureInfo.CurrentUICulture.Name));
+        Language.Changed += OnChanged;
+        Session.Changed += OnChanged;
+
+        await Session.LoadAsync();
+        loaded = true;
+        _ = Queue.SendPendingAsync();
+    }
+
+    private async Task SignInAsync(string token)
+    {
+        await Session.SignInAsync(token);
+        _ = Queue.SendPendingAsync();
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Language.Changed -= OnChanged;
+        Session.Changed -= OnChanged;
+    }
+}

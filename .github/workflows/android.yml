@@ -1,0 +1,98 @@
+name: Android
+
+# Builds the Android app (ExpensesBot.Mobile) whenever it or the shared screens change; a tag
+# android-v1.2 also publishes the .apk as a GitHub release. See docs/android.md.
+
+on:
+  push:
+    branches: [master]
+    tags: ['android-v*']
+    paths:
+      - 'ExpensesBot.Mobile/**'
+      - 'ExpensesBot.UI/**'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - 'ExpensesBot.Mobile/**'
+      - 'ExpensesBot.UI/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write # the release on a tag
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: MAUI Android workload
+        run: dotnet workload install maui-android
+
+      - name: Android SDK packages the app targets
+        run: >
+          dotnet build ExpensesBot.Mobile -t:InstallAndroidDependencies -f net10.0-android
+          -p:AndroidSdkDirectory="$ANDROID_SDK_ROOT" -p:AcceptAndroidSDKLicenses=True
+
+      # With the repository secrets set, the release is signed with your key, so phones accept it as an
+      # update of the installed app. Without them it is signed with a throwaway debug key.
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/expensesbot.keystore"
+            {
+              echo "SIGNING_ARGS=-p:AndroidSigningKeyStore=$RUNNER_TEMP/expensesbot.keystore -p:AndroidSigningKeyAlias=$KEY_ALIAS -p:AndroidSigningStorePass=env:ANDROID_KEYSTORE_PASSWORD -p:AndroidSigningKeyPass=env:ANDROID_KEYSTORE_PASSWORD"
+              echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            } >> "$GITHUB_ENV"
+          else
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: the .apk is signed with a debug key."
+          fi
+
+      # android-v1.2 → "1.2" on the phone; the run number keeps every build newer than the last.
+      - name: Version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/android-v* ]]; then
+            echo "DISPLAY_VERSION=${GITHUB_REF_NAME#android-v}" >> "$GITHUB_ENV"
+          else
+            echo "DISPLAY_VERSION=1.0" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build
+        run: >
+          dotnet build ExpensesBot.Mobile -f net10.0-android -c Release
+          -p:AndroidSdkDirectory="$ANDROID_SDK_ROOT"
+          -p:ApplicationVersion=${{ github.run_number }}
+          -p:ApplicationDisplayVersion=$DISPLAY_VERSION
+          $SIGNING_ARGS
+
+      - name: Name the .apk
+        run: cp ExpensesBot.Mobile/bin/Release/net10.0-android/com.redlightforge.expensesbot-Signed.apk ExpensesBot.apk
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: ExpensesBot-android
+          path: ExpensesBot.apk
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/android-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" ExpensesBot.apk --title "Android ${GITHUB_REF_NAME#android-v}" --generate-notes

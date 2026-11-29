@@ -1013,6 +1013,7 @@ public sealed class UiText
         "duplicate" => Pick("already recorded", "уже было"),
         "not_understood" => Pick("not a payment", "не платёж"),
         "queued" => Pick("waiting for the internet", "ждёт интернета"),
+        "error" => Pick("refused", "отклонено"),
         _ => status
     };
     public string PhoneSignOut => Pick("Sign out on this phone", "Выйти на этом телефоне");

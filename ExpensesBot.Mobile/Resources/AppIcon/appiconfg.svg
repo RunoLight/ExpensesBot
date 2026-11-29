@@ -1,0 +1,7 @@
+<svg width="456" height="456" viewBox="0 0 456 456" xmlns="http://www.w3.org/2000/svg">
+  <!-- A wallet with a coin: drawn for this app. -->
+  <rect x="118" y="150" width="220" height="160" rx="26" fill="#FFFFFF"/>
+  <rect x="118" y="150" width="220" height="44" rx="22" fill="#D6E2FB"/>
+  <rect x="262" y="214" width="88" height="56" rx="18" fill="#D6E2FB"/>
+  <circle cx="292" cy="242" r="12" fill="#2F6FED"/>
+</svg>

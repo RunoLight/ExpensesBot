@@ -47,6 +47,7 @@ Built with .NET 10, ASP.NET Core Minimal APIs and EF Core.
 - **Bank SMS and pushes** — forward a bank's notification to the bot (Sber, T-Bank, Ameriabank, ACBA and others, in Russian, English or Armenian): it reads the amount, direction, merchant, card and balance, records it to the account with that card's last digits, suggests the category the merchant had last time, warns about a likely duplicate and offers to set the account to the balance the bank reported. Phone automations (iOS Shortcuts, MacroDroid) can post the SMS to `/api/v1/capture/bank-message` with a personal token.
 - **Who owes whom** — a shared wallet can split its spending: each member's share (equal, or 60/40 and the like), what everyone paid, their balance and the fewest payments that even everybody out; "paid back" is one tap in the app or under `/split` in the bot, and the other side is told.
 - **Receipts** — send the bot a photo of a receipt: a Russian fiscal receipt's QR code gives the total, the time and whether it's a refund, exactly and offline; other receipts are read by an OpenAI-compatible vision model when a key is set. The entry then goes the bank message's way: account, duplicate check, the category the shop had last time.
+- **Android app** — the same screens as the Mini App in a native app (.NET MAUI Blazor Hybrid), signed in by confirming in the bot. It records bank apps' notifications as they arrive (only from the apps you tick, queued while offline) and takes receipt photos through "Share". See [docs/android.md](docs/android.md).
 - **Apple Pay, automatically** — the iPhone's Shortcuts “Transaction” automation posts each phone payment to `/api/v1/capture/payment` (the amount as the phone formats it, the merchant, the card's name); the Manage tab has the step-by-step recipe.
 - **First steps** — a newcomer gets three steps in the bot instead of a list of commands, a tip after the first entry, and a checklist in the app (record, accounts, a plan, auto-capture, capital) that ticks itself from the data; the developer's statistics show how far people get.
 - **Statement import** — any bank's CSV (columns recognised by the header, UTF-8 or Windows-1251) or the app's own export: a preview of new rows, rows already recorded and unreadable ones, then the import into the statement's account.
@@ -58,13 +59,13 @@ Built with .NET 10, ASP.NET Core Minimal APIs and EF Core.
 
 ## Frontend
 
-The Blazor client is plain Razor components and two stylesheets: no CSS framework, no SCSS, no build step.
+The screens are plain Razor components and two stylesheets in `ExpensesBot.UI` (a Razor class library): no CSS framework, no SCSS, no build step. Two hosts use them: `ExpensesBot.Client` (Blazor WebAssembly, the Telegram Mini App) and `ExpensesBot.Mobile` (the Android app). Static files are served to both at `_content/ExpensesBot.UI/`.
 
 | File | Purpose |
 |---|---|
 | `wwwroot/css/tokens.css` | Design tokens: colours, typography, radii, shadows. One `.expenses-app.dark` block overrides them for the dark theme. |
 | `wwwroot/css/app.css` | Base styles and component styles (BEM: `card`, `card__header`, `btn--primary`), plus Blazor's loading and error UI. |
-| `wwwroot/js/telegram.js` | Telegram Mini App bridge (`initData`, start parameter, theme, language, native confirm dialogs) and CSV file helpers. |
+| `wwwroot/js/telegram.js` | Telegram Mini App bridge (`initData`, start parameter, theme, language, native confirm dialogs) and CSV file helpers; outside Telegram it follows the device's theme and language. |
 | `Localization/UiText.cs` | Every UI string in English and Russian; `LanguageState` holds the current one and `App.razor` cascades it to all components. |
 
 `Pages/Home.razor` composes the page and owns the data; each panel in `Components/` owns its own form and open/closed state and reports back through callbacks.
@@ -100,6 +101,7 @@ flowchart LR
     W -- hourly prices --> MOEX[(iss.moex.com)]
     AI([Claude / MCP client]) -- "Bearer eb_… /mcp" --> A
     P([Phone automation]) -- "Bearer eb_… /capture" --> A
+    M[ExpensesBot.Mobile<br/>Android, MAUI Blazor Hybrid] -- "Bearer eb_… (device token)" --> A
     A --> DB[(SQLite)]
     W --> DB
 ```
@@ -107,7 +109,9 @@ flowchart LR
 | Project | Responsibility |
 |---|---|
 | `ExpensesBot.Api` | REST API. `Authentication/` — ASP.NET Core authentication handler for Telegram `initData`; `Application/` — one service per feature (transactions, summary, budgets, goals, …) returning `Result<T>`; `Endpoints/` — thin Minimal API mappings; `Contracts/` — request/response records. Applies EF Core migrations on startup. |
-| `ExpensesBot.Client` | Blazor WebAssembly Mini App, deployed to GitHub Pages. |
+| `ExpensesBot.UI` | The app's screens (Razor class library): components, pages, localization, the API client, and the phone's capture queue. |
+| `ExpensesBot.Client` | Blazor WebAssembly host of `ExpensesBot.UI`: the Telegram Mini App, deployed to GitHub Pages. |
+| `ExpensesBot.Mobile` | Android host of `ExpensesBot.UI` (.NET MAUI Blazor Hybrid): sign-in through the bot, bank notifications, receipts by "Share". Built by its own workflow; not in the solution (needs the MAUI workload). See [docs/android.md](docs/android.md). |
 | `ExpensesBot.ServiceDefaults` | Shared host setup (the Aspire "service defaults" pattern): Serilog, OpenTelemetry traces and metrics, `/health` and `/alive`. |
 | `ExpensesBot.AppHost` | .NET Aspire AppHost: runs the API, the Worker and the client together with the Aspire dashboard (local development only). |
 | `ExpensesBot.Data` | EF Core model, migrations, and shared rules: supported currencies, new-user defaults, database path resolution. |
@@ -257,7 +261,7 @@ dotnet test ExpensesBot.slnx
 
 - **Application service tests** exercise summary math, budget and goal progress directly against a migrated in-memory SQLite database with a fixed clock.
 - **API integration tests** run the real application (`WebApplicationFactory`) against an in-memory SQLite database created from the migrations. They cover validation, language selection (from Telegram's `language_code` and the profile endpoint), health checks, rate limiting, API versioning and documentation, per-user isolation, idempotent creation (including concurrent duplicates), currency conversion, summary math, goals, CSV export, and authentication with correctly signed, tampered, expired and foreign `initData`.
-- **Component tests** (bUnit) cover both languages (dates, plurals, the guide, the language switch), the summary card, history search/filter/sort, the edit and delete-account dialogs, shared form inputs, goal contributions and the help dialog.
+- **Component tests** (bUnit, `ExpensesBot.UI.Tests`) cover signing in through the bot, the phone panel, the capture queue (offline, retries, order), both languages (dates, plurals, the guide, the language switch), the summary card, history search/filter/sort, the edit and delete-account dialogs, shared form inputs, goal contributions and the help dialog.
 - **Architecture tests** (NetArchTest, `ExpensesBot.Architecture.Tests`) hold the layering against the compiled assemblies: Data knows nothing of the API, the Worker or HTTP; the Worker never references the API; the client compiles against none of the server; endpoints and MCP tools don't query the database; application services are sealed and free of HTTP types; contracts are immutable and expose no entities; entities carry no EF Core attributes.
 - **Worker and Data tests** cover localized texts (and that every example in the bot's hint parses), English and Russian input, recurrence scheduling, outbox delivery, retries and backoff, the bot's rate limiter, CBR rate parsing, bot input parsing, currency rules, and a check that the migrations match the EF model.
 
@@ -283,6 +287,8 @@ GitHub Actions runs build and tests on every push and pull request (`.github/wor
 | GET | `/api/v1/reports[?walletId=&months=12]` | Months, averages and savings rate, categories, budgets vs spending, net worth, structure, 12-month forecast, runway |
 | GET/POST/DELETE | `/api/v1/profile/tokens[/{id}]` | Personal access tokens (MCP, scripts) — only from the Mini App, never with a token |
 | POST | `/api/v1/capture/bank-message` | A bank's SMS or push from a phone automation: recorded to the card's account with the remembered category, duplicates skipped, optionally reconciled to the reported balance |
+| POST | `/api/v1/capture/receipt` | A receipt photo (base64) from the Android app's "Share": the fiscal QR or a vision model reads it, then it is recorded like a bank message |
+| POST | `/api/v1/device-login`, `/api/v1/device-login/poll` | Signing in to the Android app (anonymous): start, then poll until the user confirms in the bot (`/start login_CODE`); the device token is handed out once |
 | POST | `/api/v1/capture/payment` | A card payment from the iPhone's Apple Pay automation: amount as formatted by the phone, merchant, card name or last digits |
 | GET | `/api/v1/securities/{ticker}` | A Moscow Exchange security: name, price, next dividend or coupon (cached for an hour) |
 | POST | `/api/v1/assets/{id}/trades`, `/api/v1/assets/{id}/payouts` | Buying or selling units of a holding (average cost, realised gain, money to or from an account); a dividend, coupon or rent as income |
