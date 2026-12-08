@@ -311,4 +311,4 @@ Every route is versioned in the path (`/api/v1/…`). In Development the OpenAPI
 
 ## License
 
-[MIT](LICENSE)
+Released under the [MIT License](LICENSE).
