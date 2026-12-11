@@ -21,6 +21,14 @@ public class DemoTests(DemoTests.DemoFactory factory) : IClassFixture<DemoTests.
     }
 
     [Fact]
+    public async Task Health_SaysTheDemoIsOn()
+    {
+        var report = await factory.CreateClient().GetFromJsonAsync<JsonElement>("/health");
+
+        report.GetProperty("checks").GetProperty("demo").GetProperty("description").GetString().Should().Be("enabled");
+    }
+
+    [Fact]
     public async Task AVisitor_SeesAHousehold_InTheirLanguage()
     {
         var client = Visitor("ru");

@@ -73,3 +73,22 @@ jobs:
 
       - name: Deploy to GitHub Pages
         uses: actions/deploy-pages@v4
+
+  # The Pi pulls the new images by itself within minutes. Wait until the API runs this commit,
+  # then read /health: a broken API or a public demo switched off on the server fails the run
+  # (the demo the README links to once answered "Unauthorized" for exactly that reason).
+  verify-live:
+    needs: deploy
+    if: github.event_name == 'workflow_run'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Check the live API
+        run: |
+          API=$(jq -r .ApiBaseUrl ExpensesBot.Client/wwwroot/appsettings.json)
+          sh deploy/check-live.sh "$API" "${{ github.event.workflow_run.head_sha }}"

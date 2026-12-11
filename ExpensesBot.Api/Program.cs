@@ -68,7 +68,7 @@ builder.Services
     .WithHttpTransport(options => options.Stateless = true)
     .WithTools([typeof(ExpensesBot.Api.Mcp.FinanceTools)]);
 
-// /health reports the database and the Telegram Bot API; see MapDefaultEndpoints.
+// /health reports the database, the Telegram Bot API and whether the demo is on; see MapDefaultEndpoints.
 builder.Services.AddHttpClient(TelegramHealthCheck.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(5));
 builder.Services.AddSingleton<TelegramHealthCheck>();
 
@@ -76,7 +76,8 @@ builder.Services.AddSingleton<TelegramHealthCheck>();
 builder.Services.AddHttpClient(MoexIss.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddHealthChecks()
     .AddDbContextCheck<ExpensesDbContext>("database")
-    .AddCheck<TelegramHealthCheck>("telegram");
+    .AddCheck<TelegramHealthCheck>("telegram")
+    .AddCheck<DemoHealthCheck>("demo");
 
 var allowedOrigins = builder.Configuration
     .GetSection("Cors:AllowedOrigins")

@@ -20,6 +20,8 @@ public class HealthTests(CustomWebApplicationFactory factory) : IClassFixture<Cu
         checks.GetProperty("database").GetProperty("status").GetString().Should().Be("Healthy");
         checks.GetProperty("telegram").GetProperty("status").GetString().Should().Be("Healthy");
         checks.GetProperty("telegram").GetProperty("description").GetString().Should().Be("@expenses_test_bot");
+        checks.GetProperty("demo").GetProperty("status").GetString().Should().Be("Healthy");
+        checks.GetProperty("demo").GetProperty("description").GetString().Should().Be("disabled");
     }
 
     [Fact]
