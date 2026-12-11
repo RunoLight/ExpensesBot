@@ -103,8 +103,7 @@ public static class ApiExamples
     {
         var response = Problem("Over the rate limit; wait the seconds in Retry-After.",
             """
-            { "type": "https://tools.ietf.org/html/rfc6585#section-4", "title": "Too many requests", "status": 429,
-              "detail": "Too many requests. Wait a little and try again." }
+            { "title": "Too many requests", "status": 429, "detail": "Too many requests. Wait a little and try again." }
             """);
         response.Headers = new Dictionary<string, IOpenApiHeader>
         {

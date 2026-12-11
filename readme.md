@@ -271,6 +271,49 @@ dotnet test ExpensesBot.slnx
 
 GitHub Actions runs build and tests on every push and pull request (`.github/workflows/ci.yml`) and collects coverage (coverlet + ReportGenerator: a summary in the run, an HTML report published with the client at [`/coverage/`](https://runolight.github.io/ExpensesBot/coverage/)); `deploy.yml` publishes the client to GitHub Pages. Line coverage of the product code is about 68% overall — Data 93%, API 84%, the Worker and the Blazor client about 50% (the bot's chat handler and the page that composes the app are tested end to end only in part).
 
+## Rate limiting and idempotency, by example
+
+The Mini App runs on phones with flaky connections, and anyone can script the API, so two things are guaranteed at the HTTP level.
+
+**A retried POST never records twice.** Send an `Idempotency-Key` with `POST /api/v1/transactions`; the key is stored with the transaction under a unique `(UserId, IdempotencyKey)` index.
+
+```http
+POST /api/v1/transactions
+Idempotency-Key: 3f8e6c1a
+Content-Type: application/json
+
+{"amountMinor": 150000, "currency": "AMD", "note": "Coffee", "type": 0}
+```
+
+```http
+HTTP/1.1 201 Created
+Location: /api/v1/transactions/726
+
+{"id": 726, "amountMinor": 150000, "currency": "AMD", "note": "Coffee", "type": 0, …}
+```
+
+The same request again (the phone didn't get the answer and retried) returns **the same transaction**, `201` with the same `Location` and `id`. Two identical requests racing each other end the same way: the loser hits the unique index and answers with the winner's result. The same key with a different body is refused:
+
+```http
+HTTP/1.1 422 Unprocessable Entity
+Content-Type: application/problem+json
+
+{"type": "https://tools.ietf.org/html/rfc4918#section-11.2", "title": "Unprocessable request", "status": 422,
+ "detail": "This Idempotency-Key was already used for a different transaction."}
+```
+
+**Every caller has a token bucket.** One per user (per address before sign-in, and for the shared demo user): a burst of 60, because opening the Mini App fires about ten requests at once, refilled at 120 a minute. Past it:
+
+```http
+HTTP/1.1 429 Too Many Requests
+Retry-After: 1
+Content-Type: application/problem+json
+
+{"title": "Too many requests", "status": 429, "detail": "Too many requests. Wait a little and try again."}
+```
+
+`Retry-After` is the bucket's own answer: the seconds until a token is back. The `detail` is in the caller's language (`Слишком много запросов…` for a Russian profile). `/health` and `/alive` are never limited, so probes keep working while a client misbehaves. Both behaviours are covered by integration tests (`RateLimitingTests`, concurrent duplicate creation in `TransactionsEndpointsTests`) and shown in the [API reference](https://expensesbot.redlightforge.com/docs).
+
 ## API overview
 
 | Method | Route | Purpose |
