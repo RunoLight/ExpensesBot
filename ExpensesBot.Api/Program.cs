@@ -105,7 +105,11 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseSerilogRequestLogging();
-app.UseExceptionHandler();
+// A body that isn't valid JSON (or a wrong type in it) is the caller's mistake: 400, not 500.
+app.UseExceptionHandler(new ExceptionHandlerOptions
+{
+    StatusCodeSelector = exception => exception is BadHttpRequestException bad ? bad.StatusCode : StatusCodes.Status500InternalServerError
+});
 app.UseStatusCodePages();
 app.UseCors("Client");
 app.UseAuthentication();

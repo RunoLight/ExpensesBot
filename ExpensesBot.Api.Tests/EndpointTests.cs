@@ -25,6 +25,18 @@ public class TransactionsEndpointsTests(CustomWebApplicationFactory factory)
         long? categoryId = null) =>
         new { AmountMinor = amountMinor, Currency = currency, CategoryId = categoryId, Note = note, Type = type };
 
+    [Theory]
+    [InlineData("{ not json")]
+    [InlineData("""{"amountMinor": 100, "currency": "AMD", "type": "Expense"}""")]
+    public async Task Create_BodyThatIsntTheContract_Is400NotA500(string body)
+    {
+        var client = factory.CreateClientForDevUser(700_001);
+
+        var response = await client.PostAsync("/api/v1/transactions", new StringContent(body, Encoding.UTF8, "application/json"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
     private static async Task<TransactionResponse> CreateAsync(HttpClient client, object request)
     {
         var response = await client.PostAsJsonAsync("/api/v1/transactions", request);
