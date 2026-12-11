@@ -64,11 +64,56 @@ jobs:
           name: coverage-report
           path: coverage
 
+  # The public demo end to end: the API with the demo on, the published client, a phone-sized
+  # Chromium. A demo that answers "Unauthorized" fails here, before it can be deployed.
+  e2e-demo:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: e2e
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Install Playwright
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Publish the client
+        run: npm run publish-client
+
+      - name: Build the API
+        run: dotnet build ../ExpensesBot.Api -c Release
+
+      - name: Run the tests
+        run: npx playwright test
+
+      - name: Upload the report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: e2e/playwright-report
+
   # Continuous delivery: after the tests pass on master, build linux/arm64 images
   # for the Raspberry Pi and push them to GHCR. The Pi pulls them by itself
   # (deploy/raspberrypi/update.sh on a systemd timer), so CI never needs a way in.
   publish-images:
-    needs: build-and-test
+    needs: [build-and-test, e2e-demo]
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     # Native arm64 runner: no QEMU emulation, the build takes minutes instead of tens.
     runs-on: ubuntu-24.04-arm

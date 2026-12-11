@@ -1,0 +1,13 @@
+{
+  "name": "expensesbot-e2e",
+  "private": true,
+  "description": "End-to-end tests of the public demo: the real API and the published Blazor client in a browser.",
+  "scripts": {
+    "publish-client": "dotnet publish ../ExpensesBot.Client/ExpensesBot.Client.csproj -c Release -o .client && node set-api-url.mjs",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "serve": "14.2.8"
+  }
+}
