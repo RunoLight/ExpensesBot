@@ -50,9 +50,10 @@
                         }
                         @if (!string.IsNullOrWhiteSpace(transaction.Note))
                         {
-                            <span>@transaction.Note · </span>
+                            <span>@transaction.Note</span>
                         }
-                        <span class="transaction-row__date">@occurredAt</span>
+                        @* The dot goes with the date, so a wrapped line never ends with a dangling "·". *@
+                        <span class="transaction-row__date">@(string.IsNullOrWhiteSpace(transaction.Note) ? null : " · ")@occurredAt</span>
                     </div>
                 </div>
                 <div class="transaction-row__side">

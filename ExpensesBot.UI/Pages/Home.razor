@@ -9,13 +9,13 @@
                    OnHelp="() => dialog = Dialog.Help"
                    OnProfile="() => dialog = Dialog.Profile" />
 
-        @if (demo)
+        @if (demo && !notSignedIn)
         {
             <div class="demo-banner" role="note">
                 <span>@T.DemoBanner</span>
                 @if (!string.IsNullOrWhiteSpace(botUsername))
                 {
-                    <a class="btn btn--primary btn--small" href="https://t.me/@botUsername" target="_blank" rel="noopener">@T.DemoOpenBot</a>
+                    <a class="btn btn--primary btn--small" href="@BotLink" target="_blank" rel="noopener">@T.DemoOpenBot</a>
                 }
             </div>
         }
@@ -25,7 +25,26 @@
             <ErrorBanner Message="@error" OnDismiss="() => error = null" />
         }
 
-        @if (loading)
+        @if (notSignedIn)
+        {
+            @* The API didn't accept who we are: say what to do instead of a bare "Unauthorized" over empty panels. *@
+            <section class="panel sign-in-needed">
+                <EmptyState Icon="@(demo ? "🧪" : "🔒")" Title="@(demo ? T.DemoUnavailableTitle : T.SignInNeededTitle)">
+                    <p class="muted">@(demo ? T.DemoUnavailableText : T.SignInNeededText)</p>
+                    <div class="sign-in-needed__actions">
+                        @if (!string.IsNullOrWhiteSpace(botUsername))
+                        {
+                            <a class="btn btn--primary btn--small" href="@BotLink" target="_blank" rel="noopener">@T.OpenBot</a>
+                        }
+                        @if (!demo)
+                        {
+                            <a class="btn btn--secondary btn--small" href="?demo=@T.Language">@T.TryDemo</a>
+                        }
+                    </div>
+                </EmptyState>
+            </section>
+        }
+        else if (loading)
         {
             <p class="muted">@T.Loading</p>
         }
@@ -373,8 +392,14 @@
     private string tab = TabHistory;
     private string? botUsername;
 
+    /// <summary>The bot's chat; BotUsername may come with or without the "@".</summary>
+    private string BotLink => $"https://t.me/{botUsername?.TrimStart('@')}";
+
     /// <summary>Opened as the public demo: a made-up household, read-only.</summary>
     private bool demo;
+
+    /// <summary>The API refused the credentials the app sent (or it sent none).</summary>
+    private bool notSignedIn;
 
     // New transaction form and the transaction being edited
     private TransactionFormModel form = new();
@@ -417,6 +442,14 @@
             form.AccountId = defaultAccountId;
             isAdmin = profile.IsAdmin;
             Language.Set(profile.Language);
+        }
+        catch (ApiException ex) when (ex.StatusCode == 401)
+        {
+            // Opened outside Telegram, an expired session, or the demo is switched off on the server:
+            // every other request would fail the same way, so don't send them.
+            notSignedIn = true;
+            loading = false;
+            return;
         }
         catch (Exception ex)
         {

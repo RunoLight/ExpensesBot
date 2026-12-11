@@ -288,6 +288,7 @@ a {
 
 .segmented button {
     flex: 1;
+    white-space: nowrap;
     padding: .5rem .75rem;
     border: 0;
     border-radius: var(--radius-md);
@@ -391,6 +392,9 @@ h2 {
 }
 
 .btn--small {
+    /* A small button sits beside text: its own width, never a stretched or squeezed row. */
+    width: auto;
+    flex: 0 0 auto;
     padding: 6px 12px;
     border-radius: var(--radius-sm);
     background: var(--color-primary);
@@ -556,7 +560,8 @@ label,
 
 .warning-text {
     color: var(--color-expense);
-    font-weight: 600;
+    font-size: var(--fs-sm);
+    font-weight: 500;
 }
 
 /* === Section tabs === */
@@ -884,22 +889,24 @@ label,
 
 .card__header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 4px 8px;
     margin-bottom: 10px;
 }
 
 .card__title {
-    flex: 1;
+    /* The name keeps at least a readable width; when the amount doesn't fit beside it, the amount
+       and the buttons move to the next line instead of the name shrinking to "К…". */
+    flex: 1 1 9rem;
     min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
     font-size: var(--fs-lg);
     font-weight: 600;
 }
 
 .card__amount {
+    margin-right: auto;
     color: var(--color-text-soft);
     font-size: var(--fs-md);
     font-weight: 700;
@@ -2112,6 +2119,17 @@ label,
     font-weight: 500;
 }
 
+.tokens__sms {
+    margin-top: 0.75rem;
+}
+
+.tokens__sms summary {
+    cursor: pointer;
+    color: var(--color-primary);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+}
+
 .tokens__steps {
     padding-left: 1.2rem;
 }
@@ -2144,6 +2162,24 @@ label,
     margin-top: 0;
     padding: 8px 14px;
     white-space: nowrap;
+    text-decoration: none;
+}
+
+/* Shown instead of the app when the API doesn't accept the sign-in. */
+.sign-in-needed p {
+    margin: 0.25rem 0 0;
+    max-width: 32rem;
+}
+
+.sign-in-needed__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-top: 0.9rem;
+}
+
+.sign-in-needed__actions .btn {
     text-decoration: none;
 }
 

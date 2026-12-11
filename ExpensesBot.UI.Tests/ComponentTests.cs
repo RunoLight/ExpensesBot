@@ -37,6 +37,17 @@ public class SummaryCardTests : BunitContext
     }
 
     [Fact]
+    public void EmptyPeriod_ShowsZeroWithoutSigns()
+    {
+        var cut = Render<SummaryCard>(p => p
+            .Add(x => x.Summary, Summary() with { TotalIncomeMinor = 0, TotalExpenseMinor = 0, BalanceMinor = 0 })
+            .Add(x => x.SummaryMode, "month"));
+
+        cut.Find(".summary-card__total--income .summary-card__amount").TextContent.Trim().Should().Be("0.00 AMD");
+        cut.Find(".summary-card__total--expense .summary-card__amount").TextContent.Trim().Should().Be("0.00 AMD");
+    }
+
+    [Fact]
     public void Month_ShowsDateRangeAndProjection()
     {
         var cut = Render<SummaryCard>(p => p

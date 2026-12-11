@@ -35,11 +35,11 @@
     <div class="summary-card__totals">
         <div class="summary-card__total summary-card__total--income">
             <div class="summary-card__label">@T.IncomeTotal</div>
-            <div class="summary-card__amount">+@Money.Format(Summary.TotalIncomeMinor) @Summary.Currency</div>
+            <div class="summary-card__amount">@(Summary.TotalIncomeMinor > 0 ? "+" : null)@Money.Format(Summary.TotalIncomeMinor) @Summary.Currency</div>
         </div>
         <div class="summary-card__total summary-card__total--expense">
             <div class="summary-card__label">@T.ExpenseTotal</div>
-            <div class="summary-card__amount">-@Money.Format(Summary.TotalExpenseMinor) @Summary.Currency</div>
+            <div class="summary-card__amount">@(Summary.TotalExpenseMinor > 0 ? "-" : null)@Money.Format(Summary.TotalExpenseMinor) @Summary.Currency</div>
         </div>
     </div>
 

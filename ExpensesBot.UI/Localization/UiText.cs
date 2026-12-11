@@ -592,6 +592,19 @@ public sealed class UiText
         "Demo: a made-up household, rebuilt every day. Look around — nothing here can be changed.",
         "Демо: выдуманная семья, данные обновляются каждый день. Смотрите всё — менять здесь ничего нельзя.");
     public string DemoOpenBot => Pick("Keep your own", "Вести свои");
+    public string GoalsEmptyHint => Pick(
+        "Saving up for something? Add a goal (+) and put money towards it: the bar shows how far there is to go.",
+        "Копите на что-то? Добавьте цель (+) и откладывайте в неё — полоска покажет, сколько осталось.");
+    public string DemoUnavailableTitle => Pick("The demo is switched off right now", "Демо сейчас выключено");
+    public string DemoUnavailableText => Pick(
+        "The server isn't showing the made-up household at the moment. Open the bot to keep your own finances.",
+        "Сервер сейчас не показывает выдуманную семью. Откройте бота, чтобы вести свои финансы.");
+    public string SignInNeededTitle => Pick("Open the app from the bot", "Откройте приложение из бота");
+    public string SignInNeededText => Pick(
+        "The app knows who you are through Telegram. Open it with the bot's button, or look around the demo.",
+        "Приложение узнаёт вас через Telegram. Откройте его кнопкой в боте или посмотрите демо.");
+    public string OpenBot => Pick("Open the bot", "Открыть бота");
+    public string TryDemo => Pick("Try the demo", "Посмотреть демо");
 
     // Splitting a wallet's spending
     public string SplitTitle => Pick("Who owes whom", "Кто кому должен");

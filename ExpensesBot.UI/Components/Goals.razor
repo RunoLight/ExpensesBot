@@ -1,6 +1,11 @@
 <section class="panel">
     <PanelHeader Title="@T.Goals" AddTitle="@T.NewGoal" FormOpen="showForm" OnToggleForm="ToggleForm" />
 
+    @if (!showForm && !Items.Any(g => g.IsActive))
+    {
+        <p class="muted profile-section__hint">@T.GoalsEmptyHint</p>
+    }
+
     @foreach (var goal in Items.Where(g => g.IsActive))
     {
         <ProgressCard @key="goal.Id"
