@@ -63,7 +63,7 @@ else
                             @Money.Format(s.AmountMinor) @s.Currency
                             @if (s.CanDelete)
                             {
-                                <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Delete"
+                                <button type="button" class="write-action btn-icon-textless btn-icon-textless--danger" title="@T.Delete"
                                         @onclick="() => DeleteAsync(s.Id)">✕</button>
                             }
                         </span>

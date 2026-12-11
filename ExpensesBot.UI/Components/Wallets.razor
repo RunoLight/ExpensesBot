@@ -1,7 +1,7 @@
 <section class="panel">
     <PanelHeader Title="@T.Wallets" AddTitle="@T.CreateWallet" FormOpen="form == WalletForm.Create" OnToggleForm="() => Toggle(WalletForm.Create)">
         <button type="button"
-                class="btn-icon @(form == WalletForm.Join ? "btn-icon--active" : null)"
+                class="write-action btn-icon @(form == WalletForm.Join ? "btn-icon--active" : null)"
                 title="@T.JoinByCode"
                 @onclick="() => Toggle(WalletForm.Join)">🔑</button>
     </PanelHeader>
@@ -71,7 +71,7 @@
                             <span class="muted">−@Money.Format(total?.ExpenseMinor ?? 0) @summary.Currency</span>
                             @if (wallet.IsOwner && !member.IsYou)
                             {
-                                <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.RemoveMember" @onclick="() => ConfirmAndRemoveAsync(wallet, member)">✕</button>
+                                <button type="button" class="write-action btn-icon-textless btn-icon-textless--danger" title="@T.RemoveMember" @onclick="() => ConfirmAndRemoveAsync(wallet, member)">✕</button>
                             }
                         </div>
                     }

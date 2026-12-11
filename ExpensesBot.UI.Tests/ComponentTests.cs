@@ -37,6 +37,14 @@ public class SummaryCardTests : BunitContext
     }
 
     [Fact]
+    public void Numbers_FollowTheLanguage()
+    {
+        (1_234_567.5m).ToString("N2", UiText.En.Numbers).Should().Be("1,234,567.50");
+        (1_234_567.5m).ToString("N2", UiText.Ru.Numbers).Should().Be("1\u00A0234\u00A0567,50");
+        UiText.Ru.Number(30.84, "0.#").Should().Be("30,8");
+    }
+
+    [Fact]
     public void EmptyPeriod_ShowsZeroWithoutSigns()
     {
         var cut = Render<SummaryCard>(p => p
@@ -972,6 +980,10 @@ public class LanguageTests : BunitContext
 
         state.Text.Should().BeSameAs(UiText.Ru);
         changes.Should().Be(1, "setting the current language again is not a change");
+        Money.Format(1_234_567_50).Should().Be("1\u00A0234\u00A0567,50", "amounts follow the language");
+
+        state.Set("en");
+        Money.Format(1_234_567_50).Should().Be("1,234,567.50");
     }
 
     [Fact]

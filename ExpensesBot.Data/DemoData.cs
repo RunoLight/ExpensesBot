@@ -6,13 +6,16 @@ namespace ExpensesBot.Data;
 /// <summary>
 /// A made-up household for the public demo: half a year of salary, groceries, cafés and taxis on
 /// a card and cash, a rouble card, a dollar deposit, a mortgage, a flat, a car and some shares,
-/// budgets, regular payments and reserves. Built fresh each day (the dates follow today), the same
+/// budgets, regular payments and reserves, and a family wallet shared with a partner, split in half. Built fresh each day (the dates follow today), the same
 /// within a day. Demo users have negative Telegram ids, so nothing is ever sent to them and the
 /// usage statistics leave them out.
 /// </summary>
 public static class DemoData
 {
     public static long TelegramIdFor(string language) => language == Languages.Russian ? -2 : -1;
+
+    /// <summary>The partner who shares the demo's family wallet; also made up, also never messaged.</summary>
+    public static long PartnerTelegramIdFor(string language) => language == Languages.Russian ? -12 : -11;
 
     public static bool IsDemo(long telegramUserId) => telegramUserId < 0;
 
@@ -28,10 +31,16 @@ public static class DemoData
         if (existing is not null)
         {
             // Everything of the user goes with it (cascades), the snapshots are keyed by text.
-            var key = NetWorthSnapshot.KeyFor(existing.Id, null);
-            await db.NetWorthSnapshots.Where(s => s.BookKey == key).ExecuteDeleteAsync(ct);
-            await db.Users.Where(u => u.Id == existing.Id).ExecuteDeleteAsync(ct);
+            // The family wallet has no owner column, so it goes first, with its book.
+            var walletIds = await db.WalletMembers.Where(m => m.UserId == existing.Id).Select(m => m.WalletId).ToListAsync(ct);
+            var keys = walletIds.Select(id => NetWorthSnapshot.KeyFor(existing.Id, id)).Append(NetWorthSnapshot.KeyFor(existing.Id, null)).ToList();
+            await db.NetWorthSnapshots.Where(s => keys.Contains(s.BookKey)).ExecuteDeleteAsync(ct);
+            await db.Wallets.Where(w => walletIds.Contains(w.Id)).ExecuteDeleteAsync(ct);
         }
+
+        // The partner may be left over even when the user is not (an older build had none).
+        var demoIds = new[] { telegramId, PartnerTelegramIdFor(language) };
+        await db.Users.Where(u => demoIds.Contains(u.TelegramUserId)).ExecuteDeleteAsync(ct);
 
         var user = await BuildAsync(db, language, nowUtc, ct);
         db.ChangeTracker.Clear();
@@ -258,6 +267,8 @@ public static class DemoData
 
         await db.SaveChangesAsync(ct);
 
+        await AddFamilyWalletAsync(db, user, language, today, nowUtc, start, random, ct);
+
         // The net worth history: a month-end point for each month so far, the current one from the real books.
         var book = await CapitalBook.LoadAsync(db, user.Id, null, nowUtc, ct);
         await book.SnapshotAsync(db, nowUtc, ct);
@@ -280,6 +291,93 @@ public static class DemoData
 
         await db.SaveChangesAsync(ct);
         return user;
+    }
+
+    /// <summary>
+    /// "Family": the user and a partner share groceries, home and fun, each paying half. The partner
+    /// pays a little more often, so "who owes whom" has something to show, and one settling up is recorded.
+    /// </summary>
+    private static async Task AddFamilyWalletAsync(
+        ExpensesDbContext db, User user, string language, DateOnly today, DateTime nowUtc, DateOnly start, Random random, CancellationToken ct)
+    {
+        var ru = language == Languages.Russian;
+        string L(string en, string russian) => ru ? russian : en;
+        var created = start.ToDateTime(new TimeOnly(9, 0), DateTimeKind.Utc);
+
+        var partner = UserFactory.Create(PartnerTelegramIdFor(language), L("Anna", "Анна"), language, nowUtc);
+        partner.WeeklyReport = false;
+        partner.MonthlyReport = false;
+        partner.OnboardingHidden = true;
+        partner.WalletAlerts = WalletAlertMode.Off;
+        db.Users.Add(partner);
+        await db.SaveChangesAsync(ct);
+
+        var wallet = new Wallet
+        {
+            Name = L("Family", "Семья"),
+            InviteCode = $"demo-{language}",
+            SplitEnabled = true,
+            SplitSince = start,
+            CreatedAtUtc = created,
+            Members =
+            [
+                new WalletMember { UserId = user.Id, Role = WalletRole.Owner, JoinedAtUtc = created },
+                new WalletMember { UserId = partner.Id, Role = WalletRole.Member, JoinedAtUtc = created }
+            ]
+        };
+        db.Wallets.Add(wallet);
+        await db.SaveChangesAsync(ct);
+        await WalletBooks.SeedAsync(db, wallet.Id, user.Id, ct);
+
+        var categories = await db.Categories.Where(c => c.WalletId == wallet.Id).ToListAsync(ct);
+        Category Cat(string icon) => categories.First(c => c.Icon == icon);
+
+        (string Note, Category Category, int Min, int Max, double PerWeek)[] shared =
+        [
+            ("Carrefour", Cat("🛒"), 12_000, 45_000, 1.3),
+            (L("Utilities", "Коммуналка"), Cat("🏠"), 18_000, 32_000, 0.23),
+            (L("Restaurant", "Ресторан"), Cat("☕"), 15_000, 40_000, 0.35)
+        ];
+
+        var entries = new List<Transaction>();
+        for (var day = start; day <= today; day = day.AddDays(1))
+        {
+            foreach (var habit in shared)
+            {
+                if (random.NextDouble() >= habit.PerWeek / 7)
+                    continue;
+
+                var at = day.ToDateTime(new TimeOnly(10 + random.Next(11), random.Next(60)), DateTimeKind.Utc);
+                if (at > nowUtc)
+                    continue;
+
+                var author = random.NextDouble() < 0.6 ? partner : user;
+                entries.Add(new Transaction
+                {
+                    UserId = author.Id, WalletId = wallet.Id, CategoryId = habit.Category.Id, Type = TransactionType.Expense,
+                    AmountMinor = random.Next(habit.Min / 100, habit.Max / 100 + 1) * 100_00L, Currency = "AMD", Note = habit.Note,
+                    OccurredAtUtc = at, CreatedAtUtc = at, Source = TransactionSource.Bot
+                });
+            }
+        }
+
+        db.Transactions.AddRange(entries);
+
+        var settledAt = today.AddDays(-14).ToDateTime(new TimeOnly(19, 0), DateTimeKind.Utc);
+        db.WalletSettlements.Add(new WalletSettlement
+        {
+            WalletId = wallet.Id, FromUserId = user.Id, ToUserId = partner.Id, AmountMinor = 50_000_00, Currency = "AMD",
+            OccurredAtUtc = settledAt, CreatedByUserId = user.Id, CreatedAtUtc = settledAt
+        });
+
+        db.Budgets.Add(new Budget
+        {
+            UserId = user.Id, WalletId = wallet.Id, CategoryId = Cat("🛒").Id, AmountMinor = 200_000_00, Currency = "AMD", Period = BudgetPeriod.Monthly,
+            StartDateUtc = new DateOnly(today.Year, today.Month, 1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+            EndDateUtc = new DateOnly(today.Year, today.Month, 1).AddMonths(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), CreatedAtUtc = created
+        });
+
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>Monthly payments made from <paramref name="first"/> up to (not including) <paramref name="until"/>.</summary>

@@ -3,11 +3,11 @@
     <PanelHeader Title="@T.Capital">
         @if (OnReconcile.HasDelegate)
         {
-            <button type="button" class="btn-icon" title="@T.Reconcile" @onclick="OnReconcile">⚖️</button>
+            <button type="button" class="write-action btn-icon" title="@T.Reconcile" @onclick="OnReconcile">⚖️</button>
         }
-        <button type="button" class="btn-icon @(form == FormKind.Asset && editingAssetId is null ? "btn-icon--active" : null)"
+        <button type="button" class="write-action btn-icon @(form == FormKind.Asset && editingAssetId is null ? "btn-icon--active" : null)"
                 title="@T.NewAsset" @onclick="() => Toggle(FormKind.Asset)">🏠</button>
-        <button type="button" class="btn-icon @(form == FormKind.Liability && editingLiabilityId is null ? "btn-icon--active" : null)"
+        <button type="button" class="write-action btn-icon @(form == FormKind.Liability && editingLiabilityId is null ? "btn-icon--active" : null)"
                 title="@T.NewLiability" @onclick="() => Toggle(FormKind.Liability)">🏦</button>
     </PanelHeader>
 
@@ -78,7 +78,7 @@
                 </div>
                 @if (found is { } security)
                 {
-                    <p class="muted capital__found">@T.SecurityFound(security.Name, security.Price.ToString("0.####"), security.Currency, security.Market)</p>
+                    <p class="muted capital__found">@T.SecurityFound(security.Name, T.Number(security.Price, "0.####"), security.Currency, security.Market)</p>
                 }
                 else if (lookupError is not null)
                 {
@@ -226,11 +226,11 @@
                         <strong>@asset.Name</strong>
                         @if (asset.Security is { } holding)
                         {
-                            <span class="list-row__meta capital__holding">@T.HoldingLine(holding.Ticker, holding.Quantity.ToString("0.####"), holding.Price?.ToString("0.####"), asset.Currency)</span>
+                            <span class="list-row__meta capital__holding">@T.HoldingLine(holding.Ticker, T.Number(holding.Quantity, "0.####"), holding.Price is { } price ? T.Number(price, "0.####") : null, asset.Currency)</span>
                             @if (holding.CostMinor > 0 && holding.GainMinor != 0)
                             {
                                 <span class="list-row__meta capital__holding @(holding.GainMinor > 0 ? "month-bars__up" : "month-bars__down")">
-                                    @T.Gain(holding.GainMinor > 0 ? "+" : "−", Money.Format(Math.Abs(holding.GainMinor)), holding.GainPercent is { } p ? Math.Abs(p).ToString("0.#") : null)
+                                    @T.Gain(holding.GainMinor > 0 ? "+" : "−", Money.Format(Math.Abs(holding.GainMinor)), holding.GainPercent is { } p ? T.Number(Math.Abs(p), "0.#") : null)
                                 </span>
                             }
                             @if (holding.NextPayoutDate is { } payoutDate && holding.NextPayoutMinor is { } payout)
@@ -256,15 +256,15 @@
                         <div class="account-row__actions">
                             @if (asset.Security is not null)
                             {
-                                <button type="button" class="btn-icon-textless" title="@T.BuyOrSell" @onclick="() => StartTrade(asset)">🔁</button>
+                                <button type="button" class="write-action btn-icon-textless" title="@T.BuyOrSell" @onclick="() => StartTrade(asset)">🔁</button>
                             }
                             else
                             {
-                                <button type="button" class="btn-icon-textless" title="@T.UpdateValue" @onclick="() => StartValue(asset)">📝</button>
+                                <button type="button" class="write-action btn-icon-textless" title="@T.UpdateValue" @onclick="() => StartValue(asset)">📝</button>
                             }
-                            <button type="button" class="btn-icon-textless" title="@T.RecordIncome" @onclick="() => StartPayout(asset)">💰</button>
-                            <button type="button" class="btn-icon-textless" title="@T.Edit" @onclick="() => StartEditAsset(asset)">✏️</button>
-                            <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmDeleteAssetAsync(asset)">✕</button>
+                            <button type="button" class="write-action btn-icon-textless" title="@T.RecordIncome" @onclick="() => StartPayout(asset)">💰</button>
+                            <button type="button" class="write-action btn-icon-textless" title="@T.Edit" @onclick="() => StartEditAsset(asset)">✏️</button>
+                            <button type="button" class="write-action btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmDeleteAssetAsync(asset)">✕</button>
                         </div>
                     </div>
                 </article>
@@ -333,7 +333,7 @@
                 </Footer>
                 <ChildContent>
                     <div class="capital__debt-actions">
-                        <button type="button" class="btn btn--secondary btn--small" @onclick="() => StartRepay(debt)">💸 @T.RepayEarly</button>
+                        <button type="button" class="write-action btn btn--secondary btn--small" @onclick="() => StartRepay(debt)">💸 @T.RepayEarly</button>
                         @if (debt.MonthlyPaymentMinor > 0)
                         {
                             <button type="button" class="btn btn--secondary btn--small" @onclick="() => ToggleScheduleAsync(debt)">📅 @T.PaymentSchedule</button>
@@ -535,7 +535,7 @@
         var parts = new List<string>();
         if (debt.MonthlyPaymentMinor > 0)
             parts.Add(T.PerMonth(Money.Format(debt.MonthlyPaymentMinor), debt.Currency));
-        parts.Add($"{debt.AnnualRate:0.##}%");
+        parts.Add($"{T.Number((double)debt.AnnualRate, "0.##")}%");
         if (debt.NextPaymentDate is { } next)
             parts.Add(T.Next(next));
         if (debt.PaymentsLeft is { } left && left > 0)

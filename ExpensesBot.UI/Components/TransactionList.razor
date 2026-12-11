@@ -76,8 +76,11 @@
                         }
                         @if (CanEdit(transaction))
                         {
-                            <button type="button" class="btn-icon-textless" title="@T.Edit" @onclick="() => OnEdit.InvokeAsync(transaction)">✏️</button>
-                            <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmAndDeleteAsync(transaction.Id, name)">✕</button>
+                            @* One unit: both buttons stay side by side instead of stacking one under the other. *@
+                            <span class="write-action transaction-row__actions">
+                                <button type="button" class="btn-icon-textless" title="@T.Edit" @onclick="() => OnEdit.InvokeAsync(transaction)">✏️</button>
+                                <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmAndDeleteAsync(transaction.Id, name)">✕</button>
+                            </span>
                         }
                     </div>
                 </div>

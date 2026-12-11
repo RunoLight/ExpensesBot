@@ -18,6 +18,7 @@ public sealed class LanguageState
             return;
 
         Text = text;
+        Models.Money.Numbers = text.Numbers;
         Changed?.Invoke();
     }
 }

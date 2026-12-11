@@ -35,9 +35,17 @@ public sealed class DemoDataTests : IDisposable
         entries.Should().BeGreaterThan(100);
         (await db.Accounts.CountAsync(a => a.UserId == first.Id)).Should().Be(4);
 
+        // The family wallet: two members, entries from both, split on.
+        var wallet = await db.Wallets.Include(w => w.Members).SingleAsync();
+        wallet.SplitEnabled.Should().BeTrue();
+        wallet.Members.Should().HaveCount(2);
+        var authors = await db.Transactions.Where(t => t.WalletId == wallet.Id).Select(t => t.UserId).Distinct().CountAsync();
+        authors.Should().Be(2);
+
         var tomorrow = await DemoData.EnsureAsync(db, "ru", Now.AddDays(1), default);
         tomorrow.Id.Should().NotBe(first.Id);
-        (await db.Users.CountAsync()).Should().Be(1, "yesterday's household is gone");
+        (await db.Users.CountAsync()).Should().Be(2, "yesterday's household is gone: the user and the partner of today");
+        (await db.Wallets.CountAsync()).Should().Be(1);
 
         var stats = await UsageStats.BuildAsync(db, Now.AddDays(1), default);
         stats.TotalUsers.Should().Be(0);

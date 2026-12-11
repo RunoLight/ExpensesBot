@@ -4,7 +4,7 @@
         @if (Usable.Count >= 2)
         {
             <button type="button"
-                    class="btn-icon @(form == FormKind.Transfer ? "btn-icon--active" : null)"
+                    class="write-action btn-icon @(form == FormKind.Transfer ? "btn-icon--active" : null)"
                     title="@T.NewTransfer"
                     @onclick="() => Toggle(FormKind.Transfer)">⇄</button>
         }
@@ -43,9 +43,9 @@
                 }
                 <div class="account-row__actions">
                     <button type="button" class="btn-icon-textless" title="@T.BalanceHistory" @onclick="() => ToggleHistoryAsync(account)">📈</button>
-                    <button type="button" class="btn-icon-textless" title="@T.Reconcile" @onclick="() => StartReconcile(account)">⚖️</button>
-                    <button type="button" class="btn-icon-textless" title="@T.Edit" @onclick="() => StartEdit(account)">✏️</button>
-                    <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmAndDeleteAsync(account)">✕</button>
+                    <button type="button" class="write-action btn-icon-textless" title="@T.Reconcile" @onclick="() => StartReconcile(account)">⚖️</button>
+                    <button type="button" class="write-action btn-icon-textless" title="@T.Edit" @onclick="() => StartEdit(account)">✏️</button>
+                    <button type="button" class="write-action btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmAndDeleteAsync(account)">✕</button>
                 </div>
             </div>
         </article>
@@ -192,13 +192,17 @@
         @* Its own container: transfer and account ids may coincide, and @key must be unique among siblings. *@
         <div class="accounts__transfers">
             <h3 class="wallet-details__title">@T.RecentTransfers</h3>
-            @foreach (var item in VisibleTransfers)
+            @foreach (var item in VisibleTransfers.Take(showAllTransfers ? VisibleTransfers.Count : TransfersShown))
             {
                 <div class="wallet-member" @key="item.Id">
                     <span>@Describe(item)</span>
                     <span class="muted">@T.Date(item.OccurredAtUtc.ToLocalTime())</span>
-                    <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmAndDeleteTransferAsync(item)">✕</button>
+                    <button type="button" class="write-action btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmAndDeleteTransferAsync(item)">✕</button>
                 </div>
+            }
+            @if (!showAllTransfers && VisibleTransfers.Count > TransfersShown)
+            {
+                <button type="button" class="btn btn--secondary btn--small accounts__more" @onclick="() => showAllTransfers = true">@T.ShowAll (@VisibleTransfers.Count)</button>
             }
         </div>
     }
@@ -206,6 +210,11 @@
 
 @code {
     private enum FormKind { None, Account, Transfer }
+
+    /// <summary>The latest transfers shown before "show all": a monthly routine soon fills a screen.</summary>
+    private const int TransfersShown = 5;
+
+    private bool showAllTransfers;
 
     private static readonly string[] Kinds = ["card", "cash", "deposit", "other"];
 

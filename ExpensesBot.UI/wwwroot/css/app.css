@@ -99,8 +99,18 @@ a {
     gap: 8px;
 }
 
+.app-header__help {
+    color: var(--color-primary-text);
+    font-size: var(--fs-lg);
+    font-weight: 800;
+}
+
 .app-header__currency {
-    font-size: var(--fs-sm);
+    padding: 1px 6px;
+    border-radius: var(--radius-sm);
+    background: var(--color-primary-soft);
+    color: var(--color-primary-text);
+    font-size: var(--fs-xs);
     font-weight: 700;
 }
 
@@ -819,6 +829,10 @@ label,
     transition: width var(--transition-normal) ease;
 }
 
+.bar-row__fill--negative {
+    background: var(--color-expense);
+}
+
 .bar-row__amount {
     flex: 0 0 90px;
     font-size: var(--fs-xs);
@@ -1230,6 +1244,12 @@ label,
 
 .transaction-row__amount {
     font-size: var(--fs-md);
+    white-space: nowrap;
+}
+
+.transaction-row__actions {
+    display: inline-flex;
+    gap: 2px;
     white-space: nowrap;
 }
 
@@ -1757,9 +1777,14 @@ label,
     flex-wrap: wrap;
 }
 
+/* The amount gets a row of its own on a phone, so "Amount, AMD" isn't cut; the buttons share the next one. */
 .reserves .card__contribute input {
-    flex: 1 1 110px;
+    flex: 1 1 100%;
     min-width: 0;
+}
+
+.reserves .card__contribute .btn {
+    flex: 1 1 0;
 }
 
 .reserves__from {
@@ -1809,16 +1834,16 @@ label,
 }
 
 /* Capital: net worth, its parts, assets and debts. */
+/* The label above the figure: a net worth in the tens of millions needs the whole width. */
 .capital__total {
     display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: .5rem;
+    flex-direction: column;
+    gap: .15rem;
     margin-bottom: .5rem;
 }
 
 .capital__total strong {
-    font-size: var(--text-xl, 1.5rem);
+    font-size: clamp(1.2rem, 6.5vw, 1.6rem);
 }
 
 .capital__parts {
@@ -2163,6 +2188,15 @@ label,
     padding: 8px 14px;
     white-space: nowrap;
     text-decoration: none;
+}
+
+/* The demo only reads: buttons that would change something are hidden rather than refused by the server. */
+.expenses-app--read-only .write-action {
+    display: none !important;
+}
+
+.accounts__more {
+    margin-top: 0.5rem;
 }
 
 /* Shown instead of the app when the API doesn't accept the sign-in. */

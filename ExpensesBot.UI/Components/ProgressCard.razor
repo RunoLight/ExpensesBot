@@ -4,11 +4,11 @@
         <span class="card__amount">@Amount</span>
         @if (OnEdit.HasDelegate)
         {
-            <button type="button" class="btn-icon-textless" title="@T.Edit" @onclick="OnEdit">✏️</button>
+            <button type="button" class="write-action btn-icon-textless" title="@T.Edit" @onclick="OnEdit">✏️</button>
         }
         @if (OnDelete.HasDelegate)
         {
-            <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="OnDelete">✕</button>
+            <button type="button" class="write-action btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="OnDelete">✕</button>
         }
     </div>
     <ProgressBar Value="@Percent" Color="@Color" />

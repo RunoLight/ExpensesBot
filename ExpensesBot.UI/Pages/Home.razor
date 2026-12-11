@@ -3,7 +3,7 @@
 
 <PageTitle>@T.AppTitle</PageTitle>
 
-<div class="expenses-app @(darkTheme ? "dark" : null)">
+<div class="expenses-app @(darkTheme ? "dark" : null) @(demo ? "expenses-app--read-only" : null)">
     <div class="app-shell">
         <AppHeader Currency="@currency"
                    OnHelp="() => dialog = Dialog.Help"

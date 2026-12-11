@@ -1,7 +1,7 @@
 <div class="bar-row">
     <span class="bar-row__label">@Label</span>
     <div class="bar-row__track">
-        <div class="bar-row__fill" style="width: @Width"></div>
+        <div class="bar-row__fill @(Negative ? "bar-row__fill--negative" : null)" style="width: @Width"></div>
     </div>
     <span class="bar-row__amount">@Amount</span>
 </div>
@@ -11,6 +11,9 @@
     [Parameter, EditorRequired] public string Amount { get; set; } = "";
     [Parameter] public long Value { get; set; }
     [Parameter] public long Max { get; set; }
+
+    /// <summary>Something that takes away (a debt in the structure of net worth): drawn in red.</summary>
+    [Parameter] public bool Negative { get; set; }
 
     // Invariant culture: "45.5%", never the invalid CSS "45,5%".
     private string Width =>

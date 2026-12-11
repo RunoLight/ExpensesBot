@@ -23,7 +23,7 @@
             <div><span class="muted">@T.AverageExpense</span><strong>@Money.Format(Data.AverageExpenseMinor)</strong></div>
             <div>
                 <span class="muted">@T.SavingsRateLabel</span>
-                <strong class="@(Data.SavingsRate < 0 ? "account-row__balance--negative" : null)">@(Data.SavingsRate is { } rate ? $"{rate:0.#}%" : "—")</strong>
+                <strong class="@(Data.SavingsRate < 0 ? "account-row__balance--negative" : null)">@(Data.SavingsRate is { } rate ? $"{T.Number(rate, "0.#")}%" : "—")</strong>
             </div>
         </div>
         @if (Data.RunwayMonths is { } runway)
@@ -46,9 +46,9 @@
                     {
                         <tr>
                             <td>@T.MonthYear(month.Month.Year, month.Month.Month)</td>
-                            <td>@Money.Format(month.IncomeMinor)</td>
-                            <td>@Money.Format(month.ExpenseMinor)</td>
-                            <td class="@(month.SavedMinor < 0 ? "month-bars__down" : null)">@Money.Format(month.SavedMinor)</td>
+                            <td>@Money.FormatWhole(month.IncomeMinor)</td>
+                            <td>@Money.FormatWhole(month.ExpenseMinor)</td>
+                            <td class="@(month.SavedMinor < 0 ? "month-bars__down" : null)">@Money.FormatWhole(month.SavedMinor)</td>
                             <td>@(month.SavingsRate is { } r ? $"{r:0}" : "—")</td>
                         </tr>
                     }
@@ -93,7 +93,7 @@
             {
                 <BarRow Label="@T.StructureLabel(part.Key)"
                         Amount="@($"{Money.Format(part.AmountMinor)} · {part.Percent:0}%")"
-                        Value="Math.Abs(part.AmountMinor)" Max="maxPart" />
+                        Value="Math.Abs(part.AmountMinor)" Max="maxPart" Negative="part.AmountMinor < 0" />
             }
             @if (Data.Structure.ByCurrency.Count > 1)
             {
@@ -114,12 +114,12 @@
                         {
                             <tr>
                                 <td>@T.MonthYear(month.Month.Year, month.Month.Month)</td>
-                                <td>@Money.Format(month.IncomeMinor)</td>
-                                <td>@Money.Format(month.ExpenseMinor)</td>
-                                <td class="@(month.BalanceMinor < 0 ? "month-bars__down" : null)">@Money.Format(month.BalanceMinor)</td>
+                                <td>@Money.FormatWhole(month.IncomeMinor)</td>
+                                <td>@Money.FormatWhole(month.ExpenseMinor)</td>
+                                <td class="@(month.BalanceMinor < 0 ? "month-bars__down" : null)">@Money.FormatWhole(month.BalanceMinor)</td>
                                 @if (HasReserves)
                                 {
-                                    <td class="@(month.FreeMinor < 0 ? "month-bars__down" : null)">@Money.Format(month.FreeMinor)</td>
+                                    <td class="@(month.FreeMinor < 0 ? "month-bars__down" : null)">@Money.FormatWhole(month.FreeMinor)</td>
                                 }
                             </tr>
                         }

@@ -4,9 +4,11 @@
         <h1>@T.AppTitle</h1>
     </div>
     <div class="app-header__actions">
-        <button type="button" class="btn-icon" title="@T.Help" aria-label="@T.Help" @onclick="OnHelp">❔</button>
+        @* A plain "?" in the theme's colour: the ❔ emoji is white and vanished on the light theme. *@
+        <button type="button" class="btn-icon app-header__help" title="@T.Help" aria-label="@T.Help" @onclick="OnHelp">?</button>
         <button type="button" class="btn-icon btn-icon--text" title="@T.Profile" aria-label="@T.Profile" @onclick="OnProfile">
-            👤 <span class="app-header__currency">@Currency</span>
+            @* A gear says "settings" without a word that would push the buttons under the title. *@
+            ⚙️ <span class="app-header__currency">@Currency</span>
         </button>
     </div>
 </header>

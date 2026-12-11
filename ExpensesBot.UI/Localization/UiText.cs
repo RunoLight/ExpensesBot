@@ -28,6 +28,27 @@ public sealed class UiText
 
     private string Pick(string en, string ru) => IsRussian ? ru : en;
 
+    /// <summary>Number style of the language: "1,500.5" in English, "1 500,5" in Russian (a no-break space between groups).</summary>
+    public System.Globalization.NumberFormatInfo Numbers => IsRussian ? RussianNumbers : System.Globalization.NumberFormatInfo.InvariantInfo;
+
+    // Built by hand: the WebAssembly build loads culture data only for a few western languages.
+    private static readonly System.Globalization.NumberFormatInfo RussianNumbers = CreateRussianNumbers();
+
+    private static System.Globalization.NumberFormatInfo CreateRussianNumbers()
+    {
+        var numbers = (System.Globalization.NumberFormatInfo)System.Globalization.NumberFormatInfo.InvariantInfo.Clone();
+        numbers.NumberGroupSeparator = "\u00A0";
+        numbers.NumberDecimalSeparator = ",";
+        numbers.PercentGroupSeparator = "\u00A0";
+        numbers.PercentDecimalSeparator = ",";
+        return System.Globalization.NumberFormatInfo.ReadOnly(numbers);
+    }
+
+    /// <summary>A plain number ("0.#" and the like) in the language's style.</summary>
+    public string Number(double value, string format) => value.ToString(format, Numbers);
+
+    public string Number(decimal value, string format) => value.ToString(format, Numbers);
+
     /// <summary>Russian has three plural forms (1 операция, 2 операции, 5 операций), English two.</summary>
     private string Count(long n, string enOne, string enMany, string ruOne, string ruFew, string ruMany)
     {
@@ -687,8 +708,8 @@ public sealed class UiText
     public string AverageExpense => Pick("Spending a month", "Траты в месяц");
     public string SavingsRateLabel => Pick("Kept", "Норма сбережений");
     public string Runway(double months) => Pick(
-        $"The money in accounts would last {months:0.#} months at the usual spending.",
-        $"Денег на счетах хватит на {months:0.#} мес. при обычных тратах.");
+        $"The money in accounts would last {Number(months, "0.#")} months at the usual spending.",
+        $"Денег на счетах хватит на {Number(months, "0.#")} мес. при обычных тратах.");
     public string ByMonth => Pick("By month", "По месяцам");
     public string KeptByMonth => Pick("Kept each month", "Остаток каждого месяца");
     public string MonthLabel => Pick("Month", "Месяц");
@@ -703,7 +724,7 @@ public sealed class UiText
         "cash" => "💵 " + KindCash,
         "card" => "💳 " + KindCard,
         "deposit" => "🏦 " + KindDeposit,
-        "debt" => "➖ " + LiabilitiesTitle,
+        "debt" => Pick("➖ Debts", "➖ Долги"),
         "realestate" or "vehicle" or "investment" or "valuables" => AssetKindLabel(key),
         _ => KindOther
     };
