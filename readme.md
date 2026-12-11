@@ -13,6 +13,7 @@ Built with .NET 10, ASP.NET Core Minimal APIs and EF Core.
 **[▶ Try the demo](https://runolight.github.io/ExpensesBot/?demo=en)** — the Mini App in a browser with a made-up household
 (half a year of entries, accounts in three currencies, a mortgage, a flat, shares by ticker), rebuilt every day and read-only.
 [In Russian](https://runolight.github.io/ExpensesBot/?demo=ru).
+**[API reference](https://expensesbot.redlightforge.com/docs)** — OpenAPI + Scalar, with requests you can send to the same demo.
 
 ![The Mini App: summary, accounts, capital, reports and planning](docs/screenshots/overview.png)
 
@@ -310,7 +311,7 @@ GitHub Actions runs build and tests on every push and pull request (`.github/wor
 | GET/PUT | `/api/v1/wallets/{id}/split` | Who owes whom in one currency (balances, payments to settle, history); the owner turns splitting on and sets shares |
 | POST/DELETE | `/api/v1/wallets/{id}/settlements`, `…/settlements/{settlementId}` | A member paid another back (either side records it, the other is told); taking it back |
 
-Every route is versioned in the path (`/api/v1/…`). In Development the OpenAPI document is served per version at `/openapi/v1.json` and the [Scalar](https://scalar.com) UI at `/scalar` (choose the `DevUser` scheme and enter any id to try requests). `/health` (JSON report: database, Telegram, demo on or off), `/alive` and `/version` (the running build: version and commit, shown in the Mini App's profile next to the client's own) are public and unversioned.
+Every route is versioned in the path (`/api/v1/…`). The OpenAPI document is served per version at `/openapi/v1.json` and the [Scalar](https://scalar.com) UI at **[`/docs`](https://expensesbot.redlightforge.com/docs)**, in every environment. With the demo on, the `Demo` scheme (`Authorization: demo en`) is selected there, so any GET can be tried against the made-up household; in Development, `DevUser` takes any id. Beyond what's inferred from the code, the document carries worked examples, the `Idempotency-Key` contract, and the 401 and 429 (with `Retry-After`) that every route may answer. `/health` (JSON report: database, Telegram, demo on or off), `/alive` and `/version` (the running build: version and commit, shown in the Mini App's profile next to the client's own) are public and unversioned.
 
 ## License
 

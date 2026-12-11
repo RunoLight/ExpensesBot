@@ -65,22 +65,49 @@ public class VersioningTests(CustomWebApplicationFactory factory) : IClassFixtur
     }
 
     [Fact]
-    public async Task ScalarUi_IsServedInDevelopment()
+    public async Task ScalarUi_IsServedAtDocs_AndTheOldAddressRedirects()
     {
-        var response = await factory.CreateClient().GetAsync("/scalar");
+        var response = await factory.CreateClient().GetAsync("/docs/");
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         (await response.Content.ReadAsStringAsync()).Should().Contain("ExpensesBot API");
+
+        var old = await factory.CreateClient(new() { AllowAutoRedirect = false }).GetAsync("/scalar");
+        old.Headers.Location!.OriginalString.Should().Be("/docs");
+    }
+
+    [Fact]
+    public async Task OpenApiDocument_ShowsExamplesAndTheAnswersEveryRouteMayGive()
+    {
+        using var document = JsonDocument.Parse(await factory.CreateClient().GetStringAsync("/openapi/v1.json"));
+        var create = document.RootElement.GetProperty("paths").GetProperty("/api/v1/transactions").GetProperty("post");
+
+        create.GetProperty("requestBody").GetProperty("content").GetProperty("application/json")
+            .GetProperty("example").GetProperty("amountMinor").GetInt64().Should().Be(150000);
+        var responses = create.GetProperty("responses");
+        responses.TryGetProperty("201", out _).Should().BeTrue();
+        responses.TryGetProperty("422", out _).Should().BeTrue();
+        responses.GetProperty("429").GetProperty("headers").TryGetProperty("Retry-After", out _).Should().BeTrue();
     }
 }
 
-public class ProductionDocumentationTests(ProductionWebApplicationFactory factory) : IClassFixture<ProductionWebApplicationFactory>
+/// <summary>The documentation is public in production too, offering the read-only demo to try requests with.</summary>
+public class ProductionDocumentationTests(ProductionDocumentationTests.DemoProductionFactory factory)
+    : IClassFixture<ProductionDocumentationTests.DemoProductionFactory>
 {
-    [Theory]
-    [InlineData("/openapi/v1.json")]
-    [InlineData("/scalar")]
-    public async Task Documentation_IsNotPublishedInProduction(string path)
+    public sealed class DemoProductionFactory : ProductionWebApplicationFactory
     {
-        (await factory.CreateClient().GetAsync(path)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        protected override IDictionary<string, string?> Settings => new Dictionary<string, string?> { ["Demo:Enabled"] = "true" };
+    }
+
+    [Fact]
+    public async Task Documentation_IsPublished_WithTheDemoScheme_AndWithoutTheDevelopmentShortcut()
+    {
+        (await factory.CreateClient().GetAsync("/docs/")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var document = JsonDocument.Parse(await factory.CreateClient().GetStringAsync("/openapi/v1.json"));
+        var schemes = document.RootElement.GetProperty("components").GetProperty("securitySchemes");
+        schemes.TryGetProperty("Demo", out _).Should().BeTrue();
+        schemes.TryGetProperty("DevUser", out _).Should().BeFalse();
     }
 }

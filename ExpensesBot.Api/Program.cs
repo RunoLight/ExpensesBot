@@ -135,11 +135,9 @@ app.Use(async (context, next) =>
     }
 });
 
-if (app.Environment.IsDevelopment())
-{
-    // /openapi/v1.json and the Scalar UI at /scalar.
-    app.MapApiDocumentation();
-}
+// /openapi/v1.json and the Scalar UI at /docs, in every environment: the API is public anyway,
+// and with the demo on the docs can send real (read-only) requests.
+app.MapApiDocumentation();
 
 var api = app.MapVersionedApi();
 api.MapTransactionsEndpoints();

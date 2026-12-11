@@ -9,7 +9,9 @@ namespace ExpensesBot.Api.Common;
 /// API versioning and its documentation. The version is part of the URL
 /// (<c>/api/v1/transactions</c>), so it is visible in logs, links and caches.
 /// Every version gets its own OpenAPI document (<c>/openapi/v1.json</c>) and the
-/// Scalar UI at <c>/scalar</c>.
+/// Scalar UI at <c>/docs</c>, published in every environment. With the demo on,
+/// "Authorization: demo en" is the preferred scheme there, so anyone can send
+/// real requests to the made-up household (reads only).
 /// </summary>
 public static class ApiDocumentation
 {
@@ -31,7 +33,11 @@ public static class ApiDocumentation
             })
             .AddOpenApi();
 
-        services.ConfigureAll<OpenApiOptions>(options => options.AddDocumentTransformer(DescribeAuthentication));
+        services.ConfigureAll<OpenApiOptions>(options =>
+        {
+            options.AddDocumentTransformer(DescribeAuthentication);
+            options.AddDocumentTransformer(ApiExamples.AddAsync);
+        });
 
         return services;
     }
@@ -40,18 +46,28 @@ public static class ApiDocumentation
     public static RouteGroupBuilder MapVersionedApi(this WebApplication app) =>
         app.NewVersionedApi("ExpensesBot").MapGroup("/api/v{version:apiVersion}").HasApiVersion(V1);
 
+    public const string DocsPath = "/docs";
+
     public static WebApplication MapApiDocumentation(this WebApplication app)
     {
+        var demo = app.Services.GetRequiredService<Authentication.DemoMode>().Enabled;
+        var preferred = app.Environment.IsDevelopment() ? DevUserScheme : demo ? DemoScheme : TelegramScheme;
+
         app.MapOpenApi().WithDocumentPerVersion();
-        app.MapScalarApiReference(options => options
+        app.MapScalarApiReference(DocsPath, options => options
             .WithTitle("ExpensesBot API")
-            .AddPreferredSecuritySchemes(app.Environment.IsDevelopment() ? DevUserScheme : TelegramScheme));
+            .AddPreferredSecuritySchemes(preferred)
+            .AddApiKeyAuthentication(DemoScheme, key => key.Value = "demo en"));
+
+        // The old address of the UI, from before it was published.
+        app.MapGet("/scalar", () => Results.Redirect(DocsPath)).ExcludeFromDescription();
 
         return app;
     }
 
     private const string TelegramScheme = "TelegramInitData";
     private const string DevUserScheme = "DevUser";
+    private const string DemoScheme = "Demo";
 
     /// <summary>
     /// Declares how to authenticate, so Scalar can send requests: Telegram initData
@@ -75,6 +91,18 @@ public static class ApiDocumentation
         };
 
         var schemes = new List<string> { TelegramScheme };
+
+        if (context.ApplicationServices.GetRequiredService<Authentication.DemoMode>().Enabled)
+        {
+            document.Components.SecuritySchemes[DemoScheme] = new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.ApiKey,
+                In = ParameterLocation.Header,
+                Name = "Authorization",
+                Description = "The public demo, read-only: `demo en` or `demo ru`. Anything but GET answers 403."
+            };
+            schemes.Add(DemoScheme);
+        }
 
         if (development)
         {
