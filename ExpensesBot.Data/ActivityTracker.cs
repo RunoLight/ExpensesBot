@@ -59,9 +59,10 @@ public sealed class ActivityTracker
         return _seen.TryAdd((key, channel), 0);
     }
 
-    // ON CONFLICT DO NOTHING works in SQLite and PostgreSQL alike.
+    // ON CONFLICT DO NOTHING works in SQLite and PostgreSQL alike; the quotes keep the names'
+    // case on PostgreSQL, which folds bare identifiers to lower case.
     private static Task InsertAsync(ExpensesDbContext db, long userId, ActivityChannel channel, DateOnly day, CancellationToken ct) =>
         db.Database.ExecuteSqlInterpolatedAsync(
-            $"INSERT INTO UserActivities (UserId, Date, Channel) VALUES ({userId}, {day}, {(int)channel}) ON CONFLICT DO NOTHING",
+            $"INSERT INTO \"UserActivities\" (\"UserId\", \"Date\", \"Channel\") VALUES ({userId}, {day}, {(int)channel}) ON CONFLICT DO NOTHING",
             ct);
 }

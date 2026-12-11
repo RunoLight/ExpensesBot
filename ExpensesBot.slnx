@@ -7,6 +7,7 @@
   <Project Path="ExpensesBot.Client/ExpensesBot.Client.csproj" />
   <Project Path="ExpensesBot.UI/ExpensesBot.UI.csproj" />
   <Project Path="ExpensesBot.Data/ExpensesBot.Data.csproj" />
+  <Project Path="ExpensesBot.Postgres.Tests/ExpensesBot.Postgres.Tests.csproj" />
   <Project Path="ExpensesBot.ServiceDefaults/ExpensesBot.ServiceDefaults.csproj" />
   <Project Path="ExpensesBot.Tests/ExpensesBot.Tests.csproj" />
   <Project Path="ExpensesBot.Worker.Tests/ExpensesBot.Worker.Tests.csproj" />

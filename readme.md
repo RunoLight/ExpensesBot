@@ -116,7 +116,7 @@ flowchart LR
 | `ExpensesBot.AppHost` | .NET Aspire AppHost: runs the API, the Worker and the client together with the Aspire dashboard (local development only). |
 | `ExpensesBot.Data` | EF Core model, migrations, and shared rules: supported currencies, new-user defaults, database path resolution. |
 | `ExpensesBot.Worker` | Telegram bot (long polling), recurring transactions, scheduled notifications, the outbox dispatcher, exchange-rate updates. |
-| `*.Tests` | xUnit tests: API integration tests on in-memory SQLite, bUnit component tests, Worker and Data unit tests. |
+| `*.Tests` | xUnit tests: API integration tests on in-memory SQLite, bUnit component tests, Worker and Data unit tests, and storage scenarios on both SQLite and PostgreSQL (`ExpensesBot.Postgres.Tests`). |
 
 ## Design decisions
 
@@ -262,6 +262,7 @@ dotnet test ExpensesBot.slnx
 - **Application service tests** exercise summary math, budget and goal progress directly against a migrated in-memory SQLite database with a fixed clock.
 - **API integration tests** run the real application (`WebApplicationFactory`) against an in-memory SQLite database created from the migrations. They cover validation, language selection (from Telegram's `language_code` and the profile endpoint), health checks, rate limiting, API versioning and documentation, per-user isolation, idempotent creation (including concurrent duplicates), currency conversion, summary math, goals, CSV export, and authentication with correctly signed, tampered, expired and foreign `initData`.
 - **Component tests** (bUnit, `ExpensesBot.UI.Tests`) cover signing in through the bot, the phone panel, the capture queue (offline, retries, order), both languages (dates, plurals, the guide, the language switch), the summary card, history search/filter/sort, the edit and delete-account dialogs, shared form inputs, goal contributions and the help dialog.
+- **Storage on two databases** (`ExpensesBot.Postgres.Tests`). The same scenarios run on SQLite, migrated as in production, and on a real PostgreSQL 17 started in Docker by Testcontainers: building and rebuilding the demo household (hundreds of inserts, cascading deletes, the net worth book), keeping it out of the statistics, case-insensitive search in Cyrillic and Latin, the raw `ON CONFLICT DO NOTHING` upsert of daily activity, unique and foreign keys. They keep the data layer free of one database's quirks: the one SQLite-only piece, the Unicode `lower()` registered on each connection, maps to PostgreSQL's own `lower()`. Without Docker the PostgreSQL half is skipped, not failed.
 - **Architecture tests** (NetArchTest, `ExpensesBot.Architecture.Tests`) hold the layering against the compiled assemblies: Data knows nothing of the API, the Worker or HTTP; the Worker never references the API; the client compiles against none of the server; endpoints and MCP tools don't query the database; application services are sealed and free of HTTP types; contracts are immutable and expose no entities; entities carry no EF Core attributes.
 - **Worker and Data tests** cover localized texts (and that every example in the bot's hint parses), English and Russian input, recurrence scheduling, outbox delivery, retries and backoff, the bot's rate limiter, CBR rate parsing, bot input parsing, currency rules, and a check that the migrations match the EF model.
 
