@@ -139,7 +139,9 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
             new KeyValuePair<string, object?>("source", "api"),
             new KeyValuePair<string, object?>("type", transaction.Type.ToString()));
 
-        return ToResponse(transaction, categoryName);
+        // Read back the way GET and a replayed Idempotency-Key read it, so all three answer alike
+        // (author name, category icon), not a shape built from the entity in memory.
+        return await ReadBackAsync(transaction.Id, ct);
     }
 
     /// <summary>The earlier result for this key, a mismatch error, or null when the key is new.</summary>
@@ -300,8 +302,15 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
             await WalletNotifications.QueueTransactionAsync(db, transaction, category?.Name, clock.GetUtcNow().UtcDateTime, ct);
 
         await db.SaveChangesAsync(ct);
-        return ToResponse(transaction, category?.Name);
+        return await ReadBackAsync(transaction.Id, ct);
     }
+
+    /// <summary>
+    /// A transaction just saved, in the same shape GET gives. Access was checked by the caller: a
+    /// wallet member may have edited someone else's entry, which GET by author wouldn't find.
+    /// </summary>
+    private async Task<TransactionResponse> ReadBackAsync(long id, CancellationToken ct) =>
+        await Project(db.Transactions.AsNoTracking().Where(x => x.Id == id)).FirstAsync(ct);
 
     /// <summary>
     /// The category to file a transaction under in the given book (personal or a

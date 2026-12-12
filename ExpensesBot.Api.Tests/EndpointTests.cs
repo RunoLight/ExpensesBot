@@ -337,6 +337,23 @@ public class TransactionsEndpointsTests(CustomWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task CreateTransaction_TheReplayAndAGet_AnswerExactlyLikeTheFirstResponse()
+    {
+        var client = factory.CreateClientForDevUser(100_109);
+        var key = Guid.NewGuid().ToString();
+
+        var first = await (await PostWithKeyAsync(client, key, Transaction(1_500, note: "coffee"))).Content.ReadAsStringAsync();
+        var replay = await (await PostWithKeyAsync(client, key, Transaction(1_500, note: "coffee"))).Content.ReadAsStringAsync();
+        var id = JsonDocument.Parse(first).RootElement.GetProperty("id").GetInt64();
+        var get = await client.GetStringAsync($"/api/v1/transactions/{id}");
+
+        replay.Should().Be(first, "a retried request must not tell a different story");
+        get.Should().Be(first);
+        JsonDocument.Parse(first).RootElement.GetProperty("occurredAtUtc").GetString().Should().EndWith("Z");
+        JsonDocument.Parse(first).RootElement.GetProperty("authorName").GetString().Should().NotBeNullOrEmpty();
+    }
+
+    [Fact]
     public async Task CreateTransaction_ConcurrentRequestsWithOneKey_CreateOneTransaction()
     {
         var client = factory.CreateClientForDevUser(100_102);

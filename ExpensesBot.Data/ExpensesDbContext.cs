@@ -48,6 +48,21 @@ public sealed class ExpensesDbContext(
     /// </summary>
     public const string PostgresProvider = "Npgsql.EntityFrameworkCore.PostgreSQL";
 
+    /// <summary>
+    /// Every DateTime here is UTC, but SQLite keeps no kind: read back, they would be Unspecified and
+    /// serialize without the "Z" ("…T17:42:08" instead of "…T17:42:08Z"). Marking them UTC on read
+    /// makes what was just written and what is read later look the same.
+    /// </summary>
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+        configurationBuilder.Properties<DateTime?>().HaveConversion<UtcDateTimeConverter>();
+    }
+
+    private sealed class UtcDateTimeConverter() : Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<DateTime, DateTime>(
+        value => value,
+        value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
         optionsBuilder.AddInterceptors(TextFoldingInterceptor.Instance);
 
