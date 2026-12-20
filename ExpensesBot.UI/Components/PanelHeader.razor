@@ -4,8 +4,8 @@
         @ChildContent
         @if (OnToggleForm.HasDelegate)
         {
-            <button type="button" class="write-action btn-icon" title="@(FormOpen ? T.Close : AddTitle ?? T.Add)" @onclick="OnToggleForm">
-                @(FormOpen ? "✕" : "+")
+            <button type="button" class="write-action btn-icon" title="@(FormOpen ? T.Close : AddTitle ?? T.Add)" aria-label="@(FormOpen ? T.Close : AddTitle ?? T.Add)" @onclick="OnToggleForm">
+                <Icon Name="@(FormOpen ? "close" : "plus")" />
             </button>
         }
     </div>

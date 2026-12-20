@@ -3,12 +3,12 @@
     <PanelHeader Title="@T.Capital">
         @if (OnReconcile.HasDelegate)
         {
-            <button type="button" class="write-action btn-icon" title="@T.Reconcile" @onclick="OnReconcile">⚖️</button>
+            <button type="button" class="write-action btn-icon" title="@T.Reconcile" aria-label="@T.Reconcile" @onclick="OnReconcile"><Icon Name="scale" /></button>
         }
         <button type="button" class="write-action btn-icon @(form == FormKind.Asset && editingAssetId is null ? "btn-icon--active" : null)"
-                title="@T.NewAsset" @onclick="() => Toggle(FormKind.Asset)">🏠</button>
+                title="@T.NewAsset" aria-label="@T.NewAsset" @onclick="() => Toggle(FormKind.Asset)"><Icon Name="home" /></button>
         <button type="button" class="write-action btn-icon @(form == FormKind.Liability && editingLiabilityId is null ? "btn-icon--active" : null)"
-                title="@T.NewLiability" @onclick="() => Toggle(FormKind.Liability)">🏦</button>
+                title="@T.NewLiability" aria-label="@T.NewLiability" @onclick="() => Toggle(FormKind.Liability)"><Icon Name="bank" /></button>
     </PanelHeader>
 
     <div class="capital__total">
@@ -31,7 +31,7 @@
 
     @if (Data.History.Count >= 2)
     {
-        <MonthBars Title="@T.NetWorthByMonth" Currency="@Data.Currency"
+        <TrendChart Title="@T.NetWorthByMonth" Currency="@Data.Currency"
                    Values="Data.History.Select(h => (h.Month, h.NetWorthMinor)).ToList()" />
     }
 
@@ -253,20 +253,14 @@
                         {
                             <span class="muted">≈ @Money.Format(asset.DisplayValueMinor) @Data.Currency</span>
                         }
-                        <div class="account-row__actions">
-                            @if (asset.Security is not null)
-                            {
-                                <button type="button" class="write-action btn-icon-textless" title="@T.BuyOrSell" @onclick="() => StartTrade(asset)">🔁</button>
-                            }
-                            else
-                            {
-                                <button type="button" class="write-action btn-icon-textless" title="@T.UpdateValue" @onclick="() => StartValue(asset)">📝</button>
-                            }
-                            <button type="button" class="write-action btn-icon-textless" title="@T.RecordIncome" @onclick="() => StartPayout(asset)">💰</button>
-                            <button type="button" class="write-action btn-icon-textless" title="@T.Edit" @onclick="() => StartEditAsset(asset)">✏️</button>
-                            <button type="button" class="write-action btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmDeleteAssetAsync(asset)">✕</button>
-                        </div>
                     </div>
+                    <RowActions Owner="this" Title="@asset.Name" Items="@([
+                        asset.Security is not null
+                            ? new RowAction(T.BuyOrSell, "repeat", () => StartTrade(asset))
+                            : new RowAction(T.UpdateValue, "tag", () => StartValue(asset)),
+                        new RowAction(T.RecordIncome, "coins", () => StartPayout(asset)),
+                        new RowAction(T.Edit, "edit", () => StartEditAsset(asset)),
+                        new RowAction(T.Delete, "trash", () => ConfirmDeleteAssetAsync(asset), Danger: true)])" />
                 </article>
                 @if (tradingId == asset.Id)
                 {

@@ -1,0 +1,53 @@
+@* A row's actions behind one "⋯" button: a sheet with the actions spelled out, instead of a row of small emoji buttons.
+   Changing actions carry write-action, so the read-only demo hides them (and the button itself when nothing else is left). *@
+<button type="button"
+        class="btn-icon-textless row-actions @(Items.All(i => i.Write) ? "write-action" : null)"
+        title="@T.Actions"
+        aria-label="@($"{T.Actions}: {Title}")"
+        aria-haspopup="dialog"
+        @onclick="() => open = true"
+        @onclick:stopPropagation>
+    <Icon Name="more" />
+</button>
+
+@if (open)
+{
+    <Modal Title="@Title" OnClose="() => open = false">
+        <div class="action-list">
+            @foreach (var item in Items)
+            {
+                <button type="button"
+                        class="action-list__item @(item.Write ? "write-action" : null) @(item.Danger ? "action-list__item--danger" : null)"
+                        title="@item.Label"
+                        @onclick="() => RunAsync(item)">
+                    <Icon Name="@item.Icon" />
+                    <span>@item.Label</span>
+                </button>
+            }
+        </div>
+    </Modal>
+}
+
+@code {
+    [CascadingParameter] public UiText T { get; set; } = UiText.En;
+
+    /// <summary>What the row is (shown as the sheet's title).</summary>
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+
+    [Parameter, EditorRequired] public IReadOnlyList<RowAction> Items { get; set; } = [];
+
+    /// <summary>
+    /// The component the actions belong to (pass <c>this</c>): it re-renders after an action, as it would after
+    /// its own @onclick. Without it a form opened by "Edit" would wait for the next render to show up.
+    /// </summary>
+    [Parameter, EditorRequired] public IHandleEvent Owner { get; set; } = null!;
+
+    private bool open;
+
+    private async Task RunAsync(RowAction item)
+    {
+        // Close first: the action may ask to confirm, or open a form in the row.
+        open = false;
+        await EventCallback.Factory.Create(Owner, item.Run).InvokeAsync();
+    }
+}

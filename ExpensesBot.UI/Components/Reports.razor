@@ -64,7 +64,7 @@
             {
                 <BarRow Label="@($"{category.Icon ?? "📁"} {category.Name ?? T.NoCategory}")"
                         Amount="@($"{Money.Format(category.AmountMinor)} · {category.Percent:0}%")"
-                        Value="category.AmountMinor" Max="max" />
+                        Value="category.AmountMinor" Max="max" Color="@Categories.ColorFor(category.CategoryId)" />
             }
         }
 
@@ -82,7 +82,7 @@
         @if (Data.NetWorth.Count >= 2)
         {
             <h3 class="wallet-details__title">@T.NetWorth</h3>
-            <MonthBars Title="@T.NetWorthByMonth" Currency="@c" Values="Data.NetWorth.Select(n => (n.Month, n.NetWorthMinor)).ToList()" />
+            <TrendChart Title="@T.NetWorthByMonth" Currency="@c" Values="Data.NetWorth.Select(n => (n.Month, n.NetWorthMinor)).ToList()" />
         }
 
         @if (Data.Structure.ByKind.Count > 0)
@@ -104,7 +104,7 @@
         @if (Data.Forecast.Count > 0)
         {
             <h3 class="wallet-details__title">@T.Forecast</h3>
-            <MonthBars Title="@T.ForecastBalance" Currency="@c" Values="Data.Forecast.Select(f => (f.Month, f.BalanceMinor)).ToList()" />
+            <TrendChart Title="@T.ForecastBalance" Currency="@c" Values="Data.Forecast.Select(f => (f.Month, f.BalanceMinor)).ToList()" />
             <p class="muted profile-section__hint">@T.ForecastHint</p>
             <div class="capital__schedule">
                 <table>
@@ -135,6 +135,9 @@
 
     [CascadingParameter] public UiText T { get; set; } = UiText.En;
     [Parameter] public ReportsDto? Data { get; set; }
+
+    /// <summary>To colour categories the way every other chart does.</summary>
+    [Parameter] public List<CategoryDto> Categories { get; set; } = [];
     [Parameter] public int Months { get; set; } = 12;
     [Parameter] public EventCallback<int> OnMonthsChanged { get; set; }
 

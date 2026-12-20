@@ -199,8 +199,11 @@ public class TransactionListTests : BunitContext
             .Add(x => x.CurrentUserId, 7));
 
         var rows = cut.FindAll(".transaction-row");
-        rows[0].QuerySelectorAll("button[title='Edit']").Should().HaveCount(1);
+        rows[0].QuerySelectorAll(".row-actions").Should().HaveCount(1);
         rows[1].QuerySelectorAll("button").Should().BeEmpty("only the author edits or deletes an entry");
+
+        rows[0].QuerySelector(".row-actions")!.Click();
+        cut.FindAll(".action-list button").Select(b => b.GetAttribute("title")).Should().Equal("Edit", "Delete");
         rows[1].QuerySelector(".transaction-row__author")!.TextContent.Should().Be("Арина");
         rows[1].QuerySelector(".transaction-row__icon")!.TextContent.Should().Be("🥖", "the author's category icon");
     }
@@ -217,7 +220,7 @@ public class TransactionListTests : BunitContext
             .Add(x => x.Wallets, [new WalletDto(3, "Семья", "Member", 2, null, DateTime.UtcNow, MembersEditAll: true)])
             .Add(x => x.CurrentUserId, 7));
 
-        cut.Find(".transaction-row").QuerySelectorAll("button").Should().HaveCount(2);
+        cut.Find(".transaction-row").QuerySelectorAll(".row-actions").Should().HaveCount(1);
         cut.Find(".transaction-row__author").TextContent.Should().Be("Арина");
     }
 
@@ -473,6 +476,7 @@ public class CategoryManagerTests : BunitContext
             }));
 
         cut.Find("button[title='Manage categories']").Click();
+        cut.Find(".row-actions").Click();
         cut.Find("button[title='Rename']").Click();
         cut.Find("input#cat-name").GetAttribute("value").Should().Be("Food");
 
@@ -501,6 +505,7 @@ public class RecurringTransactionsTests : BunitContext
                 return Task.FromResult(true);
             }));
 
+        cut.Find(".row-actions").Click();
         cut.Find("button[title='Edit']").Click();
         cut.Find("input#rec-amount").GetAttribute("value").Should().Be("1500");
 
@@ -698,7 +703,8 @@ public class AccountsTests : BunitContext
             .Add(x => x.Transfers, [new TransferDto(1, 2, 1, 100_00, 38_500_00, null, DateTime.UtcNow)]));
 
         // Re-rendering diffs keyed rows: duplicate keys among siblings would throw here.
-        cut.FindAll("button[title='Reconcile with the bank']")[0].Click();
+        cut.FindAll(".row-actions")[0].Click();
+        cut.Find("button[title='Reconcile with the bank']").Click();
 
         cut.Find(".accounts__transfers").TextContent.Should().Contain("Dollars → Ameria card");
     }
@@ -716,7 +722,8 @@ public class AccountsTests : BunitContext
                 return Task.FromResult(true);
             }));
 
-        cut.FindAll("button[title='Reconcile with the bank']")[0].Click();
+        cut.FindAll(".row-actions")[0].Click();
+        cut.Find("button[title='Reconcile with the bank']").Click();
         cut.Find("#reconcile-amount").Change("149000");
         cut.Find("form.account-reconcile").Submit();
 
@@ -804,6 +811,7 @@ public class BudgetsTests : BunitContext
             .Add(x => x.OnCreate, _ => { created = true; return Task.FromResult(true); })
             .Add(x => x.OnUpdate, (id, form) => { updated = (id, form); return Task.FromResult(true); }));
 
+        cut.Find(".row-actions").Click();
         cut.Find("button[title='Edit']").Click();
 
         cut.Find("#budget-amount").GetAttribute("value").Should().Be("500");
@@ -1021,7 +1029,7 @@ public class CapitalTests : BunitContext
         cut.Find(".capital__total strong").TextContent.Should().Contain("10,300,000.00");
         cut.Markup.Should().Contain("Flat").And.Contain("+2,000,000.00");
         cut.Markup.Should().Contain("Mortgage").And.Contain("220 payments left").And.Contain("next 5 Dec 2026");
-        cut.FindAll(".month-bars rect").Should().NotBeEmpty();
+        cut.Find(".trend-chart polyline").GetAttribute("points").Should().NotBeEmpty();
     }
 
     [Fact]
@@ -1052,6 +1060,7 @@ public class CapitalTests : BunitContext
 
         cut.Markup.Should().Contain("SBER · 100 × 310.5 RUB").And.Contain("+6,050.00 (+24.2%)").And.Contain("Dividends on 10 Dec 2026: ≈ 3,650.00 RUB");
 
+        cut.Find(".row-actions").Click();
         cut.Find("button[title='Buy or sell']").Click();
         cut.FindAll(".account-reconcile .segmented button")[1].Click();
         cut.Find("#trade-units").Change("10");

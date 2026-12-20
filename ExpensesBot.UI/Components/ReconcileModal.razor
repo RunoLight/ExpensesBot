@@ -43,7 +43,7 @@
                             <option value="deposit">🏦</option>
                             <option value="other">📦</option>
                         </select>
-                        <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => newAccounts.Remove(row)">✕</button>
+                        <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => newAccounts.Remove(row)"><Icon Name="close" Size="18" /></button>
                     </div>
                 }
                 <button type="button" class="btn btn--secondary btn--small" @onclick="AddAccountRow">+ @T.MoneyElsewhere</button>

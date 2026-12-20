@@ -176,12 +176,10 @@
                 <span class="list-row__meta">@Money.FormatSigned(rule.AmountMinor, rule.Currency, rule.Type) · @T.ScheduleLabel(rule.Pattern, rule.StartDate, rule.Interval)</span>
                 <span class="list-row__meta">@Describe(rule)</span>
             </div>
-            <button type="button" class="write-action btn-icon-textless" title="@T.Edit" @onclick="() => StartEdit(rule)">✏️</button>
-            @if (rule.IsActive)
-            {
-                <button type="button" class="write-action btn-icon-textless btn-icon-textless--primary" title="@T.RunNow" @onclick="() => ConfirmAndExecuteAsync(rule.Id, name)">▶</button>
-            }
-            <button type="button" class="write-action btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmAndDeleteAsync(rule.Id, name)">✕</button>
+            <RowActions Owner="this" Title="@name" Items="@([
+                new RowAction(T.Edit, "edit", () => StartEdit(rule)),
+                .. rule.IsActive ? [new RowAction(T.RunNow, "play", () => ConfirmAndExecuteAsync(rule.Id, name))] : Array.Empty<RowAction>(),
+                new RowAction(T.Delete, "trash", () => ConfirmAndDeleteAsync(rule.Id, name), Danger: true)])" />
         </article>
     };
 

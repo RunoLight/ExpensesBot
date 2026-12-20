@@ -1029,7 +1029,7 @@ public sealed class TelegramBotHandler(
         return !await db.Transactions.AnyAsync(t => t.User.TelegramUserId == telegramUserId && t.Source != TransactionSource.Recurring, ct);
     }
 
-    /// <summary>/stats for the developer: who uses the app and how much. The Mini App's statistics tab has the details.</summary>
+    /// <summary>/stats for the developer: who uses the app and how much. The Mini App's More tab has the details.</summary>
     private async Task SendStatsAsync(string botToken, BotText t, long chatId, CancellationToken ct)
     {
         await using var scope = serviceProvider.CreateAsyncScope();

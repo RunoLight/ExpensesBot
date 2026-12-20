@@ -1,14 +1,12 @@
 <header class="app-header">
-    <div>
-        <div class="eyebrow">@T.AppEyebrow</div>
-        <h1>@T.AppTitle</h1>
-    </div>
+    <h1>@T.AppTitle</h1>
     <div class="app-header__actions">
-        @* A plain "?" in the theme's colour: the ❔ emoji is white and vanished on the light theme. *@
-        <button type="button" class="btn-icon app-header__help" title="@T.Help" aria-label="@T.Help" @onclick="OnHelp">?</button>
+        <button type="button" class="btn-icon app-header__help" title="@T.Help" aria-label="@T.Help" @onclick="OnHelp">
+            <Icon Name="help" />
+        </button>
         <button type="button" class="btn-icon btn-icon--text" title="@T.Profile" aria-label="@T.Profile" @onclick="OnProfile">
             @* A gear says "settings" without a word that would push the buttons under the title. *@
-            ⚙️ <span class="app-header__currency">@Currency</span>
+            <Icon Name="settings" Size="18" /> <span class="app-header__currency">@Currency</span>
         </button>
     </div>
 </header>

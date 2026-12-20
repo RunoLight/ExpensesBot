@@ -64,7 +64,7 @@ else
                             @if (s.CanDelete)
                             {
                                 <button type="button" class="write-action btn-icon-textless btn-icon-textless--danger" title="@T.Delete"
-                                        @onclick="() => DeleteAsync(s.Id)">✕</button>
+                                        @onclick="() => DeleteAsync(s.Id)"><Icon Name="close" Size="18" /></button>
                             }
                         </span>
                     </div>

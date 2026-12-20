@@ -6,7 +6,8 @@
             <button type="button"
                     class="write-action btn-icon @(form == FormKind.Transfer ? "btn-icon--active" : null)"
                     title="@T.NewTransfer"
-                    @onclick="() => Toggle(FormKind.Transfer)">⇄</button>
+                    aria-label="@T.NewTransfer"
+                    @onclick="() => Toggle(FormKind.Transfer)"><Icon Name="transfer" /></button>
         }
     </PanelHeader>
 
@@ -34,20 +35,19 @@
                 <strong>@account.Name</strong>
                 <span class="list-row__meta">@KindLabel(account.Kind)@(account.IsArchived ? $" · {T.Archived}" : "")</span>
             </div>
-            @* Balance with the actions under it, so a phone-wide row leaves the name room to breathe. *@
+            @* The balance, then the row's actions behind one button. *@
             <div class="account-row__balance">
                 <strong class="@(account.BalanceMinor < 0 ? "account-row__balance--negative" : null)">@Money.Format(account.BalanceMinor) @account.Currency</strong>
                 @if (account.Currency != DisplayCurrency)
                 {
                     <span class="muted">≈ @Money.Format(account.DisplayBalanceMinor) @DisplayCurrency</span>
                 }
-                <div class="account-row__actions">
-                    <button type="button" class="btn-icon-textless" title="@T.BalanceHistory" @onclick="() => ToggleHistoryAsync(account)">📈</button>
-                    <button type="button" class="write-action btn-icon-textless" title="@T.Reconcile" @onclick="() => StartReconcile(account)">⚖️</button>
-                    <button type="button" class="write-action btn-icon-textless" title="@T.Edit" @onclick="() => StartEdit(account)">✏️</button>
-                    <button type="button" class="write-action btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmAndDeleteAsync(account)">✕</button>
-                </div>
             </div>
+            <RowActions Owner="this" Title="@account.Name" Items="@([
+                new RowAction(T.BalanceHistory, "trend", () => ToggleHistoryAsync(account), Write: false),
+                new RowAction(T.Reconcile, "scale", () => StartReconcile(account)),
+                new RowAction(T.Edit, "edit", () => StartEdit(account)),
+                new RowAction(T.Delete, "trash", () => ConfirmAndDeleteAsync(account), Danger: true)])" />
         </article>
 
         @if (historyFor == account.Id)
@@ -197,7 +197,7 @@
                 <div class="wallet-member" @key="item.Id">
                     <span>@Describe(item)</span>
                     <span class="muted">@T.Date(item.OccurredAtUtc.ToLocalTime())</span>
-                    <button type="button" class="write-action btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmAndDeleteTransferAsync(item)">✕</button>
+                    <button type="button" class="write-action btn-icon-textless btn-icon-textless--danger" title="@T.Delete" aria-label="@T.Delete" @onclick="() => ConfirmAndDeleteTransferAsync(item)"><Icon Name="trash" Size="18" /></button>
                 </div>
             }
             @if (!showAllTransfers && VisibleTransfers.Count > TransfersShown)

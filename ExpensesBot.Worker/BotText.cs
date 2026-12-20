@@ -270,8 +270,8 @@ public sealed class BotText
     public string DeviceLoginApprove => Pick("✅ Sign in", "✅ Войти");
     public string DeviceLoginDeny => Pick("Not me", "Это не я");
     public string DeviceLoginApproved(string device) => Pick(
-        $"✅ Signed in on “{device}”. To sign it out, revoke “📱 {device}” in the app: Manage → Access tokens.",
-        $"✅ Вход на «{device}» выполнен. Чтобы выйти, отзовите «📱 {device}» в приложении: Управление → Токены доступа.");
+        $"✅ Signed in on “{device}”. To sign it out, revoke “📱 {device}” in the app: More → Access tokens.",
+        $"✅ Вход на «{device}» выполнен. Чтобы выйти, отзовите «📱 {device}» в приложении: Ещё → Токены доступа.");
     public string DeviceLoginDenied => Pick("Sign-in refused. Nothing was given to the device.", "Вход отклонён. Устройство ничего не получило.");
     public string DeviceLoginExpired => Pick("This sign-in link has expired. Start again in the app.", "Ссылка для входа устарела. Начните вход в приложении заново.");
 
@@ -318,8 +318,8 @@ public sealed class BotText
 
     public string SplitTitle => Pick("👥 Who owes whom:", "👥 Кто кому должен:");
     public string NoSplitWallets => Pick(
-        "No shared wallet splits its spending yet. The wallet's owner turns it on in the app: Manage → Wallets → open the wallet.",
-        "Ни в одном общем кошельке траты пока не делятся. Владелец кошелька включает это в приложении: «Управление» → кошелёк → «Кто кому должен».");
+        "No shared wallet splits its spending yet. The wallet's owner turns it on in the app: More → Wallets → open the wallet.",
+        "Ни в одном общем кошельке траты пока не делятся. Владелец кошелька включает это в приложении: «Ещё» → кошелёк → «Кто кому должен».");
     public string SplitWallet(string wallet) => $"\n«{wallet}»";
     public string SplitYouOwe(string to, string amount, string currency) => Pick($"you owe {to} {amount} {currency}", $"вы должны {to}: {amount} {currency}");
     public string SplitOwesYou(string from, string amount, string currency) => Pick($"{from} owes you {amount} {currency}", $"{from} должен(а) вам: {amount} {currency}");

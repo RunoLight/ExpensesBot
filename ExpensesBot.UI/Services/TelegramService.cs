@@ -3,8 +3,42 @@ using Microsoft.JSInterop;
 namespace ExpensesBot.UI.Services;
 
 /// <summary>Thin wrapper over the Telegram Mini App JS API (wwwroot/js/telegram.js).</summary>
-public sealed class TelegramService(IJSRuntime js)
+public sealed class TelegramService(IJSRuntime js) : IDisposable
 {
+    private DotNetObjectReference<TelegramService>? self;
+
+    private DotNetObjectReference<TelegramService> Self => self ??= DotNetObjectReference.Create(this);
+
+    /// <summary>Telegram's Back button was pressed.</summary>
+    public event Func<Task>? BackPressed;
+
+    /// <summary>Telegram's main button under the app was pressed.</summary>
+    public event Func<Task>? MainButtonPressed;
+
+    /// <summary>Whether the app runs inside Telegram (not the site, not the Android app).</summary>
+    public ValueTask<bool> IsTelegramAsync() =>
+        js.InvokeAsync<bool>("telegramApp.isTelegram");
+
+    /// <summary>Shows or hides Telegram's Back button. False outside Telegram.</summary>
+    public ValueTask<bool> SetBackButtonAsync(bool visible) =>
+        js.InvokeAsync<bool>("telegramApp.setBackButton", visible, Self);
+
+    /// <summary>Shows or hides Telegram's main button with this text. False outside Telegram: show an own button then.</summary>
+    public ValueTask<bool> SetMainButtonAsync(string text, bool visible) =>
+        js.InvokeAsync<bool>("telegramApp.setMainButton", text, visible, Self);
+
+    /// <summary>Haptic feedback inside Telegram ("success", "error", "warning", "select", "light"); nothing elsewhere.</summary>
+    public ValueTask HapticAsync(string kind) =>
+        js.InvokeVoidAsync("telegramApp.haptic", kind);
+
+    [JSInvokable]
+    public Task OnTelegramBack() => BackPressed?.Invoke() ?? Task.CompletedTask;
+
+    [JSInvokable]
+    public Task OnTelegramMainButton() => MainButtonPressed?.Invoke() ?? Task.CompletedTask;
+
+    public void Dispose() => self?.Dispose();
+
     /// <summary>Opens a web page in the browser (Telegram's in-app browser inside the Mini App).</summary>
     public ValueTask OpenLinkAsync(string url) =>
         js.InvokeVoidAsync("telegramApp.openLink", url);

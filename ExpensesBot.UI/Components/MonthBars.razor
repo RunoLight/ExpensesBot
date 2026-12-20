@@ -1,5 +1,5 @@
 @using System.Globalization
-@* One value per month as bars around a zero line (a net worth can be below zero); hovering a bar shows its month and value. *@
+@* One value per month as bars around a zero line (a month can end below zero); tapping a bar shows its month and value. *@
 <figure class="month-bars">
     <figcaption class="daily-bars__title">
         <span>@Title</span>
@@ -9,6 +9,14 @@
             <span class="@(change >= 0 ? "month-bars__up" : "month-bars__down")">@(change >= 0 ? "+" : "−")@Money.Format(Math.Abs(change)) @Currency</span>
         }
     </figcaption>
+    @if (Values.Count > 0)
+    {
+        var (shownMonth, shownValue) = Values[Math.Clamp(selected ?? Values.Count - 1, 0, Values.Count - 1)];
+        <div class="trend-chart__value" aria-live="polite">
+            <span class="muted">@T.MonthYear(shownMonth.Year, shownMonth.Month)</span>
+            <strong class="@(shownValue < 0 ? "month-bars__down" : null)">@Money.Format(shownValue) @Currency</strong>
+        </div>
+    }
     <svg viewBox="0 0 @Width @Height" preserveAspectRatio="none" role="img" aria-label="@Title">
         <line x1="0" x2="@Width" y1="@F(ZeroY)" y2="@F(ZeroY)" class="month-bars__zero" />
         @for (var i = 0; i < Values.Count; i++)
@@ -17,7 +25,9 @@
             var top = Y(Math.Max(value, 0));
             var bottom = Y(Math.Min(value, 0));
             var x = i * Step;
-            <g class="daily-bars__bar">
+            var bar = i;
+            <g class="daily-bars__bar @(bar == (selected ?? Values.Count - 1) ? "daily-bars__bar--selected" : null)"
+               @onclick="() => selected = bar" @onmouseover="() => selected = bar">
                 <rect x="@F(x)" y="0" width="@F(Step)" height="@Height" class="daily-bars__hit"><title>@T.MonthYear(month.Year, month.Month): @Money.Format(value) @Currency</title></rect>
                 <rect x="@F(x + Gap / 2)" y="@F(top)" width="@F(Math.Max(Step - Gap, 1))" height="@F(Math.Max(bottom - top, 1))" rx="1.5"
                       class="@(value >= 0 ? "daily-bars__fill" : "month-bars__negative")" />
@@ -42,6 +52,15 @@
 
     /// <summary>Show the change from the first month to the last (a balance's trend, not monthly flows).</summary>
     [Parameter] public bool ShowChange { get; set; } = true;
+
+    /// <summary>The month whose value is shown; the latest until another is tapped.</summary>
+    private int? selected;
+
+    protected override void OnParametersSet()
+    {
+        if (selected >= Values.Count)
+            selected = null;
+    }
 
     private long Max => Values.Count == 0 ? 0 : Math.Max(0, Values.Max(v => v.Value));
     private long Min => Values.Count == 0 ? 0 : Math.Min(0, Values.Min(v => v.Value));

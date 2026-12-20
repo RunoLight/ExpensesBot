@@ -62,9 +62,112 @@ window.telegramApp = {
         return saved ? saved === "dark" : this.isDarkTheme();
     },
 
-    // Keeps the page background (outside the app container) in the app's theme.
+    // Keeps the page background (outside the app container) in the app's theme, and inside Telegram
+    // takes Telegram's own colours when the app shows the same scheme as Telegram does.
     applyTheme: function (dark) {
-        document.documentElement.classList.toggle("dark", !!dark);
+        this._dark = !!dark;
+        document.documentElement.classList.toggle("dark", this._dark);
+        this._syncTelegramTheme();
+    },
+
+    // True only inside Telegram. The site loads telegram-web-app.js too, but has no initData;
+    // the Android app doesn't load it at all.
+    isTelegram: function () {
+        return !!window.Telegram?.WebApp?.initData;
+    },
+
+    // Telegram's WebApp when the app runs inside Telegram with at least this Bot API version; null anywhere else,
+    // so each native feature below quietly does nothing on the site and in the Android app.
+    _webApp: function (version) {
+        const webApp = window.Telegram?.WebApp;
+        return webApp?.initData && webApp.isVersionAtLeast?.(version) ? webApp : null;
+    },
+
+    // Telegram's palette (its --tg-theme-* variables) replaces the app's while the schemes match;
+    // an explicit choice of the other scheme keeps the app's own. Telegram's header and background follow.
+    _syncTelegramTheme: function () {
+        const webApp = this._webApp("6.1");
+        const matches = !!webApp && (webApp.colorScheme === "dark") === this._dark;
+        document.documentElement.classList.toggle("tg-theme", matches);
+        if (!webApp) {
+            return;
+        }
+        if (!this._themeListener) {
+            this._themeListener = () => this._syncTelegramTheme();
+            webApp.onEvent("themeChanged", this._themeListener);
+        }
+        try {
+            const own = getComputedStyle(document.documentElement).getPropertyValue("--color-bg").trim();
+            const color = matches ? "secondary_bg_color" : /^#[0-9a-f]{6}$/i.test(own) ? own : null;
+            if (color) {
+                webApp.setHeaderColor(color);
+                webApp.setBackgroundColor(color);
+                // The strip with the main button (Bot API 7.10).
+                if (webApp.isVersionAtLeast("7.10")) {
+                    webApp.setBottomBarColor(color);
+                }
+            }
+        } catch {
+            // Older clients refuse some colours: the default header is fine.
+        }
+    },
+
+    // The native Back button, shown while a sheet or dialog is open; a press closes the newest one (.NET's BackStack).
+    // False outside Telegram, where each sheet has its own close button.
+    setBackButton: function (visible, dotNet) {
+        const webApp = this._webApp("6.1");
+        if (!webApp) {
+            return false;
+        }
+        if (this._backHandler) {
+            webApp.BackButton.offClick(this._backHandler);
+            this._backHandler = null;
+        }
+        if (visible) {
+            this._backHandler = function () { dotNet.invokeMethodAsync("OnTelegramBack"); };
+            webApp.BackButton.onClick(this._backHandler);
+            webApp.BackButton.show();
+        } else {
+            webApp.BackButton.hide();
+        }
+        return true;
+    },
+
+    // Telegram's main button under the app. False outside Telegram: the app then shows its own "+" button.
+    setMainButton: function (text, visible, dotNet) {
+        const webApp = this._webApp("6.1");
+        if (!webApp) {
+            return false;
+        }
+        const button = webApp.MainButton;
+        if (this._mainHandler) {
+            button.offClick(this._mainHandler);
+            this._mainHandler = null;
+        }
+        if (visible) {
+            this._mainHandler = function () { dotNet.invokeMethodAsync("OnTelegramMainButton"); };
+            button.onClick(this._mainHandler);
+            button.setParams({ text: text, is_active: true, is_visible: true });
+        } else {
+            button.hide();
+        }
+        return true;
+    },
+
+    // A tap felt in the hand: "success", "error" and "warning" for results, "select" for a choice,
+    // "light"/"medium"/"heavy" for a press. Telegram only: the site and the Android app stay silent.
+    haptic: function (kind) {
+        const haptics = this._webApp("6.1")?.HapticFeedback;
+        if (!haptics) {
+            return;
+        }
+        if (kind === "success" || kind === "error" || kind === "warning") {
+            haptics.notificationOccurred(kind);
+        } else if (kind === "select") {
+            haptics.selectionChanged();
+        } else {
+            haptics.impactOccurred(kind || "light");
+        }
     },
 
     confirm: function (message) {
@@ -96,6 +199,11 @@ window.telegramApp = {
         }
         webApp.ready();
         webApp.expand();
+        // Scrolling a long sheet must not swipe the whole Mini App closed (Bot API 7.7).
+        if (webApp.initData && webApp.isVersionAtLeast?.("7.7")) {
+            webApp.disableVerticalSwipes();
+        }
+        this._syncTelegramTheme();
     }
 };
 

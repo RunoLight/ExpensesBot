@@ -2,13 +2,9 @@
     <div class="card__header">
         <span class="card__title">@Title</span>
         <span class="card__amount">@Amount</span>
-        @if (OnEdit.HasDelegate)
+        @if (Actions.Count > 0)
         {
-            <button type="button" class="write-action btn-icon-textless" title="@T.Edit" @onclick="OnEdit">✏️</button>
-        }
-        @if (OnDelete.HasDelegate)
-        {
-            <button type="button" class="write-action btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="OnDelete">✕</button>
+            <RowActions Owner="this" Title="@Title" Items="Actions" />
         }
     </div>
     <ProgressBar Value="@Percent" Color="@Color" />
@@ -29,4 +25,10 @@
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public EventCallback OnEdit { get; set; }
     [Parameter] public EventCallback OnDelete { get; set; }
+
+    private List<RowAction> Actions =>
+    [
+        .. OnEdit.HasDelegate ? [new RowAction(T.Edit, "edit", () => OnEdit.InvokeAsync())] : Array.Empty<RowAction>(),
+        .. OnDelete.HasDelegate ? [new RowAction(T.Delete, "trash", () => OnDelete.InvokeAsync(), Danger: true)] : Array.Empty<RowAction>()
+    ];
 }

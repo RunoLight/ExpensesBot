@@ -1,6 +1,6 @@
 <section class="panel">
     <PanelHeader Title="@T.Categories" AddTitle="@T.NewCategory" FormOpen="showForm" OnToggleForm="ToggleForm">
-        <button type="button" class="write-action btn-icon @(manageMode ? "btn-icon--active" : null)" title="@T.ManageCategories" @onclick="() => manageMode = !manageMode">📋</button>
+        <button type="button" class="write-action btn-icon @(manageMode ? "btn-icon--active" : null)" title="@T.ManageCategories" aria-label="@T.ManageCategories" @onclick="() => manageMode = !manageMode"><Icon Name="list" /></button>
     </PanelHeader>
 
     @if (showForm)
@@ -27,16 +27,12 @@
             <article class="list-row" @key="category.Id">
                 <span class="list-row__icon">@(category.Icon ?? "📁")</span>
                 <div class="list-row__body">@category.Name</div>
-                <button type="button" class="write-action btn-icon-textless" title="@T.Rename" @onclick="() => StartEdit(category)">✏️</button>
-                @if (category.IsArchived)
-                {
-                    <button type="button" class="btn-icon-textless btn-icon-textless--secondary" title="@T.Unarchive" @onclick="() => ConfirmAndArchiveAsync(category, false)">↩</button>
-                }
-                else
-                {
-                    <button type="button" class="btn-icon-textless btn-icon-textless--secondary" title="@T.ArchiveHint" @onclick="() => ConfirmAndArchiveAsync(category, true)">🗂️</button>
-                }
-                <button type="button" class="write-action btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmAndDeleteAsync(category)">✕</button>
+                <RowActions Owner="this" Title="@category.Name" Items="@([
+                    new RowAction(T.Rename, "edit", () => StartEdit(category)),
+                    category.IsArchived
+                        ? new RowAction(T.Unarchive, "undo", () => ConfirmAndArchiveAsync(category, false))
+                        : new RowAction(T.ArchiveHint, "archive", () => ConfirmAndArchiveAsync(category, true)),
+                    new RowAction(T.Delete, "trash", () => ConfirmAndDeleteAsync(category), Danger: true)])" />
             </article>
         }
     }

@@ -14,7 +14,7 @@
 <section class="history">
     <div class="history__heading">
         <h2>@T.History</h2>
-        <button type="button" class="btn-icon-textless btn-icon-textless--primary" disabled="@Saving" @onclick="OnRefresh">@T.Refresh</button>
+        <button type="button" class="btn-icon-textless btn-icon-textless--primary" title="@T.Refresh" aria-label="@T.Refresh" disabled="@Saving" @onclick="OnRefresh"><Icon Name="refresh" Size="18" /></button>
     </div>
 
     @if (Transactions.Count == 0 && Filter.IsFiltered)
@@ -31,60 +31,73 @@
     }
     else
     {
-        @foreach (var transaction in Transactions)
+        @foreach (var day in Days())
         {
-            var name = transaction.CategoryName ?? T.NoCategory;
-            var occurredAt = T.DateTime(transaction.OccurredAtUtc.ToLocalTime());
-            <article class="transaction-row" @key="transaction.Id">
-                <div class="transaction-row__icon">@(transaction.CategoryIcon ?? Categories.IconFor(transaction.CategoryId))</div>
-                <div class="transaction-row__info">
-                    <strong>@name</strong>
-                    <div class="transaction-row__note">
-                        @if (WalletName(transaction) is { } walletName)
-                        {
-                            <span class="badge badge--pill">👥 @walletName</span>
-                        }
-                        @if (!IsMine(transaction))
-                        {
-                            <span class="badge badge--pill transaction-row__author">@(transaction.AuthorName ?? T.AnotherMember)</span>
-                        }
-                        @if (!string.IsNullOrWhiteSpace(transaction.Note))
-                        {
-                            <span>@transaction.Note</span>
-                        }
-                        @* The dot goes with the date, so a wrapped line never ends with a dangling "·". *@
-                        <span class="transaction-row__date">@(string.IsNullOrWhiteSpace(transaction.Note) ? null : " · ")@occurredAt</span>
-                    </div>
-                </div>
-                <div class="transaction-row__side">
-                    @if (TagsOf(transaction) is { Count: > 0 } transactionTags)
+            @if (day.Date is { } date)
+            {
+                <div class="history__day">
+                    <span>@T.DayHeading(date, Today)</span>
+                    @if (day.Total is { } total)
                     {
-                        <div class="tag-list tag-list--compact">
-                            @foreach (var tag in transactionTags)
+                        <span class="@(total > 0 ? "transaction-row__amount--income" : null)">@(total > 0 ? "+" : total < 0 ? "−" : "")@Money.Format(Math.Abs(total)) @SelectedCurrency</span>
+                    }
+                </div>
+            }
+            @foreach (var transaction in day.Items)
+            {
+                var name = transaction.CategoryName ?? T.NoCategory;
+                var local = transaction.OccurredAtUtc.ToLocalTime();
+                @* Under a day's heading the time is enough. *@
+                var occurredAt = day.Date is null ? T.DateTime(local) : local.ToString("HH:mm");
+                <article class="transaction-row" @key="transaction.Id">
+                    <div class="transaction-row__icon">@(transaction.CategoryIcon ?? Categories.IconFor(transaction.CategoryId))</div>
+                    <div class="transaction-row__info">
+                        <strong>@name</strong>
+                        <div class="transaction-row__note">
+                            @if (WalletName(transaction) is { } walletName)
                             {
-                                <TagChip Tag="tag" />
+                                <span class="badge badge--pill">👥 @walletName</span>
+                            }
+                            @if (!IsMine(transaction))
+                            {
+                                <span class="badge badge--pill transaction-row__author">@(transaction.AuthorName ?? T.AnotherMember)</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(transaction.Note))
+                            {
+                                <span>@transaction.Note</span>
+                            }
+                            @* The dot goes with the date, so a wrapped line never ends with a dangling "·". *@
+                            <span class="transaction-row__date">@(string.IsNullOrWhiteSpace(transaction.Note) ? null : " · ")@occurredAt</span>
+                        </div>
+                    </div>
+                    <div class="transaction-row__side">
+                        @if (TagsOf(transaction) is { Count: > 0 } transactionTags)
+                        {
+                            <div class="tag-list tag-list--compact">
+                                @foreach (var tag in transactionTags)
+                                {
+                                    <TagChip Tag="tag" />
+                                }
+                            </div>
+                        }
+                        <div class="transaction-row__amount-row">
+                            <strong class="transaction-row__amount @(transaction.Type == TransactionType.Income ? "transaction-row__amount--income" : null)">
+                                @Money.FormatSigned(transaction.AmountMinor, transaction.Currency, transaction.Type)
+                            </strong>
+                            @if (Convert(transaction) is { } converted)
+                            {
+                                <span class="transaction-row__converted">~@Money.Format(converted) @SelectedCurrency</span>
                             }
                         </div>
-                    }
-                    <div class="transaction-row__amount-row">
-                        <strong class="transaction-row__amount @(transaction.Type == TransactionType.Income ? "transaction-row__amount--income" : null)">
-                            @Money.FormatSigned(transaction.AmountMinor, transaction.Currency, transaction.Type)
-                        </strong>
-                        @if (Convert(transaction) is { } converted)
-                        {
-                            <span class="transaction-row__converted">~@Money.Format(converted) @SelectedCurrency</span>
-                        }
-                        @if (CanEdit(transaction))
-                        {
-                            @* One unit: both buttons stay side by side instead of stacking one under the other. *@
-                            <span class="write-action transaction-row__actions">
-                                <button type="button" class="btn-icon-textless" title="@T.Edit" @onclick="() => OnEdit.InvokeAsync(transaction)">✏️</button>
-                                <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => ConfirmAndDeleteAsync(transaction.Id, name)">✕</button>
-                            </span>
-                        }
                     </div>
-                </div>
-            </article>
+                    @if (CanEdit(transaction))
+                    {
+                        <RowActions Owner="this" Title="@name" Items="@([
+                            new RowAction(T.Edit, "edit", () => OnEdit.InvokeAsync(transaction)),
+                            new RowAction(T.Delete, "trash", () => ConfirmAndDeleteAsync(transaction.Id, name), Danger: true)])" />
+                    }
+                </article>
+            }
         }
 
         @if (HasMore)
@@ -212,6 +225,45 @@
         return rate is null
             ? null
             : (long)Math.Round(transaction.AmountMinor * rate.Rate, MidpointRounding.AwayFromZero);
+    }
+
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
+
+    /// <summary>A day of the history with what it added up to in the display currency (null when an amount couldn't be converted).</summary>
+    private sealed record Day(DateOnly? Date, long? Total, List<TransactionDto> Items);
+
+    /// <summary>
+    /// Sorted by date, the history reads as days with their totals; sorted by amount, as one list.
+    /// A day cut by "Show more" continues under the same heading on the next page.
+    /// </summary>
+    private List<Day> Days()
+    {
+        if (!Filter.Sort.StartsWith("date", StringComparison.Ordinal))
+            return [new Day(null, null, Transactions)];
+
+        var days = new List<Day>();
+        foreach (var transaction in Transactions)
+        {
+            var date = DateOnly.FromDateTime(transaction.OccurredAtUtc.ToLocalTime());
+            if (days.Count == 0 || days[^1].Date != date)
+                days.Add(new Day(date, 0, []));
+            days[^1].Items.Add(transaction);
+        }
+
+        return days.Select(d => d with { Total = DayTotal(d.Items) }).ToList();
+    }
+
+    private long? DayTotal(List<TransactionDto> items)
+    {
+        long total = 0;
+        foreach (var transaction in items)
+        {
+            var amount = transaction.Currency == SelectedCurrency ? transaction.AmountMinor : Convert(transaction);
+            if (amount is not { } value)
+                return null;
+            total += transaction.Type == TransactionType.Income ? value : -value;
+        }
+        return total;
     }
 
     private async Task ConfirmAndDeleteAsync(long id, string name)

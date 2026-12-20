@@ -2,7 +2,7 @@
     <div class="tag-selector__header">
         <span class="field-label">@T.Tags</span>
         <button type="button" class="btn-icon btn-icon--sm" title="@(showForm ? T.Close : T.NewTag)" @onclick="ToggleForm">
-            @(showForm ? "✕" : "+")
+            <Icon Name="@(showForm ? "close" : "plus")" Size="16" />
         </button>
     </div>
 

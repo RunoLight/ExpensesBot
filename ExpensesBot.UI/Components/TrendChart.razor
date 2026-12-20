@@ -1,0 +1,90 @@
+@using System.Globalization
+@* A balance month by month (net worth, the forecast) as a line. The scale runs from just under the lowest value to just over
+   the highest, not from zero, so a change of a few percent is visible; tapping the chart shows that month's value. *@
+<figure class="trend-chart">
+    <figcaption class="daily-bars__title">
+        <span>@Title</span>
+        @if (Values.Count >= 2)
+        {
+            var change = Values[^1].Value - Values[0].Value;
+            <span class="@(change >= 0 ? "month-bars__up" : "month-bars__down")">@(change >= 0 ? "+" : "−")@Money.Format(Math.Abs(change)) @Currency</span>
+        }
+    </figcaption>
+    @if (Values.Count > 0)
+    {
+        var index = Math.Clamp(selected ?? Values.Count - 1, 0, Values.Count - 1);
+        var (month, value) = Values[index];
+        <div class="trend-chart__value" aria-live="polite">
+            <span class="muted">@T.MonthYear(month.Year, month.Month)</span>
+            <strong>@Money.Format(value) @Currency</strong>
+        </div>
+        <div class="trend-chart__plot">
+            <span class="trend-chart__scale trend-chart__scale--top">@Money.FormatWhole(Top)</span>
+            <span class="trend-chart__scale trend-chart__scale--bottom">@Money.FormatWhole(Bottom)</span>
+            <svg viewBox="0 0 @Width @Height" preserveAspectRatio="none" role="img" aria-label="@Title">
+                <line x1="0" x2="@Width" y1="0.5" y2="0.5" class="trend-chart__grid" />
+                <line x1="0" x2="@Width" y1="@F(Height / 2)" y2="@F(Height / 2)" class="trend-chart__grid" />
+                <line x1="0" x2="@Width" y1="@F(Height - 0.5)" y2="@F(Height - 0.5)" class="trend-chart__grid" />
+                @if (Bottom < 0 && Top > 0)
+                {
+                    <line x1="0" x2="@Width" y1="@F(Y(0))" y2="@F(Y(0))" class="month-bars__zero" />
+                }
+                <path d="@Area" class="trend-chart__area" />
+                <polyline points="@Points" class="line-chart__line" />
+                <line x1="@F(X(index))" x2="@F(X(index))" y1="0" y2="@Height" class="trend-chart__cursor" />
+                @for (var i = 0; i < Values.Count; i++)
+                {
+                    var point = i;
+                    <rect x="@F(X(i) - Step / 2)" y="0" width="@F(Math.Max(Step, 1))" height="@Height" class="daily-bars__hit"
+                          @onclick="() => selected = point" @onmouseover="() => selected = point">
+                        <title>@T.MonthYear(Values[i].Month.Year, Values[i].Month.Month): @Money.Format(Values[i].Value) @Currency</title>
+                    </rect>
+                }
+            </svg>
+            <span class="trend-chart__dot" style="left: @Percent(X(index) / Width); top: @Percent(Y(value) / Height)"></span>
+        </div>
+        <div class="daily-bars__axis muted">
+            <span>@T.MonthYear(Values[0].Month.Year, Values[0].Month.Month)</span>
+            <span>@T.MonthYear(Values[^1].Month.Year, Values[^1].Month.Month)</span>
+        </div>
+    }
+</figure>
+
+@code {
+    private const double Width = 300;
+    private const double Height = 90;
+
+    [CascadingParameter] public UiText T { get; set; } = UiText.En;
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string Currency { get; set; } = "";
+    [Parameter] public IReadOnlyList<(DateOnly Month, long Value)> Values { get; set; } = [];
+
+    /// <summary>The month whose value is shown; the latest until another is tapped.</summary>
+    private int? selected;
+
+    private long Min => Values.Min(v => v.Value);
+    private long Max => Values.Max(v => v.Value);
+
+    // A tenth of the range around the line (or of the value itself for a flat line), so it never touches the edges.
+    private long Padding => Math.Max(Max - Min, Math.Max(Math.Abs(Max) / 50, 100)) / 10;
+    private long Top => Max + Padding;
+    private long Bottom => Min - Padding;
+
+    private double Step => Values.Count <= 1 ? Width : Width / (Values.Count - 1);
+    private double X(int i) => Values.Count <= 1 ? Width / 2 : i * Step;
+    private double Y(long value) => (Top - value) * Height / (double)Math.Max(1, Top - Bottom);
+
+    private string Points => string.Join(" ", Values.Select((v, i) => $"{F(X(i))},{F(Y(v.Value))}"));
+
+    private string Area => $"M {F(X(0))},{F(Height)} L {Points.Replace(" ", " L ")} L {F(X(Values.Count - 1))},{F(Height)} Z";
+
+    protected override void OnParametersSet()
+    {
+        if (selected >= Values.Count)
+            selected = null;
+    }
+
+    private static string F(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static string Percent(double share) => (share * 100).ToString("0.##", CultureInfo.InvariantCulture) + "%";
+}

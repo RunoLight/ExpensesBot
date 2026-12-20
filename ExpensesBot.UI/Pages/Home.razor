@@ -1,10 +1,12 @@
 @page "/"
+@implements IDisposable
 @using System.Globalization
 
 <PageTitle>@T.AppTitle</PageTitle>
 
+<CascadingValue Value="back" IsFixed="true">
 <div class="expenses-app @(darkTheme ? "dark" : null) @(demo ? "expenses-app--read-only" : null)">
-    <div class="app-shell">
+    <div class="app-shell @(ShowsNavigation ? "app-shell--with-nav" : null)">
         <AppHeader Currency="@currency"
                    OnHelp="() => dialog = Dialog.Help"
                    OnProfile="() => dialog = Dialog.Profile" />
@@ -52,30 +54,6 @@
         {
             <ContextSwitch Wallets="wallets" Selected="viewWalletId" OnSelected="ChangeViewAsync" />
 
-            <OnboardingCard Data="onboarding" OnStep="GoToStepAsync" OnHide="HideOnboardingAsync" />
-
-            <SummaryCard Summary="summary"
-                         SummaryMode="@summaryMode"
-                         Month="summaryMonth"
-                         Loading="summaryLoading"
-                         OnModeChanged="ChangeSummaryModeAsync"
-                         OnMonthChanged="ChangeSummaryMonthAsync" />
-
-            <TransactionForm Form="form"
-                             Accounts="UsableAccounts"
-                             Categories="categories"
-                             Tags="tags"
-                             Wallets="wallets"
-                             SelectedTagIds="selectedTagIds"
-                             Saving="saving"
-                             OnSubmit="AddTransactionAsync"
-                             OnToggleTag="ToggleTagSelection"
-                             OnAddTag="AddTagAsync"
-                             OnUpdateTag="UpdateTagAsync"
-                             OnDeleteTag="DeleteTagAsync" />
-
-            <TabBar Items="Tabs()" Selected="@tab" Label="@T.Sections" OnSelected="SelectTabAsync" />
-
             @switch (tab)
             {
                 case TabAccounts:
@@ -114,17 +92,15 @@
                     break;
 
                 case TabReports:
-                    <Reports Data="reports" Months="reportMonths" OnMonthsChanged="ChangeReportMonthsAsync" />
-                    break;
-
-                case TabCharts:
-                    <CategoryBreakdown CategoryRows="summary.ByCategory" PeriodRows="summary.ByPeriod" Categories="categories" />
+                    @* The home screen's period, in charts; then the months-long reports. *@
+                    <CategoryBreakdown CategoryRows="summary.ByCategory" PeriodRows="summary.ByPeriod" Categories="categories" Period="@SummaryPeriodLabel" />
                     @if (summary.ByCategory.Count == 0)
                     {
                         <EmptyState Icon="📊" Title="@T.NoChartData">
                             <p>@T.NoChartDataHint</p>
                         </EmptyState>
                     }
+                    <Reports Data="reports" Months="reportMonths" Categories="categories" OnMonthsChanged="ChangeReportMonthsAsync" />
                     break;
 
                 case TabPlanning:
@@ -199,13 +175,24 @@
                                   Saving="saving"
                                   OnCreate="CreateApiTokenAsync"
                                   OnRevoke="RevokeApiTokenAsync" />
-                    break;
 
-                case TabStats when isAdmin:
-                    <AdminStats />
+                    @if (isAdmin)
+                    {
+                        <h2 class="section-title">@T.Stats</h2>
+                        <AdminStats />
+                    }
                     break;
 
                 default:
+                    <OnboardingCard Data="onboarding" OnStep="GoToStepAsync" OnHide="HideOnboardingAsync" />
+
+                    <SummaryCard Summary="summary"
+                                 SummaryMode="@summaryMode"
+                                 Month="summaryMonth"
+                                 Loading="summaryLoading"
+                                 OnModeChanged="ChangeSummaryModeAsync"
+                                 OnMonthChanged="ChangeSummaryMonthAsync" />
+
                     <TransactionList Transactions="transactions"
                                      Filter="historyFilter"
                                      HasMore="hasMoreTransactions"
@@ -226,6 +213,40 @@
             }
         }
     </div>
+
+    @if (ShowsNavigation)
+    {
+        @if (!inTelegram)
+        {
+            @* Telegram has its own main button for this (see SyncNativeButtonsAsync). *@
+            <button type="button" class="fab write-action" title="@T.AddEntry" aria-label="@T.AddEntry" @onclick="OpenAddSheet">
+                <Icon Name="plus" Size="26" />
+            </button>
+        }
+        <TabBar Items="Tabs()" Selected="@tab" Label="@T.Sections" OnSelected="SelectTabAsync" />
+    }
+
+    @if (addOpen)
+    {
+        <Modal Title="@T.NewEntry" OnClose="() => addOpen = false">
+            @if (!string.IsNullOrWhiteSpace(error))
+            {
+                <ErrorBanner Message="@error" OnDismiss="() => error = null" />
+            }
+            <TransactionForm Form="form"
+                             Accounts="UsableAccounts"
+                             Categories="categories"
+                             Tags="tags"
+                             Wallets="wallets"
+                             SelectedTagIds="selectedTagIds"
+                             Saving="saving"
+                             OnSubmit="AddTransactionAsync"
+                             OnToggleTag="ToggleTagSelection"
+                             OnAddTag="AddTagAsync"
+                             OnUpdateTag="UpdateTagAsync"
+                             OnDeleteTag="DeleteTagAsync" />
+        </Modal>
+    }
 
     @switch (dialog)
     {
@@ -298,19 +319,18 @@
             break;
     }
 </div>
+</CascadingValue>
 
 @code {
     private const string ThemeStorageKey = "expensesTheme";
 
-    // Sections under the add form; the history is the default.
+    // Sections in the bottom bar; home (the summary and the history) is the default.
     private const string TabHistory = "history";
-    private const string TabCharts = "charts";
     private const string TabAccounts = "accounts";
     private const string TabCapital = "capital";
     private const string TabReports = "reports";
     private const string TabPlanning = "planning";
     private const string TabManage = "manage";
-    private const string TabStats = "stats";
 
     private enum Dialog { None, Help, Profile, Import, DeleteAccount, Edit, Feedback, Reconcile }
 
@@ -346,7 +366,7 @@
     private ReportsDto? reports;
     private int reportMonths = 12;
 
-    /// <summary>Personal access tokens for MCP clients; loaded with the Manage tab.</summary>
+    /// <summary>Personal access tokens for MCP clients; loaded with the More tab.</summary>
     private List<ApiTokenDto> apiTokens = [];
     private List<TagDto> tags = [];
     private List<ExchangeRateDto> rates = [];
@@ -357,7 +377,7 @@
     private bool loading = true;
     private bool saving;
     private string? error;
-    /// <summary>The developer's account: sees the usage statistics tab.</summary>
+    /// <summary>The developer's account: sees the usage statistics at the end of the More tab.</summary>
     private bool isAdmin;
     /// <summary>Display currency: totals, conversions and the history's ~ amounts.</summary>
     private string currency = "AMD";
@@ -410,6 +430,10 @@
     protected override async Task OnInitializedAsync()
     {
         await TryJsAsync(async () => await Telegram.ReadyAsync());
+        await TryJsAsync(async () => inTelegram = await Telegram.IsTelegramAsync());
+        back.Changed += OnBackStackChanged;
+        Telegram.BackPressed += OnBackPressedAsync;
+        Telegram.MainButtonPressed += OnMainButtonPressedAsync;
         await LoadThemeAsync();
 
         // Until the profile arrives, speak the language of the user's Telegram app.
@@ -526,6 +550,12 @@
 
     private async Task SelectTabAsync(string value)
     {
+        if (tab != value)
+        {
+            // A new section starts at its top, as in any app with a bottom bar.
+            await TryJsAsync(async () => await JS.InvokeVoidAsync("scrollTo", 0, 0));
+            await TryJsAsync(async () => await Telegram.HapticAsync("select"));
+        }
         tab = value;
         if (tab == TabReports)
             await ReloadReportsAsync();
@@ -582,17 +612,101 @@
         return ReloadReportsAsync();
     }
 
-    private (string Value, string Label)[] Tabs() =>
+    private TabBar.Item[] Tabs() =>
     [
-        (TabHistory, T.History),
-        (TabAccounts, T.Accounts),
-        (TabCapital, T.Capital),
-        (TabCharts, T.Charts),
-        (TabReports, T.Reports),
-        (TabPlanning, T.Planning),
-        (TabManage, T.Manage),
-        .. isAdmin ? [(TabStats, T.Stats)] : Array.Empty<(string, string)>()
+        new(TabHistory, T.Home, "home"),
+        new(TabAccounts, T.Accounts, "wallet"),
+        new(TabCapital, T.Capital, "bank"),
+        new(TabReports, T.Reports, "chart"),
+        new(TabPlanning, T.Planning, "calendar"),
+        new(TabManage, T.More, "grid")
     ];
+
+    /// <summary>The bottom bar and the add button: once there is something to show.</summary>
+    private bool ShowsNavigation => !loading && !notSignedIn;
+
+    /// <summary>What the summary covers, as a caption for the charts on the Reports tab.</summary>
+    private string SummaryPeriodLabel => summaryMode switch
+    {
+        "month" => T.MonthTitle(summaryMonth),
+        "30days" => T.Last30Days,
+        _ => T.AllTime
+    };
+
+    // Sheets, Telegram's own buttons, haptics
+
+    /// <summary>Open sheets and dialogs, newest last: what Telegram's Back button closes.</summary>
+    private readonly BackStack back = new();
+
+    /// <summary>Inside Telegram the main button adds an entry and Back closes sheets; on the site and in the Android app the page's own buttons do.</summary>
+    private bool inTelegram;
+
+    /// <summary>The add-entry sheet.</summary>
+    private bool addOpen;
+
+    /// <summary>A field to focus once the sheet holding it is on screen.</summary>
+    private string? pendingFocus;
+
+    private (bool Back, bool Main, string Text)? appliedNative;
+
+    private void OpenAddSheet()
+    {
+        addOpen = true;
+        _ = TryJsAsync(async () => await Telegram.HapticAsync("light"));
+    }
+
+    private Task OnBackPressedAsync() => InvokeAsync(async () =>
+    {
+        await back.GoBackAsync();
+        StateHasChanged();
+    });
+
+    private Task OnMainButtonPressedAsync() => InvokeAsync(() =>
+    {
+        OpenAddSheet();
+        StateHasChanged();
+    });
+
+    private void OnBackStackChanged() => _ = InvokeAsync(SyncNativeButtonsAsync);
+
+    /// <summary>
+    /// Telegram's Back button while something can be closed, its main button ("Add an entry") while nothing is open.
+    /// Outside Telegram both calls answer false and change nothing: the page keeps its own buttons.
+    /// </summary>
+    private async Task SyncNativeButtonsAsync()
+    {
+        if (!inTelegram)
+            return;
+
+        var wanted = (Back: back.CanGoBack, Main: ShowsNavigation && !demo && !back.CanGoBack, Text: T.AddEntry);
+        if (appliedNative == wanted)
+            return;
+
+        appliedNative = wanted;
+        await TryJsAsync(async () =>
+        {
+            await Telegram.SetBackButtonAsync(wanted.Back);
+            await Telegram.SetMainButtonAsync(wanted.Text, wanted.Main);
+        });
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await SyncNativeButtonsAsync();
+
+        if (pendingFocus is { } id && addOpen)
+        {
+            pendingFocus = null;
+            await TryJsAsync(async () => await JS.FocusAsync(id));
+        }
+    }
+
+    public void Dispose()
+    {
+        back.Changed -= OnBackStackChanged;
+        Telegram.BackPressed -= OnBackPressedAsync;
+        Telegram.MainButtonPressed -= OnMainButtonPressedAsync;
+    }
 
     // Targeted reloads: after a change, ask only for what it can affect.
 
@@ -1095,6 +1209,7 @@
             {
                 Currency = form.Currency, Type = form.Type, WalletId = form.WalletId, AccountId = form.AccountId
             };
+            addOpen = false;
             await ReloadTransactionDataAsync();
         }, T.ErrorSaveTransaction);
     }
@@ -1723,7 +1838,8 @@
         switch (step)
         {
             case "entry":
-                await TryJsAsync(async () => await JS.FocusAsync("amount"));
+                addOpen = true;
+                pendingFocus = "amount";
                 break;
             case "accounts":
                 await SelectTabAsync(TabAccounts);
@@ -1771,6 +1887,7 @@
             form.Amount = (double)amount;
             if (parts.Length == 2)
                 form.Note = parts[1];
+            addOpen = true;
         }
     }
 
@@ -1810,11 +1927,13 @@
         try
         {
             await action();
+            await TryJsAsync(async () => await Telegram.HapticAsync("success"));
             return true;
         }
         catch (Exception ex)
         {
             error = T.WithReason(errorPrefix, ex);
+            await TryJsAsync(async () => await Telegram.HapticAsync("error"));
             return false;
         }
         finally

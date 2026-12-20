@@ -72,25 +72,38 @@ a {
     color: var(--color-text);
 }
 
+/* Inside Telegram's full-screen mode the page goes under the status bar and Telegram's own controls:
+   telegram-web-app.js reports both as --tg-safe-area-inset-* and --tg-content-safe-area-inset-*.
+   Elsewhere they are unset (0), and env() covers a phone's notch and home bar (viewport-fit=cover). */
+.expenses-app {
+    --safe-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+    --safe-bottom: max(env(safe-area-inset-bottom, 0px), calc(var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px)));
+    --tab-bar-height: 62px;
+}
+
 .app-shell {
     max-width: 620px;
     margin: 0 auto;
-    padding: 28px 18px 48px;
+    padding: calc(16px + var(--safe-top)) 18px 48px;
+}
+
+/* Room under the content for the bottom bar and the add button over it. */
+.app-shell--with-nav {
+    padding-bottom: calc(var(--tab-bar-height) + var(--safe-bottom) + 88px);
 }
 
 .app-header {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin-bottom: 22px;
+    margin-bottom: 14px;
 }
 
 .app-header h1 {
-    margin: 5px 0 0;
-    font-size: var(--fs-4xl);
-    letter-spacing: -1px;
+    margin: 0;
+    font-size: var(--fs-2xl);
+    letter-spacing: -.3px;
 }
 
 .app-header__actions {
@@ -101,8 +114,6 @@ a {
 
 .app-header__help {
     color: var(--color-primary-text);
-    font-size: var(--fs-lg);
-    font-weight: 800;
 }
 
 .app-header__currency {
@@ -193,15 +204,6 @@ a {
     overflow-wrap: break-word; /* names break between words, long ones still fit */
 }
 
-.account-row__actions {
-    display: flex;
-    gap: 2px;
-    margin-top: 2px;
-}
-
-.account-row__actions .btn-icon-textless {
-    padding: 2px 6px;
-}
 
 .accounts__transfers .wallet-member {
     font-size: var(--fs-md);
@@ -462,9 +464,28 @@ h2 {
     font-size: var(--fs-lg);
 }
 
+/* SVG interface icons (Icon.razor): drawn with the text colour. */
+.icon {
+    flex: 0 0 auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vertical-align: middle;
+}
+
+.btn-icon {
+    color: var(--color-text);
+}
+
 /* Borderless icon/text button */
 .btn-icon-textless {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     padding: 4px;
+    color: inherit;
     border: 0;
     background: transparent;
     font-size: var(--fs-lg);
@@ -574,35 +595,46 @@ label,
     font-weight: 500;
 }
 
-/* === Section tabs === */
+/* === Sections: a bar along the bottom, every section in sight === */
 .tab-bar {
-    position: sticky;
-    top: 0;
-    z-index: 5;
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 50;
     display: flex;
-    gap: 4px;
-    margin-bottom: 16px;
-    padding: 4px;
-    border-radius: var(--radius-xl);
+    justify-content: center;
+    padding: 6px max(6px, env(safe-area-inset-left, 0px)) calc(6px + var(--safe-bottom));
+    border-top: 1px solid var(--color-border);
     background: var(--color-surface);
-    box-shadow: var(--shadow-card);
 }
 
 .tab-bar__tab {
-    flex: 1;
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
     min-width: 0;
-    padding: .625rem .25rem;
+    max-width: 120px;
+    min-height: 50px;
+    padding: 6px 2px 4px;
     border: 0;
     border-radius: var(--radius-md);
     background: transparent;
     color: var(--color-text-soft);
-    font-size: var(--fs-md);
+    font-family: inherit;
+    cursor: pointer;
+    transition: color var(--transition-fast);
+}
+
+.tab-bar__label {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: var(--fs-xs);
     font-weight: 600;
     white-space: nowrap;
-    overflow: hidden;
     text-overflow: ellipsis;
-    cursor: pointer;
-    transition: background var(--transition-fast), color var(--transition-fast);
 }
 
 .tab-bar__tab:hover {
@@ -610,8 +642,91 @@ label,
 }
 
 .tab-bar__tab--active {
-    background: var(--color-primary-soft);
     color: var(--color-primary-text);
+}
+
+.tab-bar__tab--active .icon {
+    stroke-width: 2.4;
+}
+
+/* The add button: the site and the Android app (inside Telegram its main button does this). */
+.fab {
+    position: fixed;
+    right: max(18px, calc((100vw - 620px) / 2 + 18px));
+    bottom: calc(var(--tab-bar-height) + var(--safe-bottom) + 16px);
+    z-index: 51;
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--color-primary);
+    color: #fff;
+    box-shadow: 0 6px 20px rgba(32, 37, 46, .25);
+    cursor: pointer;
+    transition: transform var(--transition-fast), background var(--transition-fast);
+}
+
+.fab:hover {
+    background: var(--color-primary-hover);
+}
+
+.fab:active {
+    transform: scale(.94);
+}
+
+.section-title {
+    margin: 24px 4px 12px;
+}
+
+/* A row's "⋯" button and its sheet of actions. */
+.row-actions {
+    flex: 0 0 auto;
+    width: 40px;
+    height: 40px;
+    margin-right: -8px;
+    border-radius: 50%;
+    color: var(--color-text-soft);
+}
+
+.row-actions:hover {
+    background: var(--color-bg);
+    opacity: 1;
+}
+
+.action-list {
+    display: flex;
+    flex-direction: column;
+}
+
+.action-list__item {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 52px;
+    padding: 0 4px;
+    border: 0;
+    border-bottom: 1px solid var(--color-border-track);
+    background: transparent;
+    color: var(--color-text);
+    font-family: inherit;
+    font-size: var(--fs-base);
+    text-align: left;
+    cursor: pointer;
+}
+
+.action-list__item:last-child {
+    border-bottom: 0;
+}
+
+.action-list__item .icon {
+    color: var(--color-primary-text);
+}
+
+.action-list__item--danger,
+.action-list__item--danger .icon {
+    color: var(--color-expense);
 }
 
 /* === Summary card === */
@@ -1247,10 +1362,21 @@ label,
     white-space: nowrap;
 }
 
-.transaction-row__actions {
-    display: inline-flex;
-    gap: 2px;
-    white-space: nowrap;
+/* The history by day: the day and what it added up to. */
+.history__day {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 18px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--color-border);
+    color: var(--color-text-soft);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+}
+
+.history__day + .transaction-row {
+    padding-top: 12px;
 }
 
 .transaction-row__amount--income {
@@ -1366,6 +1492,49 @@ label,
     margin-top: 0;
 }
 
+/* A form panel inside a sheet (the add form) needs no card of its own. */
+.modal-card .panel {
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+}
+
+/* On a phone a dialog is a sheet from the bottom, within reach of the thumb. */
+@media (max-width: 600px) {
+    .modal-overlay {
+        align-items: flex-end;
+        padding: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 24px) 0 0;
+    }
+
+    .modal-card,
+    .modal-card--wide {
+        max-width: none;
+        max-height: 100%;
+        padding: 20px 18px calc(20px + max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)));
+        border-radius: var(--radius-3xl) var(--radius-3xl) 0 0;
+        animation: sheet-up var(--transition-normal) ease-out;
+    }
+
+    .modal-card__header {
+        margin-bottom: 14px;
+    }
+}
+
+@keyframes sheet-up {
+    from {
+        transform: translateY(40px);
+        opacity: .4;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .modal-card {
+        animation: none;
+    }
+}
+
 .code-block {
     margin: 12px 0;
     padding: 12px;
@@ -1424,7 +1593,9 @@ label,
 @media (min-width: 720px) {
     .app-shell {
         max-width: 720px;
-        padding: 40px 24px 64px;
+        padding-top: calc(32px + var(--safe-top));
+        padding-right: 24px;
+        padding-left: 24px;
     }
 
     .panel {
@@ -1438,7 +1609,9 @@ label,
 
 @media (max-width: 400px) {
     .app-shell {
-        padding: 20px 12px 40px;
+        padding-top: calc(14px + var(--safe-top));
+        padding-right: 12px;
+        padding-left: 12px;
     }
 
     .panel {
@@ -2308,4 +2481,109 @@ label,
 
 .phone__signout {
     margin-top: 1rem;
+}
+
+/* Line charts of a balance (TrendChart): a value for the tapped month, the scale at the left edge. */
+.trend-chart {
+    margin: 0 0 1rem;
+}
+
+.trend-chart__value {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin: -2px 0 6px;
+    font-size: var(--fs-md);
+}
+
+.trend-chart__plot {
+    position: relative;
+}
+
+.trend-chart__plot svg {
+    display: block;
+    width: 100%;
+    height: 96px;
+    overflow: visible;
+}
+
+.trend-chart__grid {
+    stroke: var(--color-border-track);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+}
+
+.trend-chart__area {
+    fill: var(--color-primary);
+    opacity: .12;
+}
+
+.trend-chart__cursor {
+    stroke: var(--color-text-soft);
+    stroke-width: 1;
+    stroke-dasharray: 3 3;
+    vector-effect: non-scaling-stroke;
+}
+
+.trend-chart__dot {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    margin: -5px 0 0 -5px;
+    border: 2px solid var(--color-surface);
+    border-radius: 50%;
+    background: var(--color-primary);
+    pointer-events: none;
+}
+
+.trend-chart__scale {
+    position: absolute;
+    left: 0;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--color-surface) 80%, transparent);
+    color: var(--color-text-soft);
+    font-size: var(--fs-2xs);
+    pointer-events: none;
+}
+
+.trend-chart__scale--top {
+    top: 2px;
+}
+
+.trend-chart__scale--bottom {
+    bottom: 2px;
+}
+
+.daily-bars__bar {
+    cursor: pointer;
+}
+
+.daily-bars__bar--selected .daily-bars__hit {
+    fill: var(--color-primary-soft);
+}
+
+/* Inside Telegram, when the app shows the scheme Telegram does (telegram.js sets .tg-theme), Telegram's own
+   colours: the user's theme, accent and all. The summary card keeps its own dark blue. */
+html.tg-theme,
+html.tg-theme .expenses-app {
+    --color-bg: var(--tg-theme-secondary-bg-color, var(--tg-theme-bg-color));
+    --color-surface: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color));
+    --color-surface-alt: var(--tg-theme-secondary-bg-color, var(--tg-theme-bg-color));
+    --color-text: var(--tg-theme-text-color);
+    --color-text-soft: var(--tg-theme-hint-color);
+    --color-primary: var(--tg-theme-button-color);
+    --color-primary-hover: var(--tg-theme-button-color);
+    --color-primary-text: var(--tg-theme-accent-text-color, var(--tg-theme-link-color));
+}
+
+@supports (color: color-mix(in srgb, red, blue)) {
+    html.tg-theme,
+    html.tg-theme .expenses-app {
+        --color-primary-soft: color-mix(in srgb, var(--tg-theme-button-color) 14%, var(--color-surface));
+        --color-primary-soft-hover: color-mix(in srgb, var(--tg-theme-button-color) 22%, var(--color-surface));
+        --color-border: color-mix(in srgb, var(--tg-theme-hint-color) 30%, transparent);
+        --color-border-track: color-mix(in srgb, var(--tg-theme-hint-color) 20%, transparent);
+    }
 }

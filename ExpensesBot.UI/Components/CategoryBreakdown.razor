@@ -1,6 +1,10 @@
-@if (PeriodRows.Count > 0 || CategoryRows.Count > 0)
+@if (PeriodRows.Count > 0 || Rows.Count > 0)
 {
     <section class="panel">
+        @if (!string.IsNullOrEmpty(Period))
+        {
+            <p class="eyebrow">@Period</p>
+        }
         @* One month has nothing to compare with. *@
         @if (PeriodRows.Count > 1)
         {
@@ -19,9 +23,9 @@
             </div>
         }
 
-        @if (CategoryRows.Count > 0)
+        @if (Rows.Count > 0)
         {
-            var categories = CategoryRows.Take(8).ToList();
+            var categories = Rows.Take(8).ToList();
             var maxCategory = categories.Max(c => c.TotalAmountMinor);
 
             <h2>@T.ByCategory</h2>
@@ -31,6 +35,7 @@
                     <BarRow Label="@($"{Categories.IconFor(row.CategoryId)} {row.CategoryName}")"
                             Value="row.TotalAmountMinor"
                             Max="maxCategory"
+                            Color="@Categories.ColorFor(row.CategoryId)"
                             Amount="@($"{Money.Format(row.TotalAmountMinor)} {row.Currency}")" />
                 }
             </div>
@@ -42,19 +47,30 @@
 }
 
 @code {
-    private static readonly string[] Palette =
-        ["#FF6384", "#36A2EB", "#FFCE56", "#4BC0C0", "#9966FF", "#FF9F40", "#E7759A", "#C9CBCF", "#7BC67E", "#8C6D46"];
-
     [CascadingParameter] public UiText T { get; set; } = UiText.En;
 
     [Parameter] public List<PeriodTotalDto> PeriodRows { get; set; } = [];
     [Parameter] public List<CategoryTotalDto> CategoryRows { get; set; } = [];
     [Parameter] public List<CategoryDto> Categories { get; set; } = [];
 
-    private List<PieChart.Slice> Slices =>
+    /// <summary>What the charts cover: the period picked on the home screen's summary.</summary>
+    [Parameter] public string? Period { get; set; }
+
+    /// <summary>
+    /// One row per category name: own entries and those in a shared wallet are in different categories
+    /// of the same name ("Home" twice), and read as one here.
+    /// </summary>
+    private List<CategoryTotalDto> Rows =>
         CategoryRows
-            .Take(Palette.Length)
-            .Select((row, i) => new PieChart.Slice(row.CategoryName, row.TotalAmountMinor, Palette[i]))
+            .GroupBy(row => (Name: row.CategoryName.Trim().ToLowerInvariant(), row.Currency))
+            .Select(g => g.First() with { TotalAmountMinor = g.Sum(r => r.TotalAmountMinor), TransactionCount = g.Sum(r => r.TransactionCount) })
+            .OrderByDescending(row => row.TotalAmountMinor)
+            .ToList();
+
+    private List<PieChart.Slice> Slices =>
+        Rows
+            .Take(CategoryListExtensions.Palette.Count)
+            .Select(row => new PieChart.Slice(row.CategoryName, row.TotalAmountMinor, Categories.ColorFor(row.CategoryId)))
             .ToList();
 
     /// <summary>"2026-10" → "Oct 2026".</summary>

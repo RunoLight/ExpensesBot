@@ -436,14 +436,39 @@ public sealed class UiText
     public string EditExpense => Pick("Edit expense", "Редактировать расход");
     public string History => Pick("History", "История");
     public string Refresh => Pick("Refresh", "Обновить");
-    public string HistoryEmpty => Pick("Add your first transaction with the form above or send an amount to the bot.",
-        "Добавьте первую операцию в форме выше или отправьте сумму боту.");
+    public string HistoryEmpty => Pick("Add your first transaction with the + button or send an amount to the bot.",
+        "Добавьте первую операцию кнопкой + или отправьте сумму боту.");
     public string NothingFound => Pick("Nothing found", "Ничего не найдено");
 
     // Sections
 
     public string Sections => Pick("Sections", "Разделы");
     public string Charts => Pick("Charts", "Графики");
+    public string Home => Pick("Home", "Главная");
+    public string More => Pick("More", "Ещё");
+    public string Actions => Pick("Actions", "Действия");
+    public string AddEntry => Pick("Add an entry", "Добавить запись");
+    public string NewEntry => Pick("New entry", "Новая запись");
+
+    /// <summary>A day in the history: "Today", "Yesterday", or "Wednesday, 16 Dec".</summary>
+    public string DayHeading(DateOnly day, DateOnly today)
+    {
+        if (day == today)
+            return Pick("Today", "Сегодня");
+        if (day == today.AddDays(-1))
+            return Pick("Yesterday", "Вчера");
+
+        var date = day.ToDateTime(TimeOnly.MinValue);
+        var weekday = IsRussian ? WeekdaysRu[(int)date.DayOfWeek] : WeekdaysEn[(int)date.DayOfWeek];
+        var text = $"{weekday}, {DayMonth(date)}";
+        return day.Year == today.Year ? text : $"{text} {day.Year}";
+    }
+
+    private static readonly string[] WeekdaysEn = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    private static readonly string[] WeekdaysRu = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];
+
+    /// <summary>Hint under a chart: tap a point to see its value.</summary>
+    public string TapForValue => Pick("Tap the chart for a month's value", "Нажмите на график, чтобы увидеть значение");
 
     // Usage statistics (developer only)
 

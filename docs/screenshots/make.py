@@ -6,6 +6,7 @@ Run the API with Demo:Enabled=true and the client locally, then:
 Writes one PNG per tab, the overview strip and the tour GIF next to this file.
 """
 import asyncio
+import os
 import pathlib
 import sys
 
@@ -15,12 +16,22 @@ from playwright.async_api import async_playwright
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:5160"
 LANG = sys.argv[2] if len(sys.argv) > 2 else "en"
 OUT = pathlib.Path(__file__).parent
-NAMES = ["history", "accounts", "capital", "charts", "reports", "planning", "manage"]
+# (file, bottom-bar section, what to scroll to: None for the top of the section)
+SHOTS = [
+    ("history", 0, ".history"),
+    ("accounts", 1, None),
+    ("capital", 2, None),
+    ("charts", 3, None),
+    ("reports", 3, ".reports"),
+    ("planning", 4, None),
+    ("manage", 5, None),
+]
 
 
 async def shoot() -> list[pathlib.Path]:
     async with async_playwright() as p:
-        browser = await p.chromium.launch()
+        # A browser already on the machine instead of Playwright's own download, if you point at one.
+        browser = await p.chromium.launch(executable_path=os.environ.get("CHROME_PATH"))
         page = await (await browser.new_context(viewport={"width": 420, "height": 900}, device_scale_factor=2)).new_page()
         await page.goto(f"{BASE}/?demo={LANG}", wait_until="networkidle")
         await page.wait_for_timeout(4000)
@@ -28,11 +39,14 @@ async def shoot() -> list[pathlib.Path]:
         await page.screenshot(path=shots[0])
 
         tabs = page.locator(".tab-bar__tab")
-        for i, name in enumerate(NAMES[: await tabs.count()]):
-            await tabs.nth(i).click()
+        for name, tab, anchor in SHOTS:
+            await tabs.nth(tab).click()
             await page.wait_for_timeout(1500)
-            box = await page.locator(".tab-bar").first.bounding_box()
-            await page.evaluate(f"window.scrollTo(0, {box['y']} + window.scrollY - 8)")
+            if anchor:
+                box = await page.locator(anchor).first.bounding_box()
+                await page.evaluate(f"window.scrollTo(0, {box['y']} + window.scrollY - 8)")
+            else:
+                await page.evaluate("window.scrollTo(0, 0)")
             await page.wait_for_timeout(400)
             shots.append(OUT / f"{name}.png")
             await page.screenshot(path=shots[-1])
@@ -47,7 +61,7 @@ def finish(shots: list[pathlib.Path]) -> None:
         image.save(shot, optimize=True)
         frames.append(image.resize((360, 771), Image.LANCZOS).quantize(colors=128))
 
-    picked = [Image.open(OUT / f"{n}.png") for n in ["home", "accounts", "capital", "reports", "planning"]]
+    picked = [Image.open(OUT / f"{n}.png") for n in ["home", "accounts", "capital", "charts", "planning"]]
     strip = Image.new("RGB", (sum(i.width for i in picked), 900), "white")
     for i, image in enumerate(picked):
         strip.paste(image, (i * 420, 0))

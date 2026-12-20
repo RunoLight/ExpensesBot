@@ -6,7 +6,7 @@
         <div class="onboarding__head">
             <h2>@T.OnboardingTitle</h2>
             <span class="muted">@T.OnboardingProgress(done, data.Steps.Count)</span>
-            <button type="button" class="btn-icon-textless" title="@T.OnboardingHide" @onclick="OnHide">✕</button>
+            <button type="button" class="btn-icon-textless" title="@T.OnboardingHide" @onclick="OnHide"><Icon Name="close" Size="18" /></button>
         </div>
         <ProgressBar Value="done" Max="data.Steps.Count" Color="ProgressBar.ProgressColor.Success" />
         <ol class="onboarding__steps">

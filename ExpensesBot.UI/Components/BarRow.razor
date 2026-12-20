@@ -1,7 +1,7 @@
 <div class="bar-row">
     <span class="bar-row__label">@Label</span>
     <div class="bar-row__track">
-        <div class="bar-row__fill @(Negative ? "bar-row__fill--negative" : null)" style="width: @Width"></div>
+        <div class="bar-row__fill @(Negative ? "bar-row__fill--negative" : null)" style="@Style"></div>
     </div>
     <span class="bar-row__amount">@Amount</span>
 </div>
@@ -14,6 +14,11 @@
 
     /// <summary>Something that takes away (a debt in the structure of net worth): drawn in red.</summary>
     [Parameter] public bool Negative { get; set; }
+
+    /// <summary>A category's own colour (see CategoryListExtensions.ColorFor); the theme's otherwise.</summary>
+    [Parameter] public string? Color { get; set; }
+
+    private string Style => Color is null ? $"width: {Width}" : $"width: {Width}; background-color: {Color}";
 
     // Invariant culture: "45.5%", never the invalid CSS "45,5%".
     private string Width =>
