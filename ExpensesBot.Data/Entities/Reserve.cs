@@ -16,7 +16,7 @@ public enum ReserveKind
 /// it also lies in a savings account. Personal, or with <see cref="WalletId"/> a shared
 /// wallet's (every member sees it and sets aside for it).
 /// </summary>
-public sealed class Reserve
+public sealed class Reserve : IVersioned
 {
     public const int MaxNameLength = 80;
     public const int MaxIntervalMonths = 120;
@@ -64,4 +64,7 @@ public sealed class Reserve
     public DateOnly? RemindedForDate { get; set; }
 
     public DateTime CreatedAtUtc { get; set; }
+
+    /// <inheritdoc />
+    public int Version { get; set; }
 }

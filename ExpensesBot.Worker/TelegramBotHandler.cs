@@ -549,7 +549,7 @@ public sealed class TelegramBotHandler(
             if (telegramUserId is not null && BotAccounts.TryParseSettle(data, out var splitWallet, out var settleTo, out var settleMinor, out var settleCurrency))
             {
                 await SettleFromBotAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, firstName, languageCode,
-                    splitWallet, settleTo, settleMinor, settleCurrency, ct);
+                    splitWallet, settleTo, settleMinor, settleCurrency, callbackId, ct);
                 return true;
             }
 
@@ -562,7 +562,7 @@ public sealed class TelegramBotHandler(
 
             if (telegramUserId is not null && BotAccounts.TryParseSetAside(data, out var reserveId))
             {
-                await SetAsideFromBotAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, firstName, languageCode, reserveId, ct);
+                await SetAsideFromBotAsync(botToken, t, chatId.Value, messageId, telegramUserId.Value, firstName, languageCode, reserveId, callbackId, ct);
                 return true;
             }
 
@@ -604,7 +604,8 @@ public sealed class TelegramBotHandler(
             var spokenEntry = asked?.StartsWith(VoicePrefix, StringComparison.Ordinal) == true;
             var receiptEntry = asked?.StartsWith(Receipts.LinePrefix, StringComparison.Ordinal) == true;
             var recorded = await RecordTransactionAsync(t, user, request, question?.Note, question?.Wallet ?? WalletChoice.Default, ct, bank,
-                spokenEntry ? TransactionSource.Voice : receiptEntry ? TransactionSource.Receipt : null);
+                spokenEntry ? TransactionSource.Voice : receiptEntry ? TransactionSource.Receipt : null,
+                QuestionKey(chatId.Value, messageId, callbackId));
 
             if (recorded is not { } entry)
             {
@@ -949,7 +950,7 @@ public sealed class TelegramBotHandler(
 
     private async Task<RecordedEntry?> RecordTransactionAsync(
         BotText t, User user, RecordCallback request, string? note, WalletChoice wallet, CancellationToken ct, BankMessage? bank = null,
-        TransactionSource? source = null)
+        TransactionSource? source = null, string? questionKey = null)
     {
         var amountMinor = decimal.ToInt64(decimal.Round(request.Amount * 100m, 0, MidpointRounding.AwayFromZero));
         if (amountMinor <= 0)
@@ -957,6 +958,9 @@ public sealed class TelegramBotHandler(
 
         await using var scope = serviceProvider.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
+
+        if (questionKey is not null && await FindRecordedAsync(db, user.Id, questionKey, ct) is { } earlier)
+            return earlier;
 
         // A bank's message goes to the account of its card, and into that account's book.
         var bankAccount = bank is null ? null : await Capture.AccountForCardAsync(db, user.Id, bank.CardSuffix, ct);
@@ -992,6 +996,7 @@ public sealed class TelegramBotHandler(
             CreatedAtUtc = now,
             Source = source ?? (bank is null ? TransactionSource.Bot : TransactionSource.BankMessage),
             WalletId = walletId,
+            IdempotencyKey = questionKey,
             // The card's account, or the default one if it's still active and the user can still use it (e.g. a wallet they left).
             AccountId = bankAccount?.Id ??
                         (user.DefaultAccountId is { } accountId &&
@@ -1012,13 +1017,59 @@ public sealed class TelegramBotHandler(
 
         // The other members hear about it in the same commit, as with entries from the app.
         await WalletNotifications.QueueTransactionAsync(db, transaction, category?.Name, now, ct);
-        await db.SaveChangesAsync(ct);
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException) when (questionKey is not null)
+        {
+            // Another Worker handled the same question first (the unique index): answer with its entry.
+            db.ChangeTracker.Clear();
+            if (await FindRecordedAsync(db, user.Id, questionKey, ct) is { } recorded)
+                return recorded;
+
+            throw;
+        }
 
         Telemetry.TransactionsCreated.Add(1,
             new KeyValuePair<string, object?>("source", "bot"),
             new KeyValuePair<string, object?>("type", transaction.Type.ToString()));
 
         return new RecordedEntry(transaction, category);
+    }
+
+    /// <summary>
+    /// One question, one entry. Telegram repeats an update the Worker didn't get to confirm (a deploy
+    /// restarts it), and people tap twice; the buttons disappear only after the entry is saved.
+    /// </summary>
+    private static string QuestionKey(long chatId, long? messageId, string callbackId) =>
+        messageId is { } id
+            ? string.Create(CultureInfo.InvariantCulture, $"tg:{chatId}:{id}")
+            : $"tg:cb:{callbackId}";
+
+    private static async Task<RecordedEntry?> FindRecordedAsync(ExpensesDbContext db, long userId, string questionKey, CancellationToken ct)
+    {
+        var entry = await db.Transactions.AsNoTracking()
+            .Include(x => x.Category)
+            .FirstOrDefaultAsync(x => x.UserId == userId && x.IdempotencyKey == questionKey, ct);
+
+        return entry is null
+            ? null
+            : new RecordedEntry(entry, entry.Category is { } c ? new CategoryOption(c.Id, c.Name, c.Icon) : null);
+    }
+
+    /// <summary>
+    /// For buttons that move money and stay on screen: false when this very press was handled before.
+    /// The mark is saved by the caller together with the change.
+    /// </summary>
+    private async Task<bool> TryMarkCallbackAsync(ExpensesDbContext db, string callbackId, CancellationToken ct)
+    {
+        if (await db.ProcessedCallbacks.AnyAsync(x => x.Id == callbackId, ct))
+            return false;
+
+        db.ProcessedCallbacks.Add(new ProcessedCallback { Id = callbackId, CreatedAtUtc = clock.GetUtcNow().UtcDateTime });
+        return true;
     }
 
     /// <summary>Someone who hasn't recorded anything yet gets the first steps rather than every command.</summary>
@@ -1487,7 +1538,7 @@ public sealed class TelegramBotHandler(
     /// <summary>"✅ I paid them back" under /split: the settlement is recorded, the other side told, the count redrawn.</summary>
     private async Task SettleFromBotAsync(
         string botToken, BotText t, long chatId, long? messageId, long telegramUserId, string? firstName, string? languageCode,
-        long walletId, long toUserId, long amountMinor, string currency, CancellationToken ct)
+        long walletId, long toUserId, long amountMinor, string currency, string callbackId, CancellationToken ct)
     {
         var user = await GetOrCreateUserAsync(telegramUserId, firstName, languageCode, ct);
 
@@ -1496,7 +1547,8 @@ public sealed class TelegramBotHandler(
             var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
             var members = await db.WalletMembers.Where(m => m.WalletId == walletId && m.Wallet.SplitEnabled)
                 .Select(m => m.UserId).ToListAsync(ct);
-            if (members.Contains(user.Id) && members.Contains(toUserId) && toUserId != user.Id)
+            if (members.Contains(user.Id) && members.Contains(toUserId) && toUserId != user.Id &&
+                await TryMarkCallbackAsync(db, callbackId, ct))
             {
                 var now = clock.GetUtcNow().UtcDateTime;
                 var settlement = new WalletSettlement
@@ -1555,28 +1607,36 @@ public sealed class TelegramBotHandler(
     /// <summary>"Set aside 2 500" under /reserves: this month's share counts as set aside.</summary>
     private async Task SetAsideFromBotAsync(
         string botToken, BotText t, long chatId, long? messageId, long telegramUserId, string? firstName, string? languageCode,
-        long reserveId, CancellationToken ct)
+        long reserveId, string callbackId, CancellationToken ct)
     {
         var user = await GetOrCreateUserAsync(telegramUserId, firstName, languageCode, ct);
 
         await using (var scope = serviceProvider.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
-            var reserve = await db.Reserves.FirstOrDefaultAsync(r => r.Id == reserveId &&
-                ((r.WalletId == null && r.UserId == user.Id) ||
-                 (r.WalletId != null && db.WalletMembers.Any(m => m.WalletId == r.WalletId && m.UserId == user.Id))), ct);
-            if (reserve is null)
+            var found = await ConcurrentWrites.RetryAsync(db, async () =>
+            {
+                var reserve = await db.Reserves.FirstOrDefaultAsync(r => r.Id == reserveId &&
+                    ((r.WalletId == null && r.UserId == user.Id) ||
+                     (r.WalletId != null && db.WalletMembers.Any(m => m.WalletId == r.WalletId && m.UserId == user.Id))), ct);
+                if (reserve is null)
+                    return false;
+
+                var plan = ReservePlan.For(reserve.AmountMinor, reserve.SavedMinor, reserve.IntervalMonths, reserve.NextDueDate,
+                    DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
+                if (plan.MonthlyNow > 0 && await TryMarkCallbackAsync(db, callbackId, ct))
+                {
+                    reserve.SavedMinor += plan.MonthlyNow;
+                    await db.SaveChangesAsync(ct);
+                }
+
+                return true;
+            });
+
+            if (!found)
             {
                 await SendMessageAsync(botToken, chatId, t.AlreadyDeleted, null, ct);
                 return;
-            }
-
-            var plan = ReservePlan.For(reserve.AmountMinor, reserve.SavedMinor, reserve.IntervalMonths, reserve.NextDueDate,
-                DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
-            if (plan.MonthlyNow > 0)
-            {
-                reserve.SavedMinor += plan.MonthlyNow;
-                await db.SaveChangesAsync(ct);
             }
         }
 

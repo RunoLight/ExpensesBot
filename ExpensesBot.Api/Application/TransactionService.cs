@@ -337,6 +337,8 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
 
     public async Task<Result> DeleteAsync(long userId, long id, CancellationToken ct)
     {
+        // In one transaction, so of two deletions at once only one gives the payment back.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (!await WalletBooks.EditableTransactions(db, userId).AnyAsync(x => x.Id == id, ct))
             return Error.NotFound();
 
@@ -348,6 +350,7 @@ public sealed class TransactionService(ExpensesDbContext db, TimeProvider clock)
             .Where(x => x.Id == id)
             .ExecuteDeleteAsync(ct);
 
+        await transaction.CommitAsync(ct);
         return deleted == 0 ? Error.NotFound() : Result.Success();
     }
 

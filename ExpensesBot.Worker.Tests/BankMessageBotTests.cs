@@ -88,6 +88,60 @@ public sealed class BankMessageBotTests : IDisposable
         entry.OccurredAtUtc.Date.Should().Be(new DateTime(2026, 11, 28));
     }
 
+    private static JObject Press(int updateId, string callbackId, string data, int messageId = 11) => JObject.FromObject(new
+    {
+        update_id = updateId,
+        callback_query = new
+        {
+            id = callbackId,
+            data,
+            from = new { id = TelegramUserId, first_name = "Vasya", language_code = "ru" },
+            message = new { message_id = messageId, chat = new { id = TelegramUserId } }
+        }
+    });
+
+    [Fact]
+    public async Task AnUpdateDeliveredAgain_OrASecondTap_RecordsOnce_AndAnswersTheSame()
+    {
+        var press = new RecordCallback(TransactionType.Expense, 1500, "AMD").Build();
+
+        await _bot.ProcessUpdateAsync(Token, Press(2, "cb-1", press), default);
+        await _bot.ProcessUpdateAsync(Token, Press(2, "cb-1", press), default);
+        await _bot.ProcessUpdateAsync(Token, Press(3, "cb-2", press), default);
+
+        await using var db = Db();
+        (await db.Transactions.SingleAsync()).AmountMinor.Should().Be(150_000);
+        _telegram.Calls.Where(c => c.Method == "editMessageText").Select(c => c.Body["text"]!.Value<string>())
+            .Distinct().Should().ContainSingle();
+
+        await _bot.ProcessUpdateAsync(Token, Press(4, "cb-3", press, messageId: 12), default);
+        (await db.Transactions.CountAsync()).Should().Be(2, "another question is another entry");
+    }
+
+    [Fact]
+    public async Task SettingAside_CountsAPressOnce_ButTwoPressesTwice()
+    {
+        await using var db = Db();
+        var user = UserFactory.Create(TelegramUserId, "Vasya", "ru");
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+        var due = DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(10);
+        var reserve = new Reserve { UserId = user.Id, Name = "ОСАГО", Currency = "AMD", AmountMinor = 1_000_000, NextDueDate = due, CreatedAtUtc = DateTime.UtcNow };
+        db.Reserves.Add(reserve);
+        await db.SaveChangesAsync();
+        Task<long> Saved() => db.Reserves.AsNoTracking().Select(r => r.SavedMinor).SingleAsync();
+
+        await _bot.ProcessUpdateAsync(Token, Press(2, "cb-1", BotAccounts.SetAside(reserve.Id)), default);
+        var once = await Saved();
+        await _bot.ProcessUpdateAsync(Token, Press(2, "cb-1", BotAccounts.SetAside(reserve.Id)), default);
+
+        once.Should().BePositive();
+        (await Saved()).Should().Be(once);
+
+        await _bot.ProcessUpdateAsync(Token, Press(3, "cb-2", BotAccounts.SetAside(reserve.Id)), default);
+        (await Saved()).Should().BeGreaterThan(once);
+    }
+
     [Fact]
     public async Task TheAndroidApp_SignsInThroughTheBot_WithTheCheckCodeShown()
     {

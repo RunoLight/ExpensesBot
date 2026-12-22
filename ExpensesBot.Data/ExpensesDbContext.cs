@@ -33,6 +33,35 @@ public sealed class ExpensesDbContext(
     public DbSet<NetWorthSnapshot> NetWorthSnapshots => Set<NetWorthSnapshot>();
     public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
     public DbSet<DeviceLogin> DeviceLogins => Set<DeviceLogin>();
+    public DbSet<ProcessedCallback> ProcessedCallbacks => Set<ProcessedCallback>();
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        RaiseVersions();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        RaiseVersions();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    /// <summary>
+    /// UPDATE … SET "Version" = 8 WHERE "Id" = 1 AND "Version" = 7: no row matches when someone else
+    /// wrote first, and EF Core throws <see cref="DbUpdateConcurrencyException"/>.
+    /// </summary>
+    private void RaiseVersions()
+    {
+        foreach (var entry in ChangeTracker.Entries<IVersioned>())
+        {
+            if (entry.State != EntityState.Modified)
+                continue;
+
+            var version = entry.Property(x => x.Version);
+            version.CurrentValue = version.OriginalValue + 1;
+        }
+    }
 
     /// <summary>
     /// Lower-cases text in SQL for any script (SQLite's own lower() only folds ASCII);
@@ -74,6 +103,15 @@ public sealed class ExpensesDbContext(
                 "lower", args, nullable: true, argumentsPropagateNullability: [true], typeof(string), null));
         else
             fold.HasName(TextFoldingInterceptor.FunctionName);
+
+        foreach (var type in modelBuilder.Model.GetEntityTypes().Where(t => typeof(IVersioned).IsAssignableFrom(t.ClrType)).ToList())
+            modelBuilder.Entity(type.ClrType).Property(nameof(IVersioned.Version)).IsConcurrencyToken();
+
+        modelBuilder.Entity<ProcessedCallback>(callback =>
+        {
+            callback.Property(x => x.Id).HasMaxLength(ProcessedCallback.MaxIdLength);
+            callback.HasIndex(x => x.CreatedAtUtc);
+        });
 
         // A wallet's categories go with the wallet; its transactions are moved to
         // their authors' own categories first (WalletBooks.MoveToPersonalAsync).
@@ -156,6 +194,11 @@ public sealed class ExpensesDbContext(
         // An entry outlives the rule that recorded it.
         modelBuilder.Entity<Transaction>()
             .HasOne<RecurringTransaction>().WithMany().HasForeignKey(x => x.RecurringTransactionId).OnDelete(DeleteBehavior.SetNull);
+
+        // One entry per payment of a rule. NULLs are distinct, so ordinary entries aren't constrained.
+        modelBuilder.Entity<Transaction>()
+            .HasIndex(x => new { x.RecurringTransactionId, x.DueDate })
+            .IsUnique();
 
         modelBuilder.Entity<ApiToken>(token =>
         {
