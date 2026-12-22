@@ -15,7 +15,7 @@
             <div class="form-row">
                 <div class="form-group">
                     <label for="rec-amount">@T.Amount</label>
-                    <InputNumber id="rec-amount" class="form-control" @bind-Value="form.Amount" />
+                    <AmountInput id="rec-amount" class="form-control" @bind-Value="form.Amount" />
                 </div>
                 <div class="form-group">
                     <label for="rec-currency">@T.Currency</label>
@@ -35,14 +35,7 @@
                 {
                     <div class="form-group">
                         <label for="rec-account">@T.AccountLabel</label>
-                        <select id="rec-account" class="form-control" value="@(form.AccountId?.ToString() ?? "")"
-                                @onchange="e => form.AccountId = long.TryParse(e.Value?.ToString(), out var id) ? id : null">
-                            <option value="">@T.NoAccount</option>
-                            @foreach (var account in Accounts)
-                            {
-                                <option value="@account.Id">@account.Icon @account.Name (@account.Currency)</option>
-                            }
-                        </select>
+                        <Picker Id="rec-account" Title="@T.AccountLabel" Value="@PickerOption.Of(form.AccountId)" ValueChanged="v => form.AccountId = PickerOption.IdFrom(v)" Options="@([new PickerOption("", T.NoAccount), .. PickerOption.ForAccounts(Accounts)])" />
                     </div>
                 }
             </div>
@@ -50,12 +43,7 @@
             <div class="form-row">
                 <div class="form-group">
                     <label for="rec-pattern">@T.Frequency</label>
-                    <InputSelect id="rec-pattern" class="form-control" @bind-Value="form.Pattern">
-                        @foreach (var value in Patterns)
-                        {
-                            <option value="@value">@T.PatternLabel(value)</option>
-                        }
-                    </InputSelect>
+                    <Picker Id="rec-pattern" Title="@T.Frequency" @bind-Value="form.Pattern" Options="@(Patterns.Select(p => new PickerOption(p, T.PatternLabel(p))).ToList())" />
                 </div>
                 @if (form.Pattern is "Monthly" or "Weekly" or "Yearly")
                 {

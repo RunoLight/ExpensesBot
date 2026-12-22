@@ -1,0 +1,63 @@
+@* A choice from a list: a field that opens a sheet with the options, drawn like the rest of the app.
+   A native <select> opens the system's own plain list, which looks out of place inside Telegram. *@
+<button type="button"
+        id="@Id"
+        class="form-control picker @CssClass"
+        title="@Title"
+        aria-haspopup="dialog"
+        disabled="@Disabled"
+        @onclick="() => open = true">
+    <span class="picker__label @(Current is null ? "picker__label--placeholder" : null)">@(Current?.Label ?? Placeholder)</span>
+    <Icon Name="chevron" Size="18" Class="picker__chevron" />
+</button>
+
+@if (open)
+{
+    <Modal Title="@(Title ?? Placeholder ?? "")" OnClose="() => open = false">
+        <div class="action-list picker__options" role="listbox" aria-label="@Title">
+            @foreach (var option in Options)
+            {
+                var selected = option.Value == (Value ?? "");
+                <button type="button"
+                        role="option"
+                        aria-selected="@(selected ? "true" : "false")"
+                        class="action-list__item picker__option @(selected ? "picker__option--selected" : null)"
+                        data-value="@option.Value"
+                        @onclick="() => ChooseAsync(option.Value)">
+                    <span>@option.Label</span>
+                    @if (selected)
+                    {
+                        <Icon Name="check" Size="18" />
+                    }
+                </button>
+            }
+        </div>
+    </Modal>
+}
+
+@code {
+    /// <summary>The chosen option's value; "" stands for "none" as in a select.</summary>
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<PickerOption> Options { get; set; } = [];
+
+    /// <summary>What is being chosen: the sheet's title, and the field's tooltip.</summary>
+    [Parameter] public string? Title { get; set; }
+
+    /// <summary>Shown when the value matches no option.</summary>
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public string? Id { get; set; }
+    [Parameter] public string? CssClass { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private bool open;
+
+    private PickerOption? Current => Options.FirstOrDefault(o => o.Value == (Value ?? ""));
+
+    private async Task ChooseAsync(string value)
+    {
+        open = false;
+        if (value != (Value ?? ""))
+            await ValueChanged.InvokeAsync(value);
+    }
+}

@@ -5,7 +5,7 @@
         <div class="form-row">
             <div class="form-group">
                 <label for="amount">@T.Amount</label>
-                <InputNumber id="amount" class="form-control" @bind-Value="Form.Amount" />
+                <AmountInput id="amount" class="form-control" @bind-Value="Form.Amount" />
             </div>
             <div class="form-group">
                 <label for="currency">@T.Currency</label>
@@ -27,31 +27,13 @@
         @if (Wallets.Count > 0)
         {
             <label for="wallet">@T.RecordInto</label>
-            <select id="wallet"
-                    class="form-control"
-                    value="@(Form.WalletId?.ToString() ?? "")"
-                    @onchange="e => MoveTo(long.TryParse(e.Value?.ToString(), out var id) ? id : null)">
-                <option value="">@T.PersonalTransaction</option>
-                @foreach (var wallet in Wallets)
-                {
-                    <option value="@wallet.Id">👥 @wallet.Name</option>
-                }
-            </select>
+            <Picker Id="wallet" Title="@T.RecordInto" Value="@PickerOption.Of(Form.WalletId)" ValueChanged="v => MoveTo(PickerOption.IdFrom(v))" Options="@([new PickerOption("", T.PersonalTransaction), .. Wallets.Select(w => new PickerOption(PickerOption.Of(w.Id), $"👥 {w.Name}"))])" />
         }
 
         @if (Accounts.Count > 0)
         {
             <label for="account">@T.AccountLabel</label>
-            <select id="account"
-                    class="form-control"
-                    value="@(Form.AccountId?.ToString() ?? "")"
-                    @onchange="e => Form.AccountId = long.TryParse(e.Value?.ToString(), out var id) ? id : null">
-                <option value="">@T.NoAccount</option>
-                @foreach (var account in Accounts)
-                {
-                    <option value="@account.Id">@account.Icon @account.Name (@account.Currency)</option>
-                }
-            </select>
+            <Picker Id="account" Title="@T.AccountLabel" Value="@PickerOption.Of(Form.AccountId)" ValueChanged="v => Form.AccountId = PickerOption.IdFrom(v)" Options="@([new PickerOption("", T.NoAccount), .. PickerOption.ForAccounts(Accounts)])" />
         }
 
         <label for="note">@T.Note</label>

@@ -48,7 +48,7 @@
             <div class="form-row">
                 <div class="form-group">
                     <label for="goal-target">@T.TargetAmount</label>
-                    <InputNumber id="goal-target" class="form-control" @bind-Value="form.TargetAmount" />
+                    <AmountInput id="goal-target" class="form-control" @bind-Value="form.TargetAmount" />
                 </div>
                 @if (editingId is null)
                 {

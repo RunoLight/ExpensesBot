@@ -1,10 +1,4 @@
-<select id="@Id" class="@CssClass" value="@(Value?.ToString() ?? "")" @onchange="OnChangedAsync">
-    <option value="">@(EmptyLabel ?? T.NoCategory)</option>
-    @foreach (var category in Options)
-    {
-        <option value="@category.Id">@(category.Icon ?? "📁") @category.Name</option>
-    }
-</select>
+<Picker Id="@Id" CssClass="@CssClass" Title="@(Title ?? T.Category)" Value="@PickerOption.Of(Value)" ValueChanged="OnChangedAsync" Options="Options" />
 
 @code {
     [CascadingParameter] public UiText T { get; set; } = UiText.En;
@@ -13,14 +7,20 @@
     [Parameter] public List<CategoryDto> Categories { get; set; } = [];
     [Parameter] public string? EmptyLabel { get; set; }
     [Parameter] public string? Id { get; set; }
-    [Parameter] public string CssClass { get; set; } = "form-control";
+    [Parameter] public string? CssClass { get; set; }
+
+    /// <summary>What the sheet asks for; "Category" by default.</summary>
+    [Parameter] public string? Title { get; set; }
 
     /// <summary>Filter lists show every category; forms hide archived ones (except the current value).</summary>
     [Parameter] public bool IncludeArchived { get; set; }
 
-    private IEnumerable<CategoryDto> Options =>
-        IncludeArchived ? Categories : Categories.Selectable(Value);
+    private List<PickerOption> Options =>
+    [
+        new("", EmptyLabel ?? T.NoCategory),
+        .. (IncludeArchived ? Categories : Categories.Selectable(Value))
+            .Select(c => new PickerOption(PickerOption.Of(c.Id), $"{c.Icon ?? "📁"} {c.Name}"))
+    ];
 
-    private Task OnChangedAsync(ChangeEventArgs e) =>
-        ValueChanged.InvokeAsync(long.TryParse(e.Value?.ToString(), out var id) ? id : null);
+    private Task OnChangedAsync(string value) => ValueChanged.InvokeAsync(PickerOption.IdFrom(value));
 }

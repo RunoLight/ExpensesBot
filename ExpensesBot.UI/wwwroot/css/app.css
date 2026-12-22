@@ -550,6 +550,50 @@ label,
     gap: 12px;
 }
 
+/* Picker: a styled replacement for <select> that opens its options in a sheet. */
+.picker {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 46px;
+    color: var(--color-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.picker:disabled {
+    opacity: .6;
+    cursor: default;
+}
+
+.picker__label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.picker__label--placeholder {
+    color: var(--color-text-soft);
+}
+
+.picker__chevron {
+    flex: none;
+    color: var(--color-text-soft);
+}
+
+.picker__option {
+    justify-content: space-between;
+}
+
+.picker__option--selected {
+    color: var(--color-primary-text);
+    font-weight: 600;
+}
+
 .form-group {
     flex: 1;
     min-width: 0;
@@ -788,14 +832,17 @@ label,
 }
 
 .summary-card__month-step {
+    /* An icon, not a text glyph: glyphs sit on the text baseline and never look centred. */
+    display: grid;
+    place-items: center;
+    flex: none;
     width: 2.25rem;
     height: 2.25rem;
+    padding: 0;
     border: 1px solid var(--color-toggle-border);
     border-radius: 50%;
     background: transparent;
     color: #fff;
-    font-size: 1.25rem;
-    line-height: 1;
     cursor: pointer;
     transition: background var(--transition-fast);
 }
@@ -2064,7 +2111,7 @@ label,
 
 .capital__schedule th,
 .capital__schedule td {
-    padding: .25rem .375rem;
+    padding: .25rem .3rem;
     text-align: right;
     border-bottom: 1px solid var(--color-border);
 }
@@ -2157,6 +2204,42 @@ label,
     padding: .5rem;
     border-radius: var(--radius-md);
     background: color-mix(in srgb, var(--color-income) 10%, transparent);
+}
+
+.tokens__create {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    margin: .75rem 0;
+}
+
+.tokens__form {
+    display: grid;
+    gap: .5rem;
+    margin: .75rem 0;
+}
+
+.tokens__token {
+    display: flex;
+    gap: 8px;
+}
+
+.tokens__token .form-control {
+    flex: 1;
+    min-width: 0;
+}
+
+.tokens__copy {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 46px;
+    padding: 0;
+}
+
+.tokens__done {
+    margin-top: .5rem;
 }
 
 .tokens__config {

@@ -180,7 +180,7 @@ public class TransactionListTests : BunitContext
         HistoryFilter? requested = null;
         var cut = RenderList(p => p.Add(x => x.OnFilterChanged, (HistoryFilter f) => requested = f));
 
-        cut.FindAll(".filter-bar select")[0].Change("5");
+        cut.Pick(0, ".filter-bar .picker", "5");
 
         requested.Should().Be(new HistoryFilter(CategoryId: 5));
     }
@@ -243,7 +243,7 @@ public class TransactionListTests : BunitContext
         HistoryFilter? requested = null;
         var cut = RenderList(p => p.Add(x => x.OnFilterChanged, (HistoryFilter f) => requested = f));
 
-        cut.FindAll(".filter-bar select")[1].Change("amount-asc");
+        cut.Pick(1, ".filter-bar .picker", "amount-asc");
 
         requested!.Sort.Should().Be("amount-asc");
     }
@@ -380,9 +380,10 @@ public class CurrencySelectTests : BunitContext
             .Add(x => x.Value, "AMD")
             .Add(x => x.ValueChanged, (string value) => selected = value));
 
-        cut.FindAll("option").Select(o => o.TextContent).Should().Equal(Money.Currencies);
+        cut.PickerLabels(".picker").Should().Equal(Money.Currencies);
+        cut.Find("button.picker__option--selected").GetAttribute("data-value").Should().Be("AMD");
 
-        cut.Find("select").Change("USD");
+        cut.Find("button.picker__option[data-value='USD']").Click();
 
         selected.Should().Be("USD");
     }
@@ -397,10 +398,11 @@ public class CategorySelectTests : BunitContext
     public void HidesArchivedCategories_UnlessSelected()
     {
         var cut = Render<CategorySelect>(p => p.Add(x => x.Categories, Categories));
-        cut.FindAll("option").Should().HaveCount(2); // empty option + Food
+        cut.PickerLabels(".picker").Should().HaveCount(2); // empty option + Food
 
         cut = Render<CategorySelect>(p => p.Add(x => x.Categories, Categories).Add(x => x.Value, 2L));
-        cut.FindAll("option").Should().HaveCount(3);
+        cut.Find(".picker__label").TextContent.Should().Contain("Old");
+        cut.PickerLabels(".picker").Should().HaveCount(3);
     }
 
     [Fact]
@@ -412,9 +414,10 @@ public class CategorySelectTests : BunitContext
             .Add(x => x.Value, 1L)
             .Add(x => x.ValueChanged, (long? id) => selected = id));
 
-        cut.Find("select").Change("");
+        cut.Pick(".picker", "");
 
         selected.Should().BeNull();
+        cut.FindAll(".picker__options").Should().BeEmpty("choosing closes the sheet");
     }
 }
 
@@ -509,7 +512,7 @@ public class RecurringTransactionsTests : BunitContext
         cut.Find("button[title='Edit']").Click();
         cut.Find("input#rec-amount").GetAttribute("value").Should().Be("1500");
 
-        cut.Find("select#rec-pattern").Change("Weekly");
+        cut.Pick("#rec-pattern", "Weekly");
         cut.Find("form").Submit();
 
         saved!.Value.Id.Should().Be(9);
@@ -581,8 +584,8 @@ public class ProfileTests : BunitContext
             .Add(x => x.OnExport, () => exported = true)
             .Add(x => x.OnDeleteAccount, () => deleteRequested = true));
 
-        cut.Find("select#profile-display-currency").Change("USD");
-        cut.Find("select#profile-entry-currency").Change("RUB");
+        cut.Pick("#profile-display-currency", "USD");
+        cut.Pick("#profile-entry-currency", "RUB");
         cut.Find("button:contains('Export CSV')").Click();
         cut.Find("button:contains('Delete account')").Click();
 
@@ -683,15 +686,15 @@ public class AccountsTests : BunitContext
             }));
 
         cut.Find("button[title='Transfer between accounts']").Click();
-        cut.Find("select#transfer-from").Change("2");
-        cut.Find("select#transfer-to").Change("1");
+        cut.Pick("#transfer-from", "2");
+        cut.Pick("#transfer-to", "1");
         cut.Find("#transfer-amount").Change("100");
         cut.Find("#transfer-received").Change("38500");
         cut.Find("form").Submit();
 
         sent.Should().NotBeNull();
         (sent!.FromAccountId, sent.ToAccountId, sent.Amount, sent.ReceivedAmount).Should().Be((2L, 1L, 100d, 38500d));
-        cut.FindAll("select#transfer-from").Should().BeEmpty("the form closes after a successful transfer");
+        cut.FindAll("#transfer-from").Should().BeEmpty("the form closes after a successful transfer");
     }
 
     [Fact]
@@ -1193,13 +1196,46 @@ public class AccessTokensTests : BunitContext
             }));
 
         cut.Markup.Should().Contain("Laptop").And.Contain("not used yet");
-        cut.Find("button[title='New access token']").Click();
-        cut.Find("#token-name").Change("Claude Desktop");
+        cut.Find("button.tokens__create").Click();
+        cut.Find("#token-name").Input("Claude Desktop");
         cut.Find("form").Submit();
 
         requested.Should().Be("Claude Desktop");
         cut.Find("#mcp-token").GetAttribute("value").Should().Be("eb_xyz9876secret");
         cut.Find(".tokens__config").TextContent.Should().Contain("https://api.example.org/mcp").And.Contain("Bearer eb_xyz9876secret");
+
+        cut.Find("button.tokens__done").Click();
+        cut.FindAll("#mcp-token").Should().BeEmpty();
+        cut.FindAll("button.tokens__create").Should().ContainSingle();
+    }
+
+    [Fact]
+    public void RevokingTheTokenOnScreen_HidesIt()
+    {
+        JSInterop.Setup<bool>("telegramApp.confirm", _ => true).SetResult(true);
+        var items = new List<ApiTokenDto> { new(1, "Laptop", "eb_abc1234", DateTime.UtcNow, null) };
+        long? revoked = null;
+        var cut = Render<AccessTokens>(p => p
+            .Add(x => x.McpUrl, "https://api.example.org/mcp")
+            .Add(x => x.Items, items)
+            .Add(x => x.OnCreate, name =>
+            {
+                var info = new ApiTokenDto(2, name, "eb_xyz9876", DateTime.UtcNow, null);
+                items.Add(info);
+                return Task.FromResult<CreatedApiTokenDto?>(new(info, "eb_xyz9876secret"));
+            })
+            .Add(x => x.OnRevoke, (long id) => { revoked = id; items.RemoveAll(t => t.Id == id); }));
+
+        cut.Find("button.tokens__create").Click();
+        cut.Find("#token-name").Input("Claude Desktop");
+        cut.Find("form").Submit();
+        cut.FindAll("#mcp-token").Should().ContainSingle();
+
+        cut.FindAll(".wallet-member button[title='Revoke']")[1].Click();
+
+        revoked.Should().Be(2);
+        cut.FindAll("#mcp-token").Should().BeEmpty("a revoked token no longer works and must not be offered for copying");
+        cut.FindAll(".tokens__fresh").Should().BeEmpty();
     }
 }
 

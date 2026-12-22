@@ -1,6 +1,6 @@
 @* Access for programs: personal tokens an MCP client (Claude, an IDE) or a script signs in with. *@
 <section class="panel">
-    <PanelHeader Title="@T.McpAccess" AddTitle="@T.NewToken" FormOpen="showForm" OnToggleForm="() => { showForm = !showForm; created = null; }" />
+    <PanelHeader Title="@T.McpAccess" />
 
     <p class="muted profile-section__hint">@T.McpIntro</p>
     <label for="mcp-url">@T.McpServerUrl</label>
@@ -10,23 +10,30 @@
     {
         <div class="tokens__fresh">
             <label for="mcp-token">@T.TokenShownOnce</label>
-            <div class="form-row">
+            <div class="tokens__token">
                 <input id="mcp-token" class="form-control" readonly value="@fresh.Token" />
-                <button type="button" class="btn btn--secondary btn--small" @onclick="() => CopyAsync(fresh.Token)">📋</button>
+                <button type="button" class="btn btn--secondary tokens__copy" title="@T.Copy" aria-label="@T.Copy" @onclick="() => CopyAsync(fresh.Token)"><Icon Name="@(copied ? "check" : "copy")" Size="18" /></button>
             </div>
             <pre class="tokens__config">@Config(fresh.Token)</pre>
+            <button type="button" class="btn btn--secondary tokens__done" @onclick="CloseCreated">@T.Done</button>
         </div>
     }
-
-    @if (showForm && created is null)
+    else if (showForm)
     {
-        <EditForm Model="this" OnValidSubmit="CreateAsync">
+        <EditForm Model="this" OnValidSubmit="CreateAsync" class="tokens__form">
             <label for="token-name">@T.TokenName</label>
-            <div class="form-row">
-                <input id="token-name" class="form-control" placeholder="Claude Desktop" @bind="name" />
-                <button class="btn btn--primary" type="submit" disabled="@(Saving || string.IsNullOrWhiteSpace(name))">@T.Create</button>
+            <input id="token-name" class="form-control" placeholder="Claude Desktop" @bind="name" @bind:event="oninput" />
+            <div class="form-row tokens__actions">
+                <button class="btn btn--primary" type="submit" disabled="@(Saving || string.IsNullOrWhiteSpace(name))">@T.CreateToken</button>
+                <button type="button" class="btn btn--secondary" @onclick="() => showForm = false">@T.Cancel</button>
             </div>
         </EditForm>
+    }
+    else
+    {
+        <button type="button" class="write-action btn btn--secondary tokens__create" @onclick="() => showForm = true">
+            <Icon Name="plus" Size="18" /> @T.CreateToken
+        </button>
     }
 
     <details class="tokens__sms">
@@ -85,6 +92,20 @@ Content-Type: application/json
     private bool showForm;
     private string name = "";
     private CreatedApiTokenDto? created;
+    private bool copied;
+
+    /// <summary>A token revoked while it is still on screen must not stay there to be copied.</summary>
+    protected override void OnParametersSet()
+    {
+        if (created is { } fresh && Items.All(t => t.Id != fresh.Info.Id))
+            created = null;
+    }
+
+    private void CloseCreated()
+    {
+        created = null;
+        showForm = false;
+    }
 
     /// <summary>A ready config block for MCP clients that take a URL and headers.</summary>
     private string Config(string token) =>
@@ -102,6 +123,7 @@ Content-Type: application/json
 
     private async Task CreateAsync()
     {
+        copied = false;
         created = await OnCreate(name.Trim());
         if (created is not null)
             name = "";
@@ -112,6 +134,7 @@ Content-Type: application/json
         try
         {
             await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
+            copied = true;
         }
         catch (JSException)
         {
@@ -121,7 +144,10 @@ Content-Type: application/json
 
     private async Task ConfirmRevokeAsync(ApiTokenDto token)
     {
-        if (await JS.ConfirmAsync(T.ConfirmRevokeToken(token.Name)))
-            await OnRevoke.InvokeAsync(token.Id);
+        if (!await JS.ConfirmAsync(T.ConfirmRevokeToken(token.Name)))
+            return;
+        if (created?.Info.Id == token.Id)
+            created = null;
+        await OnRevoke.InvokeAsync(token.Id);
     }
 }

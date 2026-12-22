@@ -2,13 +2,8 @@
 @if (Accounts.Count > 0)
 {
     <label for="@Id">@Label</label>
-    <select id="@Id" class="form-control" value="@(Value?.ToString() ?? "")" @onchange="OnChangedAsync">
-        <option value="">@T.NoAccount</option>
-        @foreach (var account in Accounts)
-        {
-            <option value="@account.Id">@account.Icon @account.Name (@account.Currency)</option>
-        }
-    </select>
+    <Picker Id="@Id" Title="@Label" Value="@PickerOption.Of(Value)" ValueChanged="OnChangedAsync"
+            Options="@([new PickerOption("", T.NoAccount), .. PickerOption.ForAccounts(Accounts)])" />
 }
 
 @code {
@@ -20,6 +15,5 @@
     [Parameter] public long? Value { get; set; }
     [Parameter] public EventCallback<long?> ValueChanged { get; set; }
 
-    private Task OnChangedAsync(ChangeEventArgs e) =>
-        ValueChanged.InvokeAsync(long.TryParse(e.Value?.ToString(), out var id) ? id : null);
+    private Task OnChangedAsync(string value) => ValueChanged.InvokeAsync(PickerOption.IdFrom(value));
 }

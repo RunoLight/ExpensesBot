@@ -11,12 +11,7 @@
                     EmptyLabel="@T.AllCategories"
                     Value="CategoryId"
                     ValueChanged="OnCategoryChanged" />
-    <select class="form-control" value="@SortOrder" @onchange="e => OnSortChanged.InvokeAsync(e.Value?.ToString() ?? DefaultSort)">
-        @foreach (var (value, label) in SortOptions())
-        {
-            <option value="@value">@label</option>
-        }
-    </select>
+    <Picker Title="@T.SortLabel" Value="@SortOrder" ValueChanged="v => OnSortChanged.InvokeAsync(v)" Options="@(SortOptions().Select(o => new PickerOption(o.Value, o.Label)).ToList())" />
     @if (Tags.Count > 0)
     {
         <div class="filter-bar__tags">

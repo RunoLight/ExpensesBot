@@ -15,27 +15,11 @@
     {
         <section class="profile-section">
             <label for="profile-default-wallet" class="profile-section__title">@T.DefaultWalletLabel</label>
-            <select id="profile-default-wallet"
-                    class="form-control"
-                    value="@(DefaultWalletId?.ToString() ?? "")"
-                    @onchange="e => OnDefaultWalletChanged.InvokeAsync(long.TryParse(e.Value?.ToString(), out var id) ? id : null)">
-                <option value="">@T.PersonalPlace</option>
-                @foreach (var wallet in Wallets)
-                {
-                    <option value="@wallet.Id">👥 @wallet.Name</option>
-                }
-            </select>
+            <Picker Id="profile-default-wallet" Title="@T.DefaultWalletLabel" Value="@PickerOption.Of(DefaultWalletId)" ValueChanged="v => OnDefaultWalletChanged.InvokeAsync(PickerOption.IdFrom(v))" Options="@([new PickerOption("", T.PersonalPlace), .. Wallets.Select(w => new PickerOption(PickerOption.Of(w.Id), $"👥 {w.Name}"))])" />
             <p class="muted profile-section__hint">@T.DefaultWalletHint</p>
 
             <label for="profile-wallet-alerts" class="profile-section__title">@T.WalletAlertsLabel</label>
-            <select id="profile-wallet-alerts"
-                    class="form-control"
-                    value="@WalletAlerts"
-                    @onchange="e => OnWalletAlertsChanged.InvokeAsync(e.Value?.ToString() ?? WalletAlertsEach)">
-                <option value="@WalletAlertsEach">@T.WalletAlertsEach</option>
-                <option value="digest">@T.WalletAlertsDigest</option>
-                <option value="off">@T.WalletAlertsOff</option>
-            </select>
+            <Picker Id="profile-wallet-alerts" Title="@T.WalletAlertsLabel" Value="@WalletAlerts" ValueChanged="v => OnWalletAlertsChanged.InvokeAsync(v)" Options="@([new PickerOption(WalletAlertsEach, T.WalletAlertsEach), new PickerOption("digest", T.WalletAlertsDigest), new PickerOption("off", T.WalletAlertsOff)])" />
         </section>
     }
 
@@ -56,16 +40,7 @@
     {
         <section class="profile-section">
             <label for="profile-default-account" class="profile-section__title">@T.DefaultAccountLabel</label>
-            <select id="profile-default-account"
-                    class="form-control"
-                    value="@(DefaultAccountId?.ToString() ?? "")"
-                    @onchange="e => OnDefaultAccountChanged.InvokeAsync(long.TryParse(e.Value?.ToString(), out var id) ? id : null)">
-                <option value="">@T.NoAccount</option>
-                @foreach (var account in Accounts)
-                {
-                    <option value="@account.Id">@account.Icon @account.Name (@account.Currency)</option>
-                }
-            </select>
+            <Picker Id="profile-default-account" Title="@T.DefaultAccountLabel" Value="@PickerOption.Of(DefaultAccountId)" ValueChanged="v => OnDefaultAccountChanged.InvokeAsync(PickerOption.IdFrom(v))" Options="@([new PickerOption("", T.NoAccount), .. PickerOption.ForAccounts(Accounts)])" />
             <p class="muted profile-section__hint">@T.DefaultAccountHint</p>
         </section>
     }

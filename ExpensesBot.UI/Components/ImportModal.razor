@@ -14,14 +14,7 @@
                 @if (Accounts.Count > 0)
                 {
                     <label for="import-account">@T.StatementAccount</label>
-                    <select id="import-account" class="form-control" value="@(accountId?.ToString() ?? "")"
-                            @onchange="e => accountId = long.TryParse(e.Value?.ToString(), out var id) ? id : null">
-                        <option value="">@T.NoAccount</option>
-                        @foreach (var account in Accounts)
-                        {
-                            <option value="@account.Id">@account.Icon @account.Name (@account.Currency)</option>
-                        }
-                    </select>
+                    <Picker Id="import-account" Title="@T.StatementAccount" Value="@PickerOption.Of(accountId)" ValueChanged="v => accountId = PickerOption.IdFrom(v)" Options="@([new PickerOption("", T.NoAccount), .. PickerOption.ForAccounts(Accounts)])" />
                 }
 
                 <input @ref="fileInput" class="file-input" type="file" accept=".csv,text/csv,text/plain" @onchange="() => hasFile = true" />

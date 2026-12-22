@@ -74,6 +74,9 @@ public sealed class UiText
     /// <summary>Chart label for a month: "Oct 2026" / "Окт 2026".</summary>
     public string MonthYear(int year, int month) => $"{(IsRussian ? MonthTitlesRu : MonthsEn)[month - 1]} {year}";
 
+    /// <summary>A month in a narrow table column: "Dec ’26" / "Дек ’26".</summary>
+    public string MonthYearShort(int year, int month) => $"{(IsRussian ? MonthTitlesRu : MonthsEn)[month - 1]} ’{year % 100:00}";
+
     /// <summary>Month picker title: "October 2026" / "Октябрь 2026".</summary>
     public string MonthTitle(DateTime month) => $"{(IsRussian ? MonthNamesRu : MonthNamesEn)[month.Month - 1]} {month.Year}";
 
@@ -286,6 +289,7 @@ public sealed class UiText
     };
     public string RecurringNotePlaceholder => Pick("For example, rent or salary", "Например, аренда или зарплата");
     public string Frequency => Pick("Frequency", "Периодичность");
+    public string SortLabel => Pick("Sort", "Сортировка");
     public string Daily => Pick("Daily", "Ежедневно");
     public string Weekly => Pick("Weekly", "Еженедельно");
     public string Monthly => Pick("Monthly", "Ежемесячно");
@@ -623,7 +627,8 @@ public sealed class UiText
         $"Delete the debt “{name}” and its regular payment? Payments already recorded stay.",
         $"Удалить долг «{name}» и его регулярный платёж? Уже записанные платежи останутся.");
     public string McpAccess => Pick("Access for AI assistants (MCP)", "Доступ для ИИ-ассистентов (MCP)");
-    public string NewToken => Pick("New access token", "Новый токен доступа");
+    public string CreateToken => Pick("Create a token", "Создать токен");
+    public string Copy => Pick("Copy", "Скопировать");
     public string McpIntro => Pick(
         "Connect Claude or another MCP client: it can read and change everything here as you — transactions, accounts, capital, plans, reports, reconciliation. Make a token for each program and revoke it when you no longer need it.",
         "Подключите Claude или другой MCP-клиент: он сможет читать и менять всё здесь от вашего имени — операции, счета, капитал, планы, отчёты, сверку. Сделайте отдельный токен для каждой программы и отзовите, когда он больше не нужен.");

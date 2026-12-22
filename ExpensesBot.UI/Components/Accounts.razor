@@ -93,12 +93,7 @@
             <div class="form-row">
                 <div class="form-group">
                     <label for="account-kind">@T.AccountKind</label>
-                    <select id="account-kind" class="form-control" @bind="accountForm.Kind">
-                        @foreach (var kind in Kinds)
-                        {
-                            <option value="@kind">@KindLabel(kind)</option>
-                        }
-                    </select>
+                    <Picker Id="account-kind" Title="@T.AccountKind" @bind-Value="accountForm.Kind" Options="@(Kinds.Select(k => new PickerOption(k, KindLabel(k))).ToList())" />
                 </div>
                 <div class="form-group">
                     <label for="account-currency">@T.Currency</label>
@@ -114,7 +109,7 @@
             </div>
 
             <label for="account-opening">@T.OpeningBalance</label>
-            <InputNumber id="account-opening" class="form-control" @bind-Value="accountForm.OpeningBalance" />
+            <AmountInput id="account-opening" class="form-control" @bind-Value="accountForm.OpeningBalance" />
 
             @if (accountForm.Kind == "card")
             {
@@ -139,38 +134,24 @@
             <div class="form-row">
                 <div class="form-group">
                     <label for="transfer-from">@T.TransferFrom</label>
-                    <select id="transfer-from" class="form-control" value="@transfer.FromAccountId"
-                            @onchange="e => transfer.FromAccountId = long.TryParse(e.Value?.ToString(), out var id) ? id : null">
-                        <option value="">—</option>
-                        @foreach (var account in Usable)
-                        {
-                            <option value="@account.Id">@account.Icon @account.Name (@account.Currency)</option>
-                        }
-                    </select>
+                    <Picker Id="transfer-from" Title="@T.TransferFrom" Placeholder="—" Value="@PickerOption.Of(transfer.FromAccountId)" ValueChanged="v => transfer.FromAccountId = PickerOption.IdFrom(v)" Options="@PickerOption.ForAccounts(Usable).ToList()" />
                 </div>
                 <div class="form-group">
                     <label for="transfer-to">@T.TransferTo</label>
-                    <select id="transfer-to" class="form-control" value="@transfer.ToAccountId"
-                            @onchange="e => transfer.ToAccountId = long.TryParse(e.Value?.ToString(), out var id) ? id : null">
-                        <option value="">—</option>
-                        @foreach (var account in Usable.Where(a => a.Id != transfer.FromAccountId))
-                        {
-                            <option value="@account.Id">@account.Icon @account.Name (@account.Currency)</option>
-                        }
-                    </select>
+                    <Picker Id="transfer-to" Title="@T.TransferTo" Placeholder="—" Value="@PickerOption.Of(transfer.ToAccountId)" ValueChanged="v => transfer.ToAccountId = PickerOption.IdFrom(v)" Options="@PickerOption.ForAccounts(Usable.Where(a => a.Id != transfer.FromAccountId)).ToList()" />
                 </div>
             </div>
 
             <div class="form-row">
                 <div class="form-group">
                     <label for="transfer-amount">@T.Amount @(From?.Currency)</label>
-                    <InputNumber id="transfer-amount" class="form-control" @bind-Value="transfer.Amount" />
+                    <AmountInput id="transfer-amount" class="form-control" @bind-Value="transfer.Amount" />
                 </div>
                 @if (From is { } from && To is { } to && from.Currency != to.Currency)
                 {
                     <div class="form-group">
                         <label for="transfer-received">@T.Received(to.Currency)</label>
-                        <InputNumber id="transfer-received" class="form-control" @bind-Value="transfer.ReceivedAmount" />
+                        <AmountInput id="transfer-received" class="form-control" @bind-Value="transfer.ReceivedAmount" />
                     </div>
                 }
             </div>

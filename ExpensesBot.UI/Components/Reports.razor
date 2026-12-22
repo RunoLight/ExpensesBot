@@ -45,7 +45,7 @@
                     @foreach (var month in Data.Months.AsEnumerable().Reverse().Where(m => m.IncomeMinor != 0 || m.ExpenseMinor != 0))
                     {
                         <tr>
-                            <td>@T.MonthYear(month.Month.Year, month.Month.Month)</td>
+                            <td>@T.MonthYearShort(month.Month.Year, month.Month.Month)</td>
                             <td>@Money.FormatWhole(month.IncomeMinor)</td>
                             <td>@Money.FormatWhole(month.ExpenseMinor)</td>
                             <td class="@(month.SavedMinor < 0 ? "month-bars__down" : null)">@Money.FormatWhole(month.SavedMinor)</td>
@@ -113,7 +113,7 @@
                         @foreach (var month in Data.Forecast)
                         {
                             <tr>
-                                <td>@T.MonthYear(month.Month.Year, month.Month.Month)</td>
+                                <td>@T.MonthYearShort(month.Month.Year, month.Month.Month)</td>
                                 <td>@Money.FormatWhole(month.IncomeMinor)</td>
                                 <td>@Money.FormatWhole(month.ExpenseMinor)</td>
                                 <td class="@(month.BalanceMinor < 0 ? "month-bars__down" : null)">@Money.FormatWhole(month.BalanceMinor)</td>

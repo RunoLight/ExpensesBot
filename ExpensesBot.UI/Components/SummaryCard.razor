@@ -16,11 +16,11 @@
     {
         <div class="summary-card__month">
             <button type="button" class="summary-card__month-step" aria-label="@T.PreviousMonth" title="@T.PreviousMonth"
-                    @onclick="() => OnMonthChanged.InvokeAsync(SelectedMonth.AddMonths(-1))">‹</button>
+                    @onclick="() => OnMonthChanged.InvokeAsync(SelectedMonth.AddMonths(-1))"><Icon Name="chevron-left" Size="20" /></button>
             <span class="summary-card__month-title">@T.MonthTitle(SelectedMonth)</span>
             <button type="button" class="summary-card__month-step" aria-label="@T.NextMonth" title="@T.NextMonth"
                     disabled="@IsCurrentMonth"
-                    @onclick="() => OnMonthChanged.InvokeAsync(SelectedMonth.AddMonths(1))">›</button>
+                    @onclick="() => OnMonthChanged.InvokeAsync(SelectedMonth.AddMonths(1))"><Icon Name="chevron-right" Size="20" /></button>
         </div>
     }
 

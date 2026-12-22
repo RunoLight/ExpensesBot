@@ -31,18 +31,8 @@
                     <div class="reconcile__row reconcile__row--new">
                         <input class="form-control" placeholder="@T.Name" @bind="row.Name" />
                         <InputNumber class="form-control" @bind-Value="row.Balance" />
-                        <select class="form-control reconcile__currency" @bind="row.Currency">
-                            @foreach (var currencyCode in Money.Currencies)
-                            {
-                                <option value="@currencyCode">@currencyCode</option>
-                            }
-                        </select>
-                        <select class="form-control reconcile__currency" @bind="row.Kind">
-                            <option value="cash">💵</option>
-                            <option value="card">💳</option>
-                            <option value="deposit">🏦</option>
-                            <option value="other">📦</option>
-                        </select>
+                        <CurrencySelect CssClass="reconcile__currency" @bind-Value="row.Currency" />
+                        <Picker CssClass="reconcile__currency" Title="@T.AccountKind" @bind-Value="row.Kind" Options="@AccountKindIcons" />
                         <button type="button" class="btn-icon-textless btn-icon-textless--danger" title="@T.Delete" @onclick="() => newAccounts.Remove(row)"><Icon Name="close" Size="18" /></button>
                     </div>
                 }
@@ -148,6 +138,9 @@
 </Modal>
 
 @code {
+    private static readonly List<PickerOption> AccountKindIcons =
+        [new("cash", "💵"), new("card", "💳"), new("deposit", "🏦"), new("other", "📦")];
+
     [CascadingParameter] public UiText T { get; set; } = UiText.En;
 
     /// <summary>The book being reconciled: a wallet's, or the user's own when null.</summary>

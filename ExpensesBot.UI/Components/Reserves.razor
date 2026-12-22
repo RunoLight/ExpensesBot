@@ -48,15 +48,7 @@
                            @onchange="e => SetDraft(reserve.Id, e.Value)" />
                     @if (reserve.AccountId is { } savingsId)
                     {
-                        <select class="form-control reserves__from" title="@T.TransferFrom"
-                                value="@(fromAccounts.GetValueOrDefault(reserve.Id))"
-                                @onchange="e => SetFrom(reserve.Id, e.Value)">
-                            <option value="">@T.NoTransfer</option>
-                            @foreach (var account in Accounts.Where(a => a.Id != savingsId && a.WalletId == reserve.WalletId))
-                            {
-                                <option value="@account.Id">@T.FromAccount(account.Name)</option>
-                            }
-                        </select>
+                        <Picker CssClass="reserves__from" Title="@T.TransferFrom" Value="@(fromAccounts.TryGetValue(reserve.Id, out var from) ? PickerOption.Of(from) : "")" ValueChanged="v => SetFrom(reserve.Id, v)" Options="@([new PickerOption("", T.NoTransfer), .. Accounts.Where(a => a.Id != savingsId && a.WalletId == reserve.WalletId).Select(a => new PickerOption(PickerOption.Of(a.Id), T.FromAccount(a.Name)))])" />
                     }
                     <button type="button"
                             class="btn btn--small"
@@ -88,7 +80,7 @@
             <div class="form-row">
                 <div class="form-group">
                     <label for="reserve-amount">@(form.Kind == "replacement" ? T.ReplacementPrice : T.PaymentAmount)</label>
-                    <InputNumber id="reserve-amount" class="form-control" @bind-Value="form.Amount" />
+                    <AmountInput id="reserve-amount" class="form-control" @bind-Value="form.Amount" />
                 </div>
                 @if (editingId is null)
                 {
@@ -116,21 +108,14 @@
             }
 
             <label for="reserve-saved">@T.AlreadySaved</label>
-            <InputNumber id="reserve-saved" class="form-control" @bind-Value="form.Saved" />
+            <AmountInput id="reserve-saved" class="form-control" @bind-Value="form.Saved" />
 
             <label for="reserve-category">@T.Category</label>
             <CategorySelect Id="reserve-category" Categories="Categories"
                             EmptyLabel="@(editingId is null ? T.NewReserveCategory : T.NoCategory)" @bind-Value="form.CategoryId" />
 
             <label for="reserve-account">@T.SavingsAccount</label>
-            <select id="reserve-account" class="form-control" value="@form.AccountId"
-                    @onchange="e => form.AccountId = long.TryParse(e.Value?.ToString(), out var id) ? id : null">
-                <option value="">@T.NoSavingsAccount</option>
-                @foreach (var account in Accounts.Where(a => a.WalletId == BookWalletId))
-                {
-                    <option value="@account.Id">@account.Icon @account.Name (@account.Currency)</option>
-                }
-            </select>
+            <Picker Id="reserve-account" Title="@T.SavingsAccount" Value="@PickerOption.Of(form.AccountId)" ValueChanged="v => form.AccountId = PickerOption.IdFrom(v)" Options="@([new PickerOption("", T.NoSavingsAccount), .. PickerOption.ForAccounts(Accounts.Where(a => a.WalletId == BookWalletId))])" />
 
             <button class="btn btn--primary" type="submit" disabled="@Saving">@(editingId is null ? T.CreateReserve : T.Save)</button>
         </EditForm>

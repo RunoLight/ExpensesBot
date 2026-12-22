@@ -51,9 +51,9 @@ public class ReservesTests : BunitContext
             return Task.FromResult(true);
         });
 
-        cut.FindAll(".reserves__from option").Select(o => o.TextContent).Should().Equal("just mark", "from Card");
+        cut.PickerLabels(".reserves__from").Should().Equal("just mark", "from Card");
         cut.Find(".card__contribute input").Change("150");
-        cut.Find(".reserves__from").Change("1");
+        cut.Pick(".reserves__from", "1");
         cut.Find("button:contains('Put aside')").Click();
 
         sent.Should().Be(new ReserveSetAside(5, 150_00, 1));

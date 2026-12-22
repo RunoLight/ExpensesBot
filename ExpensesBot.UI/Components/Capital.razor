@@ -49,12 +49,7 @@
             <div class="form-row">
                 <div class="form-group">
                     <label for="asset-kind">@T.AccountKind</label>
-                    <select id="asset-kind" class="form-control" @bind="assetForm.Kind">
-                        @foreach (var kind in AssetKinds)
-                        {
-                            <option value="@kind">@T.AssetKindLabel(kind)</option>
-                        }
-                    </select>
+                    <Picker Id="asset-kind" Title="@T.AccountKind" @bind-Value="assetForm.Kind" Options="@(AssetKinds.Select(k => new PickerOption(k, T.AssetKindLabel(k))).ToList())" />
                 </div>
                 <div class="form-group">
                     <label for="asset-currency">@T.Currency</label>
@@ -95,18 +90,18 @@
                 <div class="form-row">
                     <div class="form-group">
                         <label for="asset-quantity">@T.Units</label>
-                        <InputNumber id="asset-quantity" class="form-control" @bind-Value="assetForm.Quantity" />
+                        <AmountInput id="asset-quantity" class="form-control" @bind-Value="assetForm.Quantity" />
                     </div>
                     <div class="form-group">
                         <label for="asset-cost">@T.CostOfUnits</label>
-                        <InputNumber id="asset-cost" class="form-control" @bind-Value="assetForm.Cost" />
+                        <AmountInput id="asset-cost" class="form-control" @bind-Value="assetForm.Cost" />
                     </div>
                 </div>
             }
             else if (editingAssetId is null)
             {
                 <label for="asset-value">@T.WorthNow</label>
-                <InputNumber id="asset-value" class="form-control" @bind-Value="assetForm.Value" />
+                <AmountInput id="asset-value" class="form-control" @bind-Value="assetForm.Value" />
             }
             else
             {
@@ -127,16 +122,11 @@
             <div class="form-row">
                 <div class="form-group">
                     <label for="debt-kind">@T.AccountKind</label>
-                    <select id="debt-kind" class="form-control" @bind="liabilityForm.Kind">
-                        @foreach (var kind in LiabilityKinds)
-                        {
-                            <option value="@kind">@T.LiabilityKindLabel(kind)</option>
-                        }
-                    </select>
+                    <Picker Id="debt-kind" Title="@T.AccountKind" @bind-Value="liabilityForm.Kind" Options="@(LiabilityKinds.Select(k => new PickerOption(k, T.LiabilityKindLabel(k))).ToList())" />
                 </div>
                 <div class="form-group">
                     <label for="debt-rate">@T.AnnualRate</label>
-                    <InputNumber id="debt-rate" class="form-control" @bind-Value="liabilityForm.AnnualRate" step="0.01" />
+                    <AmountInput id="debt-rate" class="form-control" @bind-Value="liabilityForm.AnnualRate" step="0.01" />
                 </div>
             </div>
 
@@ -145,7 +135,7 @@
                 <div class="form-row">
                     <div class="form-group">
                         <label for="debt-principal">@T.Borrowed</label>
-                        <InputNumber id="debt-principal" class="form-control" @bind-Value="liabilityForm.Principal" />
+                        <AmountInput id="debt-principal" class="form-control" @bind-Value="liabilityForm.Principal" />
                     </div>
                     <div class="form-group">
                         <label for="debt-currency">@T.Currency</label>
@@ -167,11 +157,11 @@
                 <div class="form-row">
                     <div class="form-group">
                         <label for="debt-payment">@T.MonthlyPaymentOptional</label>
-                        <InputNumber id="debt-payment" class="form-control" @bind-Value="liabilityForm.Payment" />
+                        <AmountInput id="debt-payment" class="form-control" @bind-Value="liabilityForm.Payment" />
                     </div>
                     <div class="form-group">
                         <label for="debt-balance">@T.OwedNowOptional</label>
-                        <InputNumber id="debt-balance" class="form-control" @bind-Value="liabilityForm.Balance" />
+                        <AmountInput id="debt-balance" class="form-control" @bind-Value="liabilityForm.Balance" />
                     </div>
                 </div>
                 <p class="muted profile-section__hint">@T.LiabilityFormHint</p>
@@ -182,14 +172,7 @@
                 @if (liabilityForm.AddPayment && Accounts.Count > 0)
                 {
                     <label for="debt-account">@T.PaidFrom</label>
-                    <select id="debt-account" class="form-control" value="@(liabilityForm.AccountId?.ToString() ?? "")"
-                            @onchange="e => liabilityForm.AccountId = long.TryParse(e.Value?.ToString(), out var id) ? id : null">
-                        <option value="">@T.NoAccount</option>
-                        @foreach (var account in Accounts)
-                        {
-                            <option value="@account.Id">@account.Icon @account.Name (@account.Currency)</option>
-                        }
-                    </select>
+                    <Picker Id="debt-account" Title="@T.PaidFrom" Value="@PickerOption.Of(liabilityForm.AccountId)" ValueChanged="v => liabilityForm.AccountId = PickerOption.IdFrom(v)" Options="@([new PickerOption("", T.NoAccount), .. PickerOption.ForAccounts(Accounts)])" />
                 }
             }
             else
@@ -197,11 +180,11 @@
                 <div class="form-row">
                     <div class="form-group">
                         <label for="debt-balance">@T.OwedNow (@liabilityForm.Currency)</label>
-                        <InputNumber id="debt-balance" class="form-control" @bind-Value="liabilityForm.Balance" />
+                        <AmountInput id="debt-balance" class="form-control" @bind-Value="liabilityForm.Balance" />
                     </div>
                     <div class="form-group">
                         <label for="debt-payment">@T.MonthlyPayment</label>
-                        <InputNumber id="debt-payment" class="form-control" @bind-Value="liabilityForm.Payment" />
+                        <AmountInput id="debt-payment" class="form-control" @bind-Value="liabilityForm.Payment" />
                     </div>
                 </div>
                 <p class="muted profile-section__hint">@T.LiabilityEditHint</p>
@@ -276,7 +259,7 @@
                             </div>
                             <div class="form-group">
                                 <label for="trade-amount">@T.AmountInAll(asset.Currency)</label>
-                                <InputNumber id="trade-amount" class="form-control" @bind-Value="trade.Amount" />
+                                <AmountInput id="trade-amount" class="form-control" @bind-Value="trade.Amount" />
                             </div>
                         </div>
                         <AccountPicker Id="trade-account" Accounts="Accounts" @bind-Value="trade.AccountId" Label="@T.MoneyAccount" />
@@ -291,7 +274,7 @@
                 {
                     <EditForm Model="payout" OnValidSubmit="() => SubmitPayoutAsync(asset)" class="account-reconcile">
                         <label for="payout-amount">@T.IncomeArrived(asset.Currency)</label>
-                        <InputNumber id="payout-amount" class="form-control" @bind-Value="payout.Amount" />
+                        <AmountInput id="payout-amount" class="form-control" @bind-Value="payout.Amount" />
                         <AccountPicker Id="payout-account" Accounts="Accounts" @bind-Value="payout.AccountId" Label="@T.MoneyAccount" />
                         <button class="btn btn--primary" type="submit" disabled="@Saving">@T.Save</button>
                     </EditForm>
@@ -301,7 +284,7 @@
                     <EditForm Model="valueInput" OnValidSubmit="() => SubmitValueAsync(asset)" class="account-reconcile">
                         <label for="asset-new-value">@T.WorthNowIn(asset.Currency)</label>
                         <div class="form-row">
-                            <InputNumber id="asset-new-value" class="form-control" @bind-Value="valueInput.Amount" />
+                            <AmountInput id="asset-new-value" class="form-control" @bind-Value="valueInput.Amount" />
                             <button class="btn btn--primary" type="submit" disabled="@Saving">@T.Save</button>
                         </div>
                     </EditForm>
@@ -338,7 +321,7 @@
                     {
                         <EditForm Model="repay" OnValidSubmit="() => SubmitRepayAsync(debt)" class="account-reconcile">
                             <label for="repay-amount">@T.AmountIn(debt.Currency)</label>
-                            <InputNumber id="repay-amount" class="form-control" @bind-Value="repay.Amount" />
+                            <AmountInput id="repay-amount" class="form-control" @bind-Value="repay.Amount" />
                             <div class="segmented" role="group" aria-label="@T.RepayEarly">
                                 <button type="button" class="@(repay.Mode == "term" ? "active" : null)" @onclick='() => repay.Mode = "term"'>@T.ShorterTerm</button>
                                 <button type="button" class="@(repay.Mode == "payment" ? "active" : null)" @onclick='() => repay.Mode = "payment"'>@T.LowerPayment</button>
@@ -346,14 +329,7 @@
                             @if (Accounts.Count > 0)
                             {
                                 <label for="repay-account">@T.PaidFrom</label>
-                                <select id="repay-account" class="form-control" value="@(repay.AccountId?.ToString() ?? "")"
-                                        @onchange="e => repay.AccountId = long.TryParse(e.Value?.ToString(), out var id) ? id : null">
-                                    <option value="">@T.NoAccount</option>
-                                    @foreach (var account in Accounts)
-                                    {
-                                        <option value="@account.Id">@account.Icon @account.Name (@account.Currency)</option>
-                                    }
-                                </select>
+                                <Picker Id="repay-account" Title="@T.PaidFrom" Value="@PickerOption.Of(repay.AccountId)" ValueChanged="v => repay.AccountId = PickerOption.IdFrom(v)" Options="@([new PickerOption("", T.NoAccount), .. PickerOption.ForAccounts(Accounts)])" />
                             }
                             <button class="btn btn--primary" type="submit" disabled="@Saving">@T.RepayEarly</button>
                         </EditForm>
