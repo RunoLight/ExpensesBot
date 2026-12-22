@@ -7,6 +7,8 @@ namespace ExpensesBot.Data;
 /// Recording one payment of a recurring rule, on schedule (Worker) or early from the app:
 /// the entry goes into the rule's book and account, the members of a wallet hear about it,
 /// and the rule moves on to its next date, ending after its last payment. The caller saves.
+/// The Worker and the app may record the same payment at the same moment: the rule's version and the
+/// unique (rule, due date) index let only one of them through.
 /// </summary>
 public static class RecurringRuns
 {
@@ -46,7 +48,8 @@ public static class RecurringRuns
             WalletId = rule.WalletId,
             AccountId = accountId,
             Source = source,
-            RecurringTransactionId = rule.Id
+            RecurringTransactionId = rule.Id,
+            DueDate = rule.NextRunDate
         };
 
         db.Transactions.Add(transaction);
@@ -72,6 +75,19 @@ public static class RecurringRuns
         }
 
         return transaction;
+    }
+
+    /// <summary>
+    /// Moves the rule past dates that already have an entry: after its schedule was edited it can
+    /// come back to a day that is paid. The caller saves.
+    /// </summary>
+    public static async Task SkipRecordedAsync(ExpensesDbContext db, RecurringTransaction rule, CancellationToken ct)
+    {
+        while (await db.Transactions.AnyAsync(t => t.RecurringTransactionId == rule.Id && t.DueDate == rule.NextRunDate, ct))
+            rule.NextRunDate = PaymentSchedule.After(rule.Pattern, rule.StartDate, rule.NextRunDate, rule.Interval);
+
+        if (PaymentSchedule.HasEnded(rule))
+            rule.IsActive = false;
     }
 
     /// <summary>

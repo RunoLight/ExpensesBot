@@ -19,6 +19,7 @@ builder.AddServiceDefaults();
 // Version in the URL (/api/v1/…), one OpenAPI document per version.
 builder.Services.AddVersionedApi();
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ConcurrencyExceptionHandler>();
 builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddDbContext<ExpensesDbContext>(options =>

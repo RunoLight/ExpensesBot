@@ -55,6 +55,9 @@ public static class BotUndo
         long transactionId,
         CancellationToken ct)
     {
+        // In one transaction, so of two deletions at once only one gives the payment back.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
         // Filter on the entity, then project: EF can't filter on members of a
         // record built with a constructor.
         var candidate = await Project(OwnedBy(db, telegramUserId)
@@ -71,6 +74,7 @@ public static class BotUndo
             .Where(t => t.Id == candidate.Id)
             .ExecuteDeleteAsync(ct);
 
+        await transaction.CommitAsync(ct);
         return deleted > 0 ? candidate : null;
     }
 

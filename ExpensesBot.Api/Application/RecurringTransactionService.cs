@@ -259,17 +259,33 @@ public sealed class RecurringTransactionService(ExpensesDbContext db, TimeProvid
 
         var now = clock.GetUtcNow().UtcDateTime;
 
-        if (PaymentSchedule.HasEnded(recurring))
+        await RecurringRuns.SkipRecordedAsync(db, recurring, ct);
+        if (!recurring.IsActive)
         {
-            recurring.IsActive = false;
             await db.SaveChangesAsync(ct);
             return Error.Conflict(t => t.RecurringEnded);
         }
 
         // Run by hand from the app: the user did it, unlike the scheduled runs.
         var language = await db.Users.Where(u => u.Id == userId).Select(u => u.Language).FirstAsync(ct);
+        var dueDate = recurring.NextRunDate;
         var transaction = await RecurringRuns.RecordAsync(db, recurring, now, userId, language, TransactionSource.App, now, ct);
-        await db.SaveChangesAsync(ct);
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex)
+        {
+            // The Worker or another member got there first. Trying again would pay the payment after it,
+            // which nobody asked for: the user looks at the list again and decides.
+            db.ChangeTracker.Clear();
+            if (ex is DbUpdateConcurrencyException ||
+                await db.Transactions.AnyAsync(t => t.RecurringTransactionId == id && t.DueDate == dueDate, ct))
+                return Error.Conflict(t => t.ChangedMeanwhile);
+
+            throw;
+        }
 
         return new TransactionResponse(
             transaction.Id,

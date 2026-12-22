@@ -72,6 +72,28 @@ public sealed class RecurringRunTests : IDisposable
     }
 
     [Fact]
+    public async Task ARuleThatCantBeSaved_DoesNotHoldUpTheOthers()
+    {
+        var blocked = await AddRuleAsync(new DateOnly(2026, 11, 28), new DateOnly(2026, 11, 28));
+        await using var db = CreateContext();
+        var userId = await db.Users.Select(u => u.Id).SingleAsync();
+        db.RecurringTransactions.Add(new RecurringTransaction
+        {
+            UserId = userId, AmountMinor = 2_000, Currency = "AMD", StartDate = new DateOnly(2026, 11, 28), NextRunDate = new DateOnly(2026, 11, 28)
+        });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        // Someone edits the first rule after this pass has read it.
+        await db.RecurringTransactions.SingleAsync(r => r.Id == blocked);
+        await db.RecurringTransactions.Where(r => r.Id == blocked).ExecuteUpdateAsync(s => s.SetProperty(r => r.Version, 7));
+
+        (await Worker.RecordDueRecurringAsync(db, Now, default)).Should().Be(1);
+        (await db.Transactions.Select(t => t.AmountMinor).ToListAsync()).Should().Equal(2_000);
+        (await Worker.RecordDueRecurringAsync(db, Now, default)).Should().Be(1, "the next pass reads the rule afresh");
+    }
+
+    [Fact]
     public async Task NothingIsRecorded_BeforeTheDay()
     {
         await AddRuleAsync(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 1));

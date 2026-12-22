@@ -145,6 +145,10 @@ namespace ExpensesBot.Data.Migrations
                     b.Property<long>("UserId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
                     b.Property<long?>("WalletId")
                         .HasColumnType("INTEGER");
 
@@ -489,6 +493,10 @@ namespace ExpensesBot.Data.Migrations
                     b.Property<long>("UserId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
                     b.Property<long?>("WalletId")
                         .HasColumnType("INTEGER");
 
@@ -618,6 +626,22 @@ namespace ExpensesBot.Data.Migrations
                     b.ToTable("OutboxMessages");
                 });
 
+            modelBuilder.Entity("ExpensesBot.Data.Entities.ProcessedCallback", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAtUtc");
+
+                    b.ToTable("ProcessedCallbacks");
+                });
+
             modelBuilder.Entity("ExpensesBot.Data.Entities.RecurringTransaction", b =>
                 {
                     b.Property<long>("Id")
@@ -679,6 +703,10 @@ namespace ExpensesBot.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<long>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
                         .HasColumnType("INTEGER");
 
                     b.Property<long?>("WalletId")
@@ -745,6 +773,10 @@ namespace ExpensesBot.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<long>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
                         .HasColumnType("INTEGER");
 
                     b.Property<long?>("WalletId")
@@ -871,6 +903,9 @@ namespace ExpensesBot.Data.Migrations
                         .HasMaxLength(3)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("IdempotencyKey")
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
@@ -906,9 +941,10 @@ namespace ExpensesBot.Data.Migrations
 
                     b.HasIndex("CategoryId");
 
-                    b.HasIndex("RecurringTransactionId");
-
                     b.HasIndex("WalletId");
+
+                    b.HasIndex("RecurringTransactionId", "DueDate")
+                        .IsUnique();
 
                     b.HasIndex("UserId", "IdempotencyKey")
                         .IsUnique();

@@ -86,6 +86,21 @@ public sealed class CapitalService(ExpensesDbContext db, TimeProvider clock, IHt
     /// <summary>Refreshes this month's snapshot after a change, so the history follows at once.</summary>
     private async Task SnapshotAsync(long userId, long? walletId, CancellationToken ct)
     {
+        try
+        {
+            await WriteSnapshotAsync(userId, walletId, ct);
+        }
+        catch (DbUpdateException) when (db.Database.CurrentTransaction is null)
+        {
+            // Two first changes of a month both insert its row. The change itself is saved already,
+            // so an error here would only make the caller repeat it: read again and update the row.
+            db.ChangeTracker.Clear();
+            await WriteSnapshotAsync(userId, walletId, ct);
+        }
+    }
+
+    private async Task WriteSnapshotAsync(long userId, long? walletId, CancellationToken ct)
+    {
         var book = await CapitalBook.LoadAsync(db, userId, walletId, Now, ct);
         await book.SnapshotAsync(db, Now, ct);
         await db.SaveChangesAsync(ct);
@@ -277,6 +292,19 @@ public sealed class CapitalService(ExpensesDbContext db, TimeProvider clock, IHt
     /// </summary>
     public async Task<Result<TradeResponse>> TradeAsync(long userId, long id, TradeRequest request, CancellationToken ct)
     {
+        var traded = await ConcurrentWrites.RetryAsync(db, () => ApplyTradeAsync(userId, id, request, ct));
+        if (!traded.IsSuccess)
+            return traded.Error!;
+
+        var (walletId, soldCost) = traded.Value;
+        await SnapshotAsync(userId, walletId, ct);
+
+        var response = await AssetResponseAsync(userId, id, ct);
+        return new TradeResponse(response, request.Quantity < 0 ? request.AmountMinor - soldCost : null);
+    }
+
+    private async Task<Result<(long? WalletId, long SoldCost)>> ApplyTradeAsync(long userId, long id, TradeRequest request, CancellationToken ct)
+    {
         var today = request.Date ?? Today;
         var asset = await VisibleAssets(userId)
             .Include(a => a.Valuations.Where(v => v.Date == today))
@@ -331,10 +359,7 @@ public sealed class CapitalService(ExpensesDbContext db, TimeProvider clock, IHt
         }
 
         await db.SaveChangesAsync(ct);
-        await SnapshotAsync(userId, asset.WalletId, ct);
-
-        var response = await AssetResponseAsync(userId, id, ct);
-        return new TradeResponse(response, request.Quantity < 0 ? request.AmountMinor - soldCost : null);
+        return (asset.WalletId, soldCost);
     }
 
     /// <summary>
@@ -594,6 +619,16 @@ public sealed class CapitalService(ExpensesDbContext db, TimeProvider clock, IHt
     /// </summary>
     public async Task<Result<LiabilityResponse>> RepayAsync(long userId, long id, RepayLiabilityRequest request, CancellationToken ct)
     {
+        var repaid = await ConcurrentWrites.RetryAsync(db, () => ApplyRepaymentAsync(userId, id, request, ct));
+        if (!repaid.IsSuccess)
+            return repaid.Error!;
+
+        await SnapshotAsync(userId, repaid.Value!.WalletId, ct);
+        return await LiabilityResponseAsync(userId, id, ct);
+    }
+
+    private async Task<Result<Liability>> ApplyRepaymentAsync(long userId, long id, RepayLiabilityRequest request, CancellationToken ct)
+    {
         var liability = await VisibleLiabilities(userId).FirstOrDefaultAsync(l => l.Id == id, ct);
         if (liability is null)
             return Error.NotFound();
@@ -643,9 +678,7 @@ public sealed class CapitalService(ExpensesDbContext db, TimeProvider clock, IHt
 
         await SyncRuleAsync(liability, ct);
         await db.SaveChangesAsync(ct);
-        await SnapshotAsync(userId, liability.WalletId, ct);
-
-        return await LiabilityResponseAsync(userId, id, ct);
+        return liability;
     }
 
     public async Task<Result<LiabilityScheduleResponse>> GetScheduleAsync(long userId, long id, CancellationToken ct)

@@ -150,7 +150,7 @@ public class Worker(
         using var scope = serviceProvider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ExpensesDbContext>();
 
-        var created = await RecordDueRecurringAsync(db, clock.GetUtcNow().UtcDateTime, ct);
+        var created = await RecordDueRecurringAsync(db, clock.GetUtcNow().UtcDateTime, ct, logger);
 
         if (created > 0)
         {
@@ -197,38 +197,60 @@ public class Worker(
     /// <summary>
     /// Records every payment that is due by today, each on its own day: a Worker that was
     /// down over a payment day catches it up (at most <see cref="RecurringRuns.MaxCatchUp"/> per rule).
+    /// Each rule is saved on its own: one that someone is paying or editing in the app right now is left
+    /// for the next pass and doesn't hold up the others.
     /// </summary>
-    public static async Task<int> RecordDueRecurringAsync(ExpensesDbContext db, DateTime now, CancellationToken ct)
+    public static async Task<int> RecordDueRecurringAsync(ExpensesDbContext db, DateTime now, CancellationToken ct, ILogger? logger = null)
     {
         var today = DateOnly.FromDateTime(now);
 
         var due = await db.RecurringTransactions
-            .Include(x => x.User)
-            .Include(x => x.Category)
             .Where(x => x.IsActive && x.NextRunDate <= today)
+            .Select(x => x.Id)
             .ToListAsync(ct);
 
         var created = 0;
 
-        foreach (var rule in due)
+        foreach (var id in due)
         {
-            for (var i = 0; i < RecurringRuns.MaxCatchUp && rule.IsActive && rule.NextRunDate <= today; i++)
+            try
             {
-                if (PaymentSchedule.HasEnded(rule))
-                {
-                    rule.IsActive = false;
-                    break;
-                }
-
-                await RecurringRuns.RecordAsync(db, rule, RecurringRuns.OccurredAt(rule.NextRunDate, now),
-                    rule.UserId, rule.User.Language, TransactionSource.Recurring, now, ct);
-                created++;
+                created += await RecordDueAsync(db, id, today, now, ct);
             }
+            catch (DbUpdateException ex)
+            {
+                logger?.LogWarning(ex, "Recurring rule {RuleId} wasn't recorded (changed meanwhile?): the next pass tries again", id);
+            }
+
+            db.ChangeTracker.Clear();
         }
 
-        if (db.ChangeTracker.HasChanges())
-            await db.SaveChangesAsync(ct);
+        return created;
+    }
 
+    private static async Task<int> RecordDueAsync(ExpensesDbContext db, long ruleId, DateOnly today, DateTime now, CancellationToken ct)
+    {
+        var rule = await db.RecurringTransactions
+            .Include(x => x.User)
+            .Include(x => x.Category)
+            .FirstOrDefaultAsync(x => x.Id == ruleId, ct);
+        if (rule is null)
+            return 0;
+
+        var created = 0;
+
+        while (created < RecurringRuns.MaxCatchUp && rule.IsActive && rule.NextRunDate <= today)
+        {
+            await RecurringRuns.SkipRecordedAsync(db, rule, ct);
+            if (!rule.IsActive || rule.NextRunDate > today)
+                break;
+
+            await RecurringRuns.RecordAsync(db, rule, RecurringRuns.OccurredAt(rule.NextRunDate, now),
+                rule.UserId, rule.User.Language, TransactionSource.Recurring, now, ct);
+            created++;
+        }
+
+        await db.SaveChangesAsync(ct);
         return created;
     }
 
@@ -313,6 +335,9 @@ public class Worker(
                 await QueueMonthlyReportsAsync(db, ledger, now, ct);
 
             await ledger.PruneAsync(now, ct);
+
+            var forgotten = now - ProcessedCallback.Retention;
+            await db.ProcessedCallbacks.Where(x => x.CreatedAtUtc < forgotten).ExecuteDeleteAsync(ct);
         }
 
         await QueueBudgetAlertsAsync(db, ledger, now, ct);

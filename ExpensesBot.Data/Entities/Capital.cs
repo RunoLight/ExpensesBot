@@ -14,7 +14,7 @@ public enum AssetKind
 /// is the latest <see cref="AssetValuation"/>; the history of valuations shows how it changed.
 /// Personal, or with <see cref="WalletId"/> a shared wallet's.
 /// </summary>
-public sealed class Asset
+public sealed class Asset : IVersioned
 {
     public const int MaxNameLength = 80;
 
@@ -40,6 +40,9 @@ public sealed class Asset
     public bool IsArchived { get; set; }
 
     public DateTime CreatedAtUtc { get; set; }
+
+    /// <inheritdoc />
+    public int Version { get; set; }
 
     public List<AssetValuation> Valuations { get; set; } = [];
 
@@ -123,7 +126,7 @@ public enum LiabilityKind
 /// <see cref="RecurringTransaction.LiabilityId"/>) lowers it by its principal part every
 /// month, and an early repayment lowers it at once, shortening the term or the payment.
 /// </summary>
-public sealed class Liability
+public sealed class Liability : IVersioned
 {
     public const int MaxNameLength = 80;
     public const decimal MaxAnnualRate = 200m;
@@ -169,6 +172,9 @@ public sealed class Liability
     public bool IsClosed { get; set; }
 
     public DateTime CreatedAtUtc { get; set; }
+
+    /// <inheritdoc />
+    public int Version { get; set; }
 }
 
 /// <summary>

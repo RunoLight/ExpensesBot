@@ -104,6 +104,12 @@ public sealed class ReserveService(ExpensesDbContext db, TimeProvider clock)
     /// </summary>
     public async Task<Result<ReserveResponse>> SetAsideAsync(long userId, long id, SetAsideRequest request, CancellationToken ct)
     {
+        var saved = await ConcurrentWrites.RetryAsync(db, () => ApplySetAsideAsync(userId, id, request, ct));
+        return saved.IsSuccess ? await GetOneAsync(userId, id, ct) : saved.Error!;
+    }
+
+    private async Task<Result> ApplySetAsideAsync(long userId, long id, SetAsideRequest request, CancellationToken ct)
+    {
         var reserve = await WalletBooks.VisibleReserves(db, userId).FirstOrDefaultAsync(r => r.Id == id, ct);
         if (reserve is null)
             return Error.NotFound();
@@ -142,13 +148,13 @@ public sealed class ReserveService(ExpensesDbContext db, TimeProvider clock)
 
         reserve.SavedMinor = Math.Max(0, reserve.SavedMinor + request.AmountMinor);
         await db.SaveChangesAsync(ct);
-
-        return await GetOneAsync(userId, id, ct);
+        return Result.Success();
     }
 
     /// <summary>
     /// The payment came: records it as an expense in the reserve's category, takes it
-    /// out of what was set aside and moves the due date one interval on.
+    /// out of what was set aside and moves the due date one interval on. Two at once: the second
+    /// gets 409 rather than paying the next one.
     /// </summary>
     public async Task<Result<PayReserveResponse>> PayAsync(long userId, long id, PayReserveRequest request, CancellationToken ct)
     {

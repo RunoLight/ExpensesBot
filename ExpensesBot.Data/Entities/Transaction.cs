@@ -49,6 +49,12 @@ public sealed class Transaction
     /// <summary>The regular payment that recorded it (on schedule or paid early); null for anything else.</summary>
     public long? RecurringTransactionId { get; set; }
 
+    /// <summary>
+    /// Which of the rule's dates it pays, also when paid early. Unique per rule: a payment can't be
+    /// recorded twice, whoever records it. Null for anything else and for entries from before this was kept.
+    /// </summary>
+    public DateOnly? DueDate { get; set; }
+
     /// <summary>For a debt's payment: how much of it paid the debt down, so deleting it can give that back.</summary>
     public long? PrincipalMinor { get; set; }
 

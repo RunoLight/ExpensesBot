@@ -9,7 +9,7 @@ public enum RecurrencePattern
     Yearly = 4
 }
 
-public sealed class RecurringTransaction
+public sealed class RecurringTransaction : IVersioned
 {
     public long Id { get; set; }
 
@@ -72,4 +72,7 @@ public sealed class RecurringTransaction
     public bool IsActive { get; set; } = true;
 
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+
+    /// <inheritdoc />
+    public int Version { get; set; }
 }
