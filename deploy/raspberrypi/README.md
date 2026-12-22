@@ -3,7 +3,7 @@
 Step by step, from a clean Raspberry Pi to the API answering on a public HTTPS
 address through a Cloudflare Tunnel. The result is the setup the main
 [README](../../readme.md#production-raspberry-pi--cloudflare-tunnel) describes:
-CI builds arm64 images, the Pi pulls them every two minutes, no ports are opened.
+CI builds amd64 and arm64 images, the Pi pulls them every two minutes, no ports are opened.
 
 Placeholders used below — replace them with your own values:
 

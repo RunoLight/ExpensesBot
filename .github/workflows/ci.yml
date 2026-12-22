@@ -109,13 +109,13 @@ jobs:
           name: e2e-report
           path: e2e/playwright-report
 
-  # Continuous delivery: after the tests pass on master, build linux/arm64 images
-  # for the Raspberry Pi and push them to GHCR. The Pi pulls them by itself
+  # Continuous delivery: after the tests pass on master, build linux/amd64 and
+  # linux/arm64 images and push them to GHCR. The server pulls them by itself
   # (deploy/raspberrypi/update.sh on a systemd timer), so CI never needs a way in.
   publish-images:
     needs: [build-and-test, e2e-demo]
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    # Native arm64 runner: no QEMU emulation, the build takes minutes instead of tens.
+    # .NET cross-compiles natively; QEMU only runs the small runtime-stage commands for amd64.
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
@@ -131,6 +131,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -151,7 +154,7 @@ jobs:
         with:
           context: .
           file: ${{ matrix.dockerfile }}
-          platforms: linux/arm64
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: |
             ${{ env.IMAGE }}:latest
