@@ -1,0 +1,69 @@
+@* The sheet over any section that records a new entry. *@
+@inherits SectionBase
+
+<Modal Title="@T.NewEntry" OnClose="OnClose">
+    @if (!string.IsNullOrWhiteSpace(State.Error))
+    {
+        <ErrorBanner Message="@State.Error" OnDismiss="() => State.ShowError(null)" />
+    }
+    <TransactionForm Form="State.Draft"
+                     Accounts="State.UsableAccounts"
+                     Categories="State.Categories"
+                     Tags="State.Tags"
+                     Wallets="State.Wallets"
+                     SelectedTagIds="State.DraftTagIds"
+                     Saving="State.Saving"
+                     OnSubmit="AddAsync"
+                     OnToggleTag="ToggleTag"
+                     OnAddTag="AddTagAsync"
+                     OnUpdateTag="UpdateTagAsync"
+                     OnDeleteTag="DeleteTagAsync" />
+</Modal>
+
+@code {
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private async Task AddAsync()
+    {
+        var entry = State.Draft;
+        if (!State.TryGetAmount(entry.Amount, out var amountMinor))
+            return;
+
+        await State.RunAsync(async () =>
+        {
+            await Api.CreateTransactionAsync(
+                amountMinor, entry.Currency, entry.CategoryId, entry.Note, entry.Type,
+                State.DraftTagIds.Count > 0 ? State.DraftTagIds.ToList() : null,
+                entry.WalletId, entry.IdempotencyKey, entry.OccurredAtUtcFor(), entry.AccountId);
+
+            State.StartNextDraft();
+            await OnClose.InvokeAsync();
+            await State.ReloadTransactionDataAsync();
+        }, T.ErrorSaveTransaction);
+    }
+
+    private void ToggleTag(long tagId)
+    {
+        if (!State.DraftTagIds.Remove(tagId))
+            State.DraftTagIds.Add(tagId);
+    }
+
+    private Task AddTagAsync(NewTagForm tag) =>
+        State.IsFilled(tag.Name, T.EnterTagName)
+            ? State.RunAsync(async () => State.Tags.Add(await Api.CreateTagAsync(tag.Name, tag.Color)), T.ErrorCreateTag)
+            : Task.CompletedTask;
+
+    private Task<bool> UpdateTagAsync(TagEdit edit) =>
+        State.IsFilled(edit.Form.Name, T.EnterTagName)
+            ? State.RunAsync(async () =>
+                State.Tags.Replace(t => t.Id == edit.Id, await Api.UpdateTagAsync(edit.Id, edit.Form.Name, edit.Form.Color)), T.ErrorUpdateTag)
+            : Task.FromResult(false);
+
+    private Task DeleteTagAsync(long id) =>
+        State.RunAsync(async () =>
+        {
+            await Api.DeleteTagAsync(id);
+            State.Tags.RemoveAll(t => t.Id == id);
+            State.DraftTagIds.Remove(id);
+        }, T.ErrorDeleteTag);
+}

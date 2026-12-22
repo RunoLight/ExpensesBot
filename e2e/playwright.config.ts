@@ -25,6 +25,8 @@ export default defineConfig({
         ASPNETCORE_ENVIRONMENT: "Development",
         ASPNETCORE_URLS: "http://localhost:5069",
         Demo__Enabled: "true",
+        // Every test is the same caller here, one app launch after another.
+        RateLimiting__TokenLimit: "1000",
         ConnectionStrings__ExpensesDatabase: "Data Source=e2e/.data/expenses.db",
       },
     },

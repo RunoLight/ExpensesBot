@@ -5,9 +5,10 @@
 <PageTitle>@T.AppTitle</PageTitle>
 
 <CascadingValue Value="back" IsFixed="true">
-<div class="expenses-app @(darkTheme ? "dark" : null) @(demo ? "expenses-app--read-only" : null)">
+<CascadingValue Value="state">
+<div class="expenses-app @(theme.IsDark ? "dark" : null) @(demo ? "expenses-app--read-only" : null)">
     <div class="app-shell @(ShowsNavigation ? "app-shell--with-nav" : null)">
-        <AppHeader Currency="@currency"
+        <AppHeader Currency="@state.Currency"
                    OnHelp="() => dialog = Dialog.Help"
                    OnProfile="() => dialog = Dialog.Profile" />
 
@@ -22,9 +23,9 @@
             </div>
         }
 
-        @if (!string.IsNullOrWhiteSpace(error))
+        @if (!string.IsNullOrWhiteSpace(state.Error))
         {
-            <ErrorBanner Message="@error" OnDismiss="() => error = null" />
+            <ErrorBanner Message="@state.Error" OnDismiss="() => state.ShowError(null)" />
         }
 
         @if (notSignedIn)
@@ -46,169 +47,38 @@
                 </EmptyState>
             </section>
         }
-        else if (loading)
+        else if (state.Loading)
         {
             <p class="muted">@T.Loading</p>
         }
         else
         {
-            <ContextSwitch Wallets="wallets" Selected="viewWalletId" OnSelected="ChangeViewAsync" />
+            <ContextSwitch Wallets="state.Wallets" Selected="state.ViewWalletId" OnSelected="state.ChangeViewAsync" />
 
-            @switch (tab)
+            @switch (state.Tab)
             {
-                case TabAccounts:
-                    <Accounts Items="accounts.Accounts.Where(a => a.WalletId == viewWalletId).ToList()"
-                              AllAccounts="accounts.Accounts"
-                              Transfers="transfers"
-                              DisplayCurrency="@accounts.Currency"
-                              UsesFallbackRates="accounts.UsesFallbackRates"
-                              Saving="saving"
-                              OnCreate="CreateMoneyAccountAsync"
-                              OnUpdate="UpdateMoneyAccountAsync"
-                              OnDelete="DeleteMoneyAccountAsync"
-                              OnReconcile="ReconcileMoneyAccountAsync"
-                              OnTransfer="TransferAsync"
-                              OnDeleteTransfer="DeleteTransferAsync"
-                              LoadHistory="LoadAccountHistoryAsync" />
+                case Tabs.Accounts:
+                    <AccountsSection />
                     break;
 
-                case TabCapital:
-                    <Capital Data="capital"
-                             Accounts="UsableAccounts"
-                             Saving="saving"
-                             OnCreateAsset="CreateAssetAsync"
-                             OnUpdateAsset="UpdateAssetAsync"
-                             OnValueAsset="ValueAssetAsync"
-                             OnDeleteAsset="DeleteAssetAsync"
-                             OnCreateLiability="CreateLiabilityAsync"
-                             OnUpdateLiability="UpdateLiabilityAsync"
-                             OnRepay="RepayLiabilityAsync"
-                             OnDeleteLiability="DeleteLiabilityAsync"
-                             LoadSchedule="LoadLiabilityScheduleAsync"
-                             FindSecurity="FindSecurityAsync"
-                             OnTrade="TradeAsync"
-                             OnPayout="RecordPayoutAsync"
-                             OnReconcile="() => dialog = Dialog.Reconcile" />
+                case Tabs.Capital:
+                    <CapitalSection OnReconcile="() => dialog = Dialog.Reconcile" />
                     break;
 
-                case TabReports:
-                    @* The home screen's period, in charts; then the months-long reports. *@
-                    <CategoryBreakdown CategoryRows="summary.ByCategory" PeriodRows="summary.ByPeriod" Categories="categories" Period="@SummaryPeriodLabel" />
-                    @if (summary.ByCategory.Count == 0)
-                    {
-                        <EmptyState Icon="📊" Title="@T.NoChartData">
-                            <p>@T.NoChartDataHint</p>
-                        </EmptyState>
-                    }
-                    <Reports Data="reports" Months="reportMonths" Categories="categories" OnMonthsChanged="ChangeReportMonthsAsync" />
+                case Tabs.Reports:
+                    <ReportsSection />
                     break;
 
-                case TabPlanning:
-                    <Budgets Items="budgets.Where(b => b.WalletId == viewWalletId).ToList()"
-                             Categories="categories.InBook(viewWalletId)"
-                             Saving="saving"
-                             OnCreate="AddBudgetAsync"
-                             OnUpdate="UpdateBudgetAsync"
-                             OnDelete="DeleteBudgetAsync" />
-
-                    <Goals Items="goals.Where(g => g.WalletId == viewWalletId).ToList()"
-                           Categories="categories.InBook(viewWalletId)"
-                           Saving="saving"
-                           OnCreate="AddGoalAsync"
-                           OnUpdate="UpdateGoalAsync"
-                           OnContribute="ContributeToGoalAsync"
-                           OnDelete="DeleteGoalAsync" />
-
-                    <Reserves Items="reserves.Items.Where(r => r.WalletId == viewWalletId).ToList()"
-                              Categories="categories.InBook(viewWalletId)"
-                              Accounts="UsableAccounts"
-                              BookWalletId="viewWalletId"
-                              DisplayCurrency="@reserves.Currency"
-                              Saving="saving"
-                              OnCreate="AddReserveAsync"
-                              OnUpdate="UpdateReserveAsync"
-                              OnSetAside="SetAsideAsync"
-                              OnPay="PayReserveAsync"
-                              OnDelete="DeleteReserveAsync" />
-
-                    <RecurringTransactions Items="recurringTransactions.Where(r => r.WalletId == viewWalletId).ToList()"
-                                           Categories="categories.InBook(viewWalletId)"
-                                           Accounts="UsableAccounts"
-                                           Saving="saving"
-                                           OnCreate="AddRecurringAsync"
-                                           OnUpdate="UpdateRecurringAsync"
-                                           OnExecute="ExecuteRecurringAsync"
-                                           OnDelete="DeleteRecurringAsync" />
+                case Tabs.Planning:
+                    <PlanningSection />
                     break;
 
-                case TabManage:
-                    @if (Phone is not null)
-                    {
-                        <PhoneCapturePanel Phone="Phone" />
-                    }
-
-                    <CategoryManager Categories="categories.InBook(viewWalletId)"
-                                     Saving="saving"
-                                     OnCreate="AddCategoryAsync"
-                                     OnUpdate="UpdateCategoryAsync"
-                                     OnArchive="ArchiveCategoryAsync"
-                                     OnDelete="DeleteCategoryAsync" />
-
-                    <Wallets Items="wallets"
-                             Saving="saving"
-                             BotUsername="@botUsername"
-                             OnCreate="CreateWalletAsync"
-                             OnJoin="JoinWalletAsync"
-                             LoadView="LoadWalletViewAsync"
-                             OnRegenerateInvite="RegenerateWalletInviteAsync"
-                             OnRemoveMember="RemoveWalletMemberAsync"
-                             OnLeave="LeaveWalletAsync"
-                             OnDelete="DeleteWalletAsync"
-                             OnSettingsChanged="ChangeWalletSettingsAsync"
-                             LoadSplit="LoadWalletSplitAsync"
-                             OnSplitSettings="UpdateWalletSplitAsync"
-                             OnSettle="SettleAsync"
-                             OnDeleteSettlement="DeleteSettlementAsync" />
-
-                    <AccessTokens Items="apiTokens"
-                                  McpUrl="@Api.McpUrl"
-                                  Saving="saving"
-                                  OnCreate="CreateApiTokenAsync"
-                                  OnRevoke="RevokeApiTokenAsync" />
-
-                    @if (isAdmin)
-                    {
-                        <h2 class="section-title">@T.Stats</h2>
-                        <AdminStats />
-                    }
+                case Tabs.More:
+                    <MoreSection BotUsername="@botUsername" />
                     break;
 
                 default:
-                    <OnboardingCard Data="onboarding" OnStep="GoToStepAsync" OnHide="HideOnboardingAsync" />
-
-                    <SummaryCard Summary="summary"
-                                 SummaryMode="@summaryMode"
-                                 Month="summaryMonth"
-                                 Loading="summaryLoading"
-                                 OnModeChanged="ChangeSummaryModeAsync"
-                                 OnMonthChanged="ChangeSummaryMonthAsync" />
-
-                    <TransactionList Transactions="transactions"
-                                     Filter="historyFilter"
-                                     HasMore="hasMoreTransactions"
-                                     LoadingMore="loadingMoreTransactions"
-                                     OnFilterChanged="ChangeHistoryFilterAsync"
-                                     OnLoadMore="LoadMoreTransactionsAsync"
-                                     Categories="categories.InBook(viewWalletId)"
-                                     Tags="tags"
-                                     Wallets="wallets"
-                                     CurrentUserId="currentUserId"
-                                     Rates="rates"
-                                     SelectedCurrency="@currency"
-                                     Saving="saving"
-                                     OnRefresh="RefreshAsync"
-                                     OnEdit="OpenEdit"
-                                     OnDelete="DeleteTransactionAsync" />
+                    <HomeSection OnStep="GoToStepAsync" OnEdit="OpenEdit" />
                     break;
             }
         }
@@ -223,29 +93,12 @@
                 <Icon Name="plus" Size="26" />
             </button>
         }
-        <TabBar Items="Tabs()" Selected="@tab" Label="@T.Sections" OnSelected="SelectTabAsync" />
+        <TabBar Items="TabItems()" Selected="@state.Tab" Label="@T.Sections" OnSelected="SelectTabAsync" />
     }
 
     @if (addOpen)
     {
-        <Modal Title="@T.NewEntry" OnClose="() => addOpen = false">
-            @if (!string.IsNullOrWhiteSpace(error))
-            {
-                <ErrorBanner Message="@error" OnDismiss="() => error = null" />
-            }
-            <TransactionForm Form="form"
-                             Accounts="UsableAccounts"
-                             Categories="categories"
-                             Tags="tags"
-                             Wallets="wallets"
-                             SelectedTagIds="selectedTagIds"
-                             Saving="saving"
-                             OnSubmit="AddTransactionAsync"
-                             OnToggleTag="ToggleTagSelection"
-                             OnAddTag="AddTagAsync"
-                             OnUpdateTag="UpdateTagAsync"
-                             OnDeleteTag="DeleteTagAsync" />
-        </Modal>
+        <AddEntrySheet OnClose="() => addOpen = false" />
     }
 
     @switch (dialog)
@@ -255,84 +108,27 @@
             break;
 
         case Dialog.Profile:
-            <ProfileModal DisplayCurrency="@currency"
-                          EntryCurrency="@entryCurrency"
-                          DarkTheme="darkTheme"
-                          Saving="saving"
-                          OnDisplayCurrencyChanged="ChangeDisplayCurrencyAsync"
-                          OnEntryCurrencyChanged="ChangeEntryCurrencyAsync"
-                          Wallets="wallets"
-                          DefaultWalletId="defaultWalletId"
-                          OnDefaultWalletChanged="ChangeDefaultWalletAsync"
-                          WalletAlerts="@walletAlerts"
-                          Accounts="UsableAccounts"
-                          DefaultAccountId="defaultAccountId"
-                          OnDefaultAccountChanged="ChangeDefaultAccountAsync"
-                          OnWalletAlertsChanged="ChangeWalletAlertsAsync"
-                          WeeklyReport="weeklyReport"
-                          MonthlyReport="monthlyReport"
-                          OnReportsChanged="ChangeReportsAsync"
-                          OnLanguageChanged="ChangeLanguageAsync"
-                          OnToggleTheme="ToggleThemeAsync"
-                          OnImport="() => dialog = Dialog.Import"
-                          OnSuggestIdea="() => dialog = Dialog.Feedback"
-                          OnExport="ExportCsvAsync"
-                          OnDeleteAccount="() => dialog = Dialog.DeleteAccount"
-                          LoadServerVersion="LoadServerVersionAsync"
-                          OnClose="CloseDialog" />
-            break;
-
-        case Dialog.Import:
-            <ImportModal Accounts="UsableAccounts.Where(a => a.WalletId == viewWalletId).ToList()"
-                         WalletId="viewWalletId"
-                         Send="form => Api.ImportStatementAsync(form)"
-                         OnClose="CloseDialog"
-                         OnImported="ReloadTransactionDataAsync" />
+            <ProfileDialogs Theme="theme" OnClose="CloseDialog" />
             break;
 
         case Dialog.Reconcile:
-            <ReconcileModal WalletId="viewWalletId"
-                            Currency="@entryCurrency"
+            <ReconcileModal WalletId="state.ViewWalletId"
+                            Currency="@state.Profile.RecordedIn"
                             Load="LoadReconciliationAsync"
                             OnSave="SaveReconciliationAsync"
                             OnClose="CloseDialog" />
             break;
 
-        case Dialog.Feedback:
-            <FeedbackModal OnSend="SendFeedbackAsync" OnClose="CloseDialog" />
-            break;
-
-        case Dialog.DeleteAccount:
-            <DeleteAccountModal Saving="saving" OnConfirm="DeleteAccountAsync" OnClose="CloseDialog" />
-            break;
-
         case Dialog.Edit when editing is not null:
-            <EditModal Form="editForm"
-                       Accounts="UsableAccounts"
-                       IsAuthor="@(editing.AuthorId is null || editing.AuthorId == currentUserId)"
-                       Categories="categories"
-                       Tags="tags"
-                       Wallets="wallets"
-                       Saving="saving"
-                       OnSave="SaveEditAsync"
-                       OnClose="CloseDialog" />
+            <EditEntryDialog Entry="editing" OnClose="CloseDialog" />
             break;
     }
 </div>
 </CascadingValue>
+</CascadingValue>
 
 @code {
-    private const string ThemeStorageKey = "expensesTheme";
-
-    // Sections in the bottom bar; home (the summary and the history) is the default.
-    private const string TabHistory = "history";
-    private const string TabAccounts = "accounts";
-    private const string TabCapital = "capital";
-    private const string TabReports = "reports";
-    private const string TabPlanning = "planning";
-    private const string TabManage = "manage";
-
-    private enum Dialog { None, Help, Profile, Import, DeleteAccount, Edit, Feedback, Reconcile }
+    private enum Dialog { None, Help, Profile, Edit, Reconcile }
 
     [CascadingParameter] public UiText T { get; set; } = UiText.En;
 
@@ -342,78 +138,18 @@
     [Inject] private IJSRuntime JS { get; set; } = null!;
     [Inject] private NavigationManager Navigation { get; set; } = null!;
     [Inject] private Microsoft.Extensions.Configuration.IConfiguration Configuration { get; set; } = null!;
-    [Inject] private IServiceProvider Services { get; set; } = null!;
 
-    /// <summary>The phone's own capture: only in the Android app.</summary>
-    private IPhoneCapture? Phone => Services.GetService(typeof(IPhoneCapture)) as IPhoneCapture;
+    private HomeState state = null!;
+    private AppTheme theme = null!;
 
-    // Data
-    private List<CategoryDto> categories = [];
-    private List<TransactionDto> transactions = [];
-    private HistoryFilter historyFilter = new();
-    private bool hasMoreTransactions;
-    private bool loadingMoreTransactions;
-    private int historyRequest;
-    private List<RecurringTransactionDto> recurringTransactions = [];
-    private List<BudgetDto> budgets = [];
-    private AccountsDto accounts = AccountsDto.Empty("AMD");
-    private List<TransferDto> transfers = [];
-    private List<GoalDto> goals = [];
-    private ReservesDto reserves = ReservesDto.Empty("AMD");
-    private CapitalDto capital = CapitalDto.Empty("AMD");
+    /// <summary>Open sheets and dialogs, newest last: what Telegram's Back button closes.</summary>
+    private readonly BackStack back = new();
 
-    /// <summary>Loaded when the Reports tab is first opened, then kept until the data changes.</summary>
-    private ReportsDto? reports;
-    private int reportMonths = 12;
+    /// <summary>The add-entry sheet.</summary>
+    private bool addOpen;
 
-    /// <summary>Personal access tokens for MCP clients; loaded with the More tab.</summary>
-    private List<ApiTokenDto> apiTokens = [];
-    private List<TagDto> tags = [];
-    private List<ExchangeRateDto> rates = [];
-    private List<WalletDto> wallets = [];
-    private UserSummaryDto summary = UserSummaryDto.Empty("AMD");
-
-    // View state
-    private bool loading = true;
-    private bool saving;
-    private string? error;
-    /// <summary>The developer's account: sees the usage statistics at the end of the More tab.</summary>
-    private bool isAdmin;
-    /// <summary>Display currency: totals, conversions and the history's ~ amounts.</summary>
-    private string currency = "AMD";
-
-    /// <summary>Entry currency: what the add form starts with.</summary>
-    private string entryCurrency = "AMD";
-
-    /// <summary>The shared wallet the add form starts with; null for personal.</summary>
-    private long? defaultWalletId;
-
-    /// <summary>Whose entries the summary, charts and history show: a wallet's (every member's) or, when null, the user's own.</summary>
-    private long? viewWalletId;
-
-    /// <summary>The signed-in user, to tell their entries from other wallet members'.</summary>
-    private long? currentUserId;
-
-    /// <summary>"each", "digest" or "off": messages about other members' entries.</summary>
-    private string walletAlerts = "each";
-
-    /// <summary>Which summaries the bot sends: the week's on Sundays, the month's on the 1st.</summary>
-    private bool weeklyReport = true;
-    private bool monthlyReport = true;
-
-    /// <summary>The account the add form starts with; null for none.</summary>
-    private long? defaultAccountId;
-    private string summaryMode = "month";
-    private DateTime summaryMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
-    private bool summaryLoading;
-    private int summaryRequest;
-    private bool darkTheme;
     private Dialog dialog;
-    private string tab = TabHistory;
-    private string? botUsername;
-
-    /// <summary>The bot's chat; BotUsername may come with or without the "@".</summary>
-    private string BotLink => $"https://t.me/{botUsername?.TrimStart('@')}";
+    private TransactionDto? editing;
 
     /// <summary>Opened as the public demo: a made-up household, read-only.</summary>
     private bool demo;
@@ -421,26 +157,38 @@
     /// <summary>The API refused the credentials the app sent (or it sent none).</summary>
     private bool notSignedIn;
 
-    // New transaction form and the transaction being edited
-    private TransactionFormModel form = new();
-    private readonly HashSet<long> selectedTagIds = [];
-    private TransactionFormModel editForm = new();
-    private TransactionDto? editing;
+    /// <summary>Inside Telegram the main button adds an entry and Back closes sheets; on the site and in the Android app the page's own buttons do.</summary>
+    private bool inTelegram;
 
-    protected override async Task OnInitializedAsync()
+    private string? botUsername;
+
+    /// <summary>The bot's chat; BotUsername may come with or without the "@".</summary>
+    private string BotLink => $"https://t.me/{botUsername?.TrimStart('@')}";
+
+    /// <summary>The bottom bar and the add button: once there is something to show.</summary>
+    private bool ShowsNavigation => !state.Loading && !notSignedIn;
+
+    protected override void OnInitialized()
     {
-        await TryJsAsync(async () => await Telegram.ReadyAsync());
-        await TryJsAsync(async () => inTelegram = await Telegram.IsTelegramAsync());
+        state = new HomeState(Api, Language, Telegram);
+        theme = new AppTheme(JS, Telegram);
+        state.Changed += OnStateChanged;
         back.Changed += OnBackStackChanged;
         Telegram.BackPressed += OnBackPressedAsync;
         Telegram.MainButtonPressed += OnMainButtonPressedAsync;
-        await LoadThemeAsync();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await JsInterop.TryAsync(async () => await Telegram.ReadyAsync());
+        await JsInterop.TryAsync(async () => inTelegram = await Telegram.IsTelegramAsync());
+        await theme.LoadAsync();
 
         // Until the profile arrives, speak the language of the user's Telegram app.
-        await TryJsAsync(async () => Language.Set(UiText.LanguageFromTelegram(await Telegram.GetLanguageCodeAsync())));
-        await ApplyStartParameterAsync();
+        await JsInterop.TryAsync(async () => Language.Set(UiText.LanguageFromTelegram(await Telegram.GetLanguageCodeAsync())));
+        await FillDraftFromLinkAsync();
         botUsername = Configuration["BotUsername"];
-        await TryJsAsync(async () =>
+        await JsInterop.TryAsync(async () =>
         {
             if (await Telegram.GetDemoLanguageAsync() is { } demoLanguage)
             {
@@ -449,211 +197,218 @@
             }
         });
 
+        string? profileError = null;
         try
         {
-            var profile = await Api.GetProfileAsync();
-            currency = profile.ShownIn;
-            entryCurrency = profile.RecordedIn;
-            form.Currency = entryCurrency;
-            defaultWalletId = profile.DefaultWalletId;
-            form.WalletId = defaultWalletId;
-            viewWalletId = defaultWalletId;
-            currentUserId = profile.Id;
-            walletAlerts = profile.WalletAlerts ?? "each";
-            weeklyReport = profile.WeeklyReport;
-            monthlyReport = profile.MonthlyReport;
-            defaultAccountId = profile.DefaultAccountId;
-            form.AccountId = defaultAccountId;
-            isAdmin = profile.IsAdmin;
-            Language.Set(profile.Language);
+            await state.LoadProfileAsync();
         }
         catch (ApiException ex) when (ex.StatusCode == 401)
         {
             // Opened outside Telegram, an expired session, or the demo is switched off on the server:
             // every other request would fail the same way, so don't send them.
             notSignedIn = true;
-            loading = false;
+            state.StopLoading();
             return;
         }
         catch (Exception ex)
         {
-            error = T.WithReason(T.ErrorLoadProfile, ex);
+            profileError = T.WithReason(T.ErrorLoadProfile, ex);
         }
 
-        await LoadAsync();
-        await OpenFromLinkAsync();
+        await state.LoadAsync();
 
-        // After the first load, which clears the error banner, so a failed join stays visible.
-        if (await JoinWalletFromStartParameterAsync())
-        {
-            wallets = await Api.GetWalletsAsync();
-            await RefreshDefaultWalletAsync();
-        }
+        // The load clears the banner, so what went wrong around it is shown after.
+        if (profileError is not null && state.Error is null)
+            state.ShowError(profileError);
+
+        await OpenScreenFromLinkAsync();
+        await JoinWalletFromLinkAsync();
     }
 
-    /// <summary>
-    /// Reloads all data. Only the first load shows the placeholder: later reloads keep
-    /// the panels mounted, so open forms and history filters survive a refresh.
-    /// </summary>
-    private async Task LoadAsync()
-    {
-        error = null;
+    private void OnStateChanged() => _ = InvokeAsync(StateHasChanged);
 
-        try
-        {
-            // Requests are independent, so run them in parallel.
-            var categoriesTask = Api.GetCategoriesAsync();
-            var historyVersion = ++historyRequest;
-            var transactionsTask = Api.GetTransactionsAsync(historyFilter, currency: currency, walletId: viewWalletId);
-            var summaryVersion = ++summaryRequest;
-            var summaryTask = Api.GetSummaryAsync(summaryMode, currency, summaryMonth, viewWalletId);
-            var recurringTask = Api.GetRecurringTransactionsAsync();
-            var budgetsTask = Api.GetBudgetsAsync();
-            var goalsTask = Api.GetGoalsAsync();
-            var reservesTask = Api.GetReservesAsync();
-            var tagsTask = Api.GetTagsAsync();
-            var ratesTask = Api.GetExchangeRatesAsync();
-            var walletsTask = Api.GetWalletsAsync();
-            var accountsTask = ReloadAccountsAsync();
-            var onboardingTask = RefreshOnboardingAsync();
+    // Sections and dialogs
 
-            await Task.WhenAll(categoriesTask, transactionsTask, summaryTask, recurringTask,
-                budgetsTask, goalsTask, reservesTask, tagsTask, ratesTask, walletsTask, accountsTask, onboardingTask);
-
-            categories = categoriesTask.Result;
-            if (historyVersion == historyRequest)
-                SetFirstPage(transactionsTask.Result);
-            if (summaryVersion == summaryRequest)
-                summary = summaryTask.Result;
-            recurringTransactions = recurringTask.Result;
-            budgets = budgetsTask.Result;
-            goals = goalsTask.Result;
-            reserves = reservesTask.Result;
-            tags = tagsTask.Result;
-            rates = ratesTask.Result;
-            wallets = walletsTask.Result;
-
-            // The wallet picked in the form may have been left or deleted.
-            ForgetMissingWallets();
-        }
-        catch (Exception ex)
-        {
-            error = T.WithReason(T.ErrorLoadData, ex);
-        }
-        finally
-        {
-            loading = false;
-        }
-    }
-
-    private Task RefreshAsync() => RunAsync(LoadAsync, T.ErrorRefresh);
+    private TabBar.Item[] TabItems() =>
+    [
+        new(Tabs.Home, T.Home, "home"),
+        new(Tabs.Accounts, T.Accounts, "wallet"),
+        new(Tabs.Capital, T.Capital, "bank"),
+        new(Tabs.Reports, T.Reports, "chart"),
+        new(Tabs.Planning, T.Planning, "calendar"),
+        new(Tabs.More, T.More, "grid")
+    ];
 
     private async Task SelectTabAsync(string value)
     {
-        if (tab != value)
+        if (state.Tab != value)
         {
             // A new section starts at its top, as in any app with a bottom bar.
-            await TryJsAsync(async () => await JS.InvokeVoidAsync("scrollTo", 0, 0));
-            await TryJsAsync(async () => await Telegram.HapticAsync("select"));
+            await JsInterop.TryAsync(async () => await JS.InvokeVoidAsync("scrollTo", 0, 0));
+            await JsInterop.TryAsync(async () => await Telegram.HapticAsync("select"));
         }
-        tab = value;
-        if (tab == TabReports)
-            await ReloadReportsAsync();
-        else if (tab == TabManage)
-            await ReloadApiTokensAsync();
+
+        state.Tab = value;
+        if (value == Tabs.Reports)
+            await state.ReloadReportsAsync();
     }
 
-    private async Task ReloadApiTokensAsync()
+    /// <summary>A step of the onboarding checklist opens the place where it's done.</summary>
+    private async Task GoToStepAsync(string step)
+    {
+        switch (step)
+        {
+            case "entry":
+                addOpen = true;
+                pendingFocus = "amount";
+                break;
+            case "accounts":
+                await SelectTabAsync(Tabs.Accounts);
+                break;
+            case "plan":
+                await SelectTabAsync(Tabs.Planning);
+                break;
+            case "capture":
+                await SelectTabAsync(Tabs.More);
+                break;
+            case "capital":
+                await SelectTabAsync(Tabs.Capital);
+                break;
+        }
+    }
+
+    private void OpenAddSheet()
+    {
+        addOpen = true;
+        _ = JsInterop.TryAsync(async () => await Telegram.HapticAsync("light"));
+    }
+
+    private void OpenEdit(TransactionDto transaction)
+    {
+        editing = transaction;
+        dialog = Dialog.Edit;
+    }
+
+    private void CloseDialog()
+    {
+        dialog = Dialog.None;
+        editing = null;
+    }
+
+    // Reconciliation
+
+    /// <summary>Null, which the dialog explains, when it can't be loaded.</summary>
+    private async Task<ReconciliationDto?> LoadReconciliationAsync(long? walletId)
     {
         try
         {
-            apiTokens = await Api.GetApiTokensAsync();
+            return await Api.GetReconciliationAsync(walletId);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            error = T.WithReason(T.ErrorTokens, ex);
+            return null;
         }
     }
 
-    private async Task<CreatedApiTokenDto?> CreateApiTokenAsync(string name)
-    {
-        CreatedApiTokenDto? created = null;
-        await RunAsync(async () =>
-        {
-            created = await Api.CreateApiTokenAsync(name);
-            apiTokens = await Api.GetApiTokensAsync();
-        }, T.ErrorTokens);
-        return created;
-    }
-
-    private Task RevokeApiTokenAsync(long id) =>
-        RunAsync(async () =>
-        {
-            await Api.DeleteApiTokenAsync(id);
-            apiTokens.RemoveAll(t => t.Id == id);
-        }, T.ErrorTokens);
-
-    /// <summary>Reports are heavier than the rest: they load only on their tab.</summary>
-    private async Task ReloadReportsAsync()
+    /// <summary>Everything may have changed: balances, valuations, debts and the plan.</summary>
+    private async Task<string?> SaveReconciliationAsync(object request)
     {
         try
         {
-            reports = await Api.GetReportsAsync(currency, viewWalletId, reportMonths);
+            await Api.ReconcileAsync(request);
+            CloseDialog();
+            state.Tab = Tabs.Capital;
+            await state.LoadAsync();
+            return null;
         }
         catch (Exception ex)
         {
-            error = T.WithReason(T.ErrorLoadReports, ex);
+            return T.WithReason(T.ErrorReconcile, ex);
         }
     }
 
-    private Task ChangeReportMonthsAsync(int months)
+    // Links into the app
+
+    /// <summary>
+    /// t.me/your_bot/app?startapp=expense_1500_Lunch opens the app with the amount
+    /// (and optionally a note) filled in. Telegram only allows A-Z, a-z, 0-9, "_" and "-" in startapp.
+    /// </summary>
+    private async Task FillDraftFromLinkAsync()
     {
-        reportMonths = months;
-        return ReloadReportsAsync();
+        var parts = (await StartParameterAsync("expense") ?? "").Split('_', 2);
+        if (!decimal.TryParse(parts[0], NumberStyles.Number, CultureInfo.InvariantCulture, out var amount) || amount <= 0)
+            return;
+
+        state.Draft.Amount = (double)amount;
+        if (parts.Length == 2)
+            state.Draft.Note = parts[1];
+        addOpen = true;
     }
 
-    private TabBar.Item[] Tabs() =>
-    [
-        new(TabHistory, T.Home, "home"),
-        new(TabAccounts, T.Accounts, "wallet"),
-        new(TabCapital, T.Capital, "bank"),
-        new(TabReports, T.Reports, "chart"),
-        new(TabPlanning, T.Planning, "calendar"),
-        new(TabManage, T.More, "grid")
-    ];
-
-    /// <summary>The bottom bar and the add button: once there is something to show.</summary>
-    private bool ShowsNavigation => !loading && !notSignedIn;
-
-    /// <summary>What the summary covers, as a caption for the charts on the Reports tab.</summary>
-    private string SummaryPeriodLabel => summaryMode switch
+    /// <summary>
+    /// The bot's buttons open a screen of the app directly: "?open=reconcile" (or
+    /// t.me/your_bot/app?startapp=open_reconcile) opens the reconciliation, "?open=capital"
+    /// and "?open=reports" those tabs.
+    /// </summary>
+    private async Task OpenScreenFromLinkAsync()
     {
-        "month" => T.MonthTitle(summaryMonth),
-        "30days" => T.Last30Days,
-        _ => T.AllTime
-    };
+        var target = await StartParameterAsync("open");
+        if (string.IsNullOrEmpty(target))
+        {
+            var query = new Uri(Navigation.Uri).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries);
+            target = query.Select(p => p.Split('=', 2)).FirstOrDefault(p => p[0] == "open" && p.Length == 2)?[1];
+        }
 
-    // Sheets, Telegram's own buttons, haptics
+        switch (target)
+        {
+            case "reconcile":
+                state.Tab = Tabs.Capital;
+                dialog = Dialog.Reconcile;
+                break;
+            case "capital":
+                state.Tab = Tabs.Capital;
+                break;
+            case "reports":
+                await SelectTabAsync(Tabs.Reports);
+                break;
+            case "accounts":
+                state.Tab = Tabs.Accounts;
+                break;
+        }
+    }
 
-    /// <summary>Open sheets and dialogs, newest last: what Telegram's Back button closes.</summary>
-    private readonly BackStack back = new();
+    /// <summary>t.me/your_bot/app?startapp=join_ABCD2345 joins that wallet.</summary>
+    private async Task JoinWalletFromLinkAsync()
+    {
+        if (await StartParameterAsync("join") is not { Length: > 0 } inviteCode)
+            return;
 
-    /// <summary>Inside Telegram the main button adds an entry and Back closes sheets; on the site and in the Android app the page's own buttons do.</summary>
-    private bool inTelegram;
+        try
+        {
+            await Api.JoinWalletAsync(inviteCode);
+        }
+        catch (Exception ex)
+        {
+            state.ShowError(T.WithReason(T.ErrorJoinFromLink, ex));
+            return;
+        }
 
-    /// <summary>The add-entry sheet.</summary>
-    private bool addOpen;
+        await state.ReloadAfterJoiningAsync();
+    }
+
+    private async Task<string?> StartParameterAsync(string key)
+    {
+        string? value = null;
+        await JsInterop.TryAsync(async () => value = await Telegram.GetStartParamAsync(key));
+        return value;
+    }
+
+    // Telegram's own buttons, focus
 
     /// <summary>A field to focus once the sheet holding it is on screen.</summary>
     private string? pendingFocus;
 
     private (bool Back, bool Main, string Text)? appliedNative;
-
-    private void OpenAddSheet()
-    {
-        addOpen = true;
-        _ = TryJsAsync(async () => await Telegram.HapticAsync("light"));
-    }
 
     private Task OnBackPressedAsync() => InvokeAsync(async () =>
     {
@@ -683,7 +438,7 @@
             return;
 
         appliedNative = wanted;
-        await TryJsAsync(async () =>
+        await JsInterop.TryAsync(async () =>
         {
             await Telegram.SetBackButtonAsync(wanted.Back);
             await Telegram.SetMainButtonAsync(wanted.Text, wanted.Main);
@@ -697,1265 +452,15 @@
         if (pendingFocus is { } id && addOpen)
         {
             pendingFocus = null;
-            await TryJsAsync(async () => await JS.FocusAsync(id));
+            await JsInterop.TryAsync(async () => await JS.FocusAsync(id));
         }
     }
 
     public void Dispose()
     {
+        state.Changed -= OnStateChanged;
         back.Changed -= OnBackStackChanged;
         Telegram.BackPressed -= OnBackPressedAsync;
         Telegram.MainButtonPressed -= OnMainButtonPressedAsync;
-    }
-
-    // Targeted reloads: after a change, ask only for what it can affect.
-
-    /// <summary>
-    /// After transactions change: the history, the summary and what is computed from
-    /// transactions (budget spending, goal savings). Categories, tags, wallets and rates stay.
-    /// </summary>
-    private Task ReloadTransactionDataAsync() =>
-        Task.WhenAll(ReloadHistoryAsync(), ReloadSummaryAsync(), ReloadBudgetsAndGoalsAsync(), ReloadAccountsAsync(),
-            tab == TabReports ? ReloadReportsAsync() : Task.CompletedTask, RefreshOnboardingAsync());
-
-    /// <summary>Balances change with every entry recorded to an account, and with transfers.</summary>
-    private async Task ReloadAccountsAsync()
-    {
-        var accountsTask = Api.GetAccountsAsync(currency);
-        var transfersTask = Api.GetTransfersAsync();
-        var capitalTask = Api.GetCapitalAsync(currency, viewWalletId);
-        await Task.WhenAll(accountsTask, transfersTask, capitalTask);
-
-        accounts = accountsTask.Result;
-        transfers = transfersTask.Result;
-        capital = capitalTask.Result;
-    }
-
-    /// <summary>The net worth of the shown book: personal, or a wallet's.</summary>
-    private async Task ReloadCapitalAsync()
-    {
-        capital = await Api.GetCapitalAsync(currency, viewWalletId);
-        await RefreshOnboardingAsync();
-    }
-
-    // Capital
-
-    private Task<bool> CreateAssetAsync(AssetForm asset) =>
-        string.IsNullOrWhiteSpace(asset.Name)
-            ? NameMissing()
-            : RunAsync(async () =>
-            {
-                await Api.CreateAssetAsync(asset, viewWalletId);
-                await ReloadCapitalAsync();
-            }, T.ErrorCapital);
-
-    private Task<bool> UpdateAssetAsync(AssetUpdate update) =>
-        RunAsync(async () =>
-        {
-            await Api.UpdateAssetAsync(update.AssetId, update.Form);
-            await ReloadCapitalAsync();
-        }, T.ErrorCapital);
-
-    private Task<bool> ValueAssetAsync(long id, long valueMinor) =>
-        RunAsync(async () =>
-        {
-            await Api.ValueAssetAsync(id, valueMinor);
-            await ReloadCapitalAsync();
-        }, T.ErrorCapital);
-
-    private async Task<(SecurityDto?, string?)> FindSecurityAsync(string ticker)
-    {
-        try
-        {
-            return (await Api.FindSecurityAsync(ticker), null);
-        }
-        catch (Exception ex)
-        {
-            return (null, T.WithReason(T.FindTicker, ex));
-        }
-    }
-
-    /// <summary>Units bought or sold; the account's balance and the transfers change too.</summary>
-    private async Task<TradeResultDto?> TradeAsync(HoldingTrade trade)
-    {
-        TradeResultDto? result = null;
-        await RunAsync(async () =>
-        {
-            result = await Api.TradeAsync(trade);
-            await ReloadAccountsAsync();
-        }, T.ErrorCapital);
-        return result;
-    }
-
-    /// <summary>A dividend, coupon or rent is income: the list, the summary and the account follow.</summary>
-    private Task<bool> RecordPayoutAsync(AssetPayout payout) =>
-        RunAsync(async () =>
-        {
-            await Api.RecordPayoutAsync(payout);
-            await ReloadTransactionDataAsync();
-        }, T.ErrorCapital);
-
-    private Task DeleteAssetAsync(long id) =>
-        RunAsync(async () =>
-        {
-            await Api.DeleteAssetAsync(id);
-            await ReloadCapitalAsync();
-        }, T.ErrorCapital);
-
-    /// <summary>A debt's payment becomes a regular payment with its own category.</summary>
-    private Task<bool> CreateLiabilityAsync(LiabilityForm debt) =>
-        string.IsNullOrWhiteSpace(debt.Name)
-            ? NameMissing()
-            : RunAsync(async () =>
-            {
-                await Api.CreateLiabilityAsync(debt, viewWalletId);
-                await Task.WhenAll(ReloadCapitalAsync(), ReloadRecurringAsync(), ReloadCategoriesAsync());
-            }, T.ErrorCapital);
-
-    private Task<bool> UpdateLiabilityAsync(LiabilityUpdate update) =>
-        RunAsync(async () =>
-        {
-            await Api.UpdateLiabilityAsync(update.LiabilityId, update.Form);
-            await Task.WhenAll(ReloadCapitalAsync(), ReloadRecurringAsync());
-        }, T.ErrorCapital);
-
-    /// <summary>The money left an account, and the payment or the term changed.</summary>
-    private Task<bool> RepayLiabilityAsync(LiabilityRepayment repayment) =>
-        RunAsync(async () =>
-        {
-            await Api.RepayLiabilityAsync(repayment);
-            await Task.WhenAll(ReloadAccountsAsync(), ReloadRecurringAsync());
-        }, T.ErrorCapital);
-
-    private Task DeleteLiabilityAsync(long id) =>
-        RunAsync(async () =>
-        {
-            await Api.DeleteLiabilityAsync(id);
-            await Task.WhenAll(ReloadCapitalAsync(), ReloadRecurringAsync());
-        }, T.ErrorCapital);
-
-    private async Task<LiabilityScheduleDto?> LoadLiabilityScheduleAsync(long id)
-    {
-        try
-        {
-            return await Api.GetLiabilityScheduleAsync(id);
-        }
-        catch (Exception ex)
-        {
-            error = T.WithReason(T.ErrorLoadCapital, ex);
-            StateHasChanged();
-            return null;
-        }
-    }
-
-    private async Task<AccountHistoryDto?> LoadAccountHistoryAsync(long id, DateOnly? from, DateOnly? to)
-    {
-        try
-        {
-            return await Api.GetAccountHistoryAsync(id, from, to);
-        }
-        catch (Exception ex)
-        {
-            error = T.WithReason(T.ErrorLoadAccounts, ex);
-            StateHasChanged();
-            return null;
-        }
-    }
-
-    // Reconciliation
-
-    private async Task<ReconciliationDto?> LoadReconciliationAsync(long? walletId)
-    {
-        try
-        {
-            return await Api.GetReconciliationAsync(walletId);
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>Everything may have changed: balances, valuations, debts and the plan.</summary>
-    private async Task<string?> SaveReconciliationAsync(object request)
-    {
-        try
-        {
-            await Api.ReconcileAsync(request);
-            CloseDialog();
-            tab = TabCapital;
-            await LoadAsync();
-            StateHasChanged();
-            return null;
-        }
-        catch (Exception ex)
-        {
-            return T.WithReason(T.ErrorReconcile, ex);
-        }
-    }
-
-    private async Task ReloadCategoriesAsync() => categories = await Api.GetCategoriesAsync();
-
-    private Task<bool> NameMissing()
-    {
-        error = T.EnterName;
-        return Task.FromResult(false);
-    }
-
-    /// <summary>Accounts an entry can be recorded to: any active one, personal or a wallet's.</summary>
-    private List<AccountDto> UsableAccounts => accounts.Accounts.Where(a => !a.IsArchived).ToList();
-
-    private Task<bool> CreateMoneyAccountAsync(AccountForm form) =>
-        RunAsync(async () =>
-        {
-            await Api.CreateAccountAsync(form.Name, form.Kind, form.Currency, Money.ToMinor(form.OpeningBalance), viewWalletId,
-                cardSuffix: form.CardSuffix);
-            await ReloadAccountsAsync();
-        }, T.ErrorAccounts);
-
-    private Task<bool> UpdateMoneyAccountAsync(AccountUpdate update, bool archived) =>
-        RunAsync(async () =>
-        {
-            await Api.UpdateAccountAsync(update.AccountId, update.Form.Name, update.Form.Kind,
-                Money.ToMinor(update.Form.OpeningBalance), archived, cardSuffix: update.Form.CardSuffix);
-            await ReloadAccountsAsync();
-        }, T.ErrorAccounts);
-
-    private Task DeleteMoneyAccountAsync(long id) =>
-        RunAsync(async () =>
-        {
-            await Api.DeleteMoneyAccountAsync(id);
-            await ReloadAccountsAsync();
-        }, T.ErrorAccounts);
-
-    private Task<bool> ReconcileMoneyAccountAsync(AccountReconcile reconcile) =>
-        RunAsync(async () =>
-        {
-            await Api.ReconcileAccountAsync(reconcile.AccountId, reconcile.BalanceMinor);
-            await ReloadAccountsAsync();
-        }, T.ErrorAccounts);
-
-    private Task<bool> TransferAsync(TransferForm transfer) =>
-        RunAsync(async () =>
-        {
-            await Api.CreateTransferAsync(transfer.FromAccountId!.Value, transfer.ToAccountId!.Value,
-                Money.ToMinor(transfer.Amount),
-                transfer.ReceivedAmount > 0 ? Money.ToMinor(transfer.ReceivedAmount) : null,
-                transfer.Note);
-            await ReloadAccountsAsync();
-        }, T.ErrorTransfer);
-
-    private Task DeleteTransferAsync(long id) =>
-        RunAsync(async () =>
-        {
-            await Api.DeleteTransferAsync(id);
-            await ReloadAccountsAsync();
-        }, T.ErrorTransfer);
-
-    private async Task ReloadBudgetsAndGoalsAsync()
-    {
-        var budgetsTask = Api.GetBudgetsAsync();
-        var goalsTask = Api.GetGoalsAsync();
-        await Task.WhenAll(budgetsTask, goalsTask);
-
-        budgets = budgetsTask.Result;
-        goals = goalsTask.Result;
-    }
-
-    private async Task ReloadRecurringAsync()
-    {
-        recurringTransactions = await Api.GetRecurringTransactionsAsync();
-        await RefreshOnboardingAsync();
-    }
-
-    /// <summary>After leaving or deleting a wallet: its entries became personal, and it may have been the one shown.</summary>
-    private async Task ReloadWalletsAndHistoryAsync()
-    {
-        wallets = await Api.GetWalletsAsync();
-        ForgetMissingWallets();
-        await ReloadViewAsync();
-    }
-
-    /// <summary>A wallet that was left or deleted can't stay picked in the form or as the default.</summary>
-    private void ForgetMissingWallets()
-    {
-        if (form.WalletId is { } walletId && wallets.All(w => w.Id != walletId))
-            form.WalletId = null;
-
-        if (defaultWalletId is { } defaultId && wallets.All(w => w.Id != defaultId))
-            defaultWalletId = null;
-
-        if (viewWalletId is { } viewId && wallets.All(w => w.Id != viewId))
-            viewWalletId = null;
-    }
-
-    /// <summary>
-    /// "👤 Mine" or "👥 Family": the summary, charts and history switch to it,
-    /// and the add form records there unless another wallet is picked in it.
-    /// </summary>
-    private Task ChangeViewAsync(long? walletId)
-    {
-        viewWalletId = walletId;
-        form.CategoryId = categories.TwinIn(form.CategoryId, walletId);
-        form.WalletId = walletId;
-        return ReloadViewAsync();
-    }
-
-    private Task ReloadViewAsync() =>
-        Task.WhenAll(ReloadSummaryAsync(), ReloadHistoryAsync(), ReloadCapitalAsync(),
-            tab == TabReports ? ReloadReportsAsync() : Task.CompletedTask);
-
-    /// <summary>
-    /// The first wallet a user creates or joins becomes their default on the server;
-    /// pick it up so the add form starts there too.
-    /// </summary>
-    private async Task RefreshDefaultWalletAsync()
-    {
-        var previous = defaultWalletId;
-        defaultWalletId = (await Api.GetProfileAsync()).DefaultWalletId;
-
-        if (form.WalletId == previous)
-            form.WalletId = defaultWalletId;
-    }
-
-    private Task ChangeWalletSettingsAsync(WalletSettings settings) =>
-        RunAsync(async () =>
-        {
-            await Api.UpdateWalletSettingsAsync(settings.WalletId, settings.MembersEditAll);
-            wallets = await Api.GetWalletsAsync();
-        }, T.ErrorWalletSettings);
-
-    private Task ChangeDefaultAccountAsync(long? accountId) =>
-        RunAsync(async () =>
-        {
-            await Api.SetDefaultAccountAsync(accountId);
-            defaultAccountId = accountId;
-            form.AccountId = accountId;
-        }, T.ErrorAccounts);
-
-    private Task ChangeReportsAsync((bool Weekly, bool Monthly) reports) =>
-        RunAsync(async () =>
-        {
-            await Api.SetReportsAsync(reports.Weekly, reports.Monthly);
-            weeklyReport = reports.Weekly;
-            monthlyReport = reports.Monthly;
-        }, T.ErrorChangeReports);
-
-    private Task ChangeWalletAlertsAsync(string mode) =>
-        RunAsync(async () =>
-        {
-            await Api.SetWalletAlertsAsync(mode);
-            walletAlerts = mode;
-        }, T.ErrorChangeWalletAlerts);
-
-    private Task ChangeDefaultWalletAsync(long? walletId) =>
-        RunAsync(async () =>
-        {
-            await Api.SetDefaultWalletAsync(walletId);
-            defaultWalletId = walletId;
-            form.WalletId = walletId;
-        }, T.ErrorChangeDefaultWallet);
-
-    /// <summary>
-    /// Reloads only the summary. Responses for a period the user has already
-    /// switched away from are dropped, so quick taps never show stale totals.
-    /// </summary>
-    private async Task ReloadSummaryAsync()
-    {
-        var request = ++summaryRequest;
-        summaryLoading = true;
-
-        try
-        {
-            var result = await Api.GetSummaryAsync(summaryMode, currency, summaryMonth, viewWalletId);
-            if (request == summaryRequest)
-                summary = result;
-        }
-        catch (Exception ex)
-        {
-            if (request == summaryRequest)
-                error = T.WithReason(T.ErrorRefreshSummary, ex);
-        }
-        finally
-        {
-            if (request == summaryRequest)
-                summaryLoading = false;
-        }
-    }
-
-    // History
-
-    private void SetFirstPage(List<TransactionDto> page)
-    {
-        transactions = page;
-        hasMoreTransactions = page.Count == HistoryFilter.PageSize;
-    }
-
-    /// <summary>Reloads the first page; answers for a filter the user has already changed are dropped.</summary>
-    private async Task ReloadHistoryAsync()
-    {
-        var request = ++historyRequest;
-
-        try
-        {
-            var page = await Api.GetTransactionsAsync(historyFilter, currency: currency, walletId: viewWalletId);
-            if (request == historyRequest)
-                SetFirstPage(page);
-        }
-        catch (Exception ex)
-        {
-            if (request == historyRequest)
-                error = T.WithReason(T.ErrorRefresh, ex);
-        }
-    }
-
-    private Task ChangeHistoryFilterAsync(HistoryFilter filter)
-    {
-        historyFilter = filter;
-        return ReloadHistoryAsync();
-    }
-
-    private async Task LoadMoreTransactionsAsync()
-    {
-        var request = historyRequest;
-        loadingMoreTransactions = true;
-
-        try
-        {
-            var page = await Api.GetTransactionsAsync(historyFilter, offset: transactions.Count, currency: currency, walletId: viewWalletId);
-            if (request != historyRequest)
-                return;
-
-            // A transaction added meanwhile shifts the pages: skip what is already shown.
-            transactions = [.. transactions, .. page.Where(t => transactions.All(shown => shown.Id != t.Id))];
-            hasMoreTransactions = page.Count == HistoryFilter.PageSize;
-        }
-        catch (Exception ex)
-        {
-            error = T.WithReason(T.ErrorRefresh, ex);
-        }
-        finally
-        {
-            loadingMoreTransactions = false;
-        }
-    }
-
-    private Task ChangeSummaryMonthAsync(DateTime month)
-    {
-        summaryMonth = month;
-        return ReloadSummaryAsync();
-    }
-
-    private Task ChangeSummaryModeAsync(string mode)
-    {
-        if (mode == summaryMode)
-            return Task.CompletedTask;
-
-        summaryMode = mode;
-        return ReloadSummaryAsync();
-    }
-
-    /// <summary>The header currency: totals, charts, the history's conversions and the bot's reports use it.</summary>
-    private Task ChangeDisplayCurrencyAsync(string value) =>
-        RunAsync(async () =>
-        {
-            await Api.SetDisplayCurrencyAsync(value);
-            currency = value;
-            await Task.WhenAll(ReloadSummaryAsync(), ReloadHistoryAsync(), ReloadAccountsAsync());
-        }, T.ErrorChangeCurrency);
-
-    /// <summary>The currency new entries get here and in the bot when none is named.</summary>
-    private Task ChangeEntryCurrencyAsync(string value) =>
-        RunAsync(async () =>
-        {
-            await Api.SetEntryCurrencyAsync(value);
-            entryCurrency = value;
-            form.Currency = value;
-        }, T.ErrorChangeCurrency);
-
-    /// <summary>The language is saved in the profile: the bot and notifications use it too.</summary>
-    private Task ChangeLanguageAsync(string language) =>
-        RunAsync(async () =>
-        {
-            await Api.SetLanguageAsync(language);
-            Language.Set(language);
-        }, T.ErrorChangeLanguage);
-
-    private void CloseDialog()
-    {
-        dialog = Dialog.None;
-        editing = null;
-    }
-
-    // Transactions
-
-    private async Task AddTransactionAsync()
-    {
-        if (!TryGetAmount(form.Amount, out var amountMinor))
-            return;
-
-        await RunAsync(async () =>
-        {
-            await Api.CreateTransactionAsync(
-                amountMinor, form.Currency, form.CategoryId, form.Note, form.Type,
-                selectedTagIds.Count > 0 ? selectedTagIds.ToList() : null,
-                form.WalletId,
-                form.IdempotencyKey,
-                form.OccurredAtUtcFor(),
-                form.AccountId);
-
-            selectedTagIds.Clear();
-            form = new TransactionFormModel
-            {
-                Currency = form.Currency, Type = form.Type, WalletId = form.WalletId, AccountId = form.AccountId
-            };
-            addOpen = false;
-            await ReloadTransactionDataAsync();
-        }, T.ErrorSaveTransaction);
-    }
-
-    private void OpenEdit(TransactionDto transaction)
-    {
-        editing = transaction;
-        editForm = new TransactionFormModel
-        {
-            Amount = transaction.AmountMinor / 100.0,
-            Currency = transaction.Currency,
-            CategoryId = transaction.CategoryId,
-            Note = transaction.Note,
-            Type = transaction.Type,
-            Date = transaction.OccurredAtUtc.ToLocalTime().Date,
-            TagIds = transaction.TransactionTags?.Select(tt => tt.TagId).ToHashSet() ?? [],
-            WalletId = transaction.WalletId,
-            AccountId = transaction.AccountId
-        };
-        dialog = Dialog.Edit;
-    }
-
-    private async Task SaveEditAsync()
-    {
-        if (editing is not { } original || !TryGetAmount(editForm.Amount, out var amountMinor))
-            return;
-
-        await RunAsync(async () =>
-        {
-            await Api.UpdateTransactionAsync(
-                original.Id, amountMinor, editForm.Currency, editForm.CategoryId, editForm.Note, editForm.Type,
-                editForm.OccurredAtUtcFor(original.OccurredAtUtc), editForm.TagIds, editForm.WalletId, editForm.AccountId);
-
-            CloseDialog();
-            await ReloadTransactionDataAsync();
-        }, T.ErrorUpdateTransaction);
-    }
-
-    private Task DeleteTransactionAsync(long id) =>
-        RunAsync(async () =>
-        {
-            await Api.DeleteTransactionAsync(id);
-            await ReloadTransactionDataAsync();
-        }, T.ErrorDeleteTransaction);
-
-    private Task ExportCsvAsync() =>
-        RunAsync(async () =>
-        {
-            var bytes = await Api.ExportCsvAsync();
-            if (bytes.Length > 0)
-                await JS.InvokeVoidAsync("expensesUtils.downloadCsv", bytes, $"expenses_{DateTime.Now:yyyyMMdd}.csv");
-        }, T.ErrorExport);
-
-    // Recurring transactions
-
-    private async Task<bool> AddRecurringAsync(RecurringTransactionForm rule)
-    {
-        if (!TryGetAmount(rule.Amount, out var amountMinor))
-            return false;
-
-        return await RunAsync(async () =>
-        {
-            await Api.CreateRecurringTransactionAsync(rule, amountMinor, viewWalletId);
-            recurringTransactions = await Api.GetRecurringTransactionsAsync();
-        }, T.ErrorCreateRecurring);
-    }
-
-    private async Task<bool> UpdateRecurringAsync(long id, RecurringTransactionForm rule)
-    {
-        if (!TryGetAmount(rule.Amount, out var amountMinor))
-            return false;
-
-        return await RunAsync(async () =>
-        {
-            await Api.UpdateRecurringTransactionAsync(id, rule, amountMinor);
-            await ReloadRecurringAsync();
-        }, T.ErrorUpdateRecurring);
-    }
-
-    private Task ExecuteRecurringAsync(long id) =>
-        RunAsync(async () =>
-        {
-            await Api.ExecuteRecurringTransactionAsync(id);
-            await Task.WhenAll(ReloadTransactionDataAsync(), ReloadRecurringAsync());
-        }, T.ErrorRunRecurring);
-
-    private Task DeleteRecurringAsync(long id) =>
-        RunAsync(async () =>
-        {
-            await Api.DeleteRecurringTransactionAsync(id);
-            recurringTransactions.RemoveAll(r => r.Id == id);
-        }, T.ErrorDelete);
-
-    // Categories
-
-    private async Task<bool> AddCategoryAsync(NewCategoryForm category)
-    {
-        if (string.IsNullOrWhiteSpace(category.Name))
-        {
-            error = T.EnterCategoryName;
-            return false;
-        }
-
-        return await RunAsync(
-            async () => categories.Add(await Api.CreateCategoryAsync(category.Name, category.Icon, viewWalletId)),
-            T.ErrorCreateCategory);
-    }
-
-    private async Task<bool> UpdateCategoryAsync(long id, NewCategoryForm category)
-    {
-        if (string.IsNullOrWhiteSpace(category.Name))
-        {
-            error = T.EnterCategoryName;
-            return false;
-        }
-
-        return await RunAsync(async () =>
-        {
-            var updated = await Api.UpdateCategoryAsync(id, category.Name, category.Icon);
-            var index = categories.FindIndex(c => c.Id == id);
-            if (index >= 0)
-                categories[index] = updated;
-
-            // The history, the summary, budgets, goals and rules carry the category name.
-            await Task.WhenAll(ReloadTransactionDataAsync(), ReloadRecurringAsync());
-        }, T.ErrorUpdateCategory);
-    }
-
-    private Task DeleteCategoryAsync(long id) =>
-        RunAsync(async () =>
-        {
-            await Api.DeleteCategoryAsync(id);
-            categories.RemoveAll(c => c.Id == id);
-
-            // Its transactions, budgets, goals and rules lose the category.
-            await Task.WhenAll(ReloadTransactionDataAsync(), ReloadRecurringAsync());
-        }, T.ErrorDeleteCategory);
-
-    private Task ArchiveCategoryAsync(long id) =>
-        RunAsync(async () =>
-        {
-            var updated = await Api.ArchiveCategoryAsync(id);
-            var index = categories.FindIndex(c => c.Id == id);
-            if (index >= 0)
-                categories[index] = updated;
-        }, T.ErrorArchive);
-
-    // Budgets and goals
-
-    private async Task<bool> AddBudgetAsync(BudgetForm budget)
-    {
-        if (!TryValidateBudget(budget, out var amountMinor))
-            return false;
-
-        return await RunAsync(async () =>
-        {
-            await Api.CreateBudgetAsync(
-                amountMinor, budget.Currency, budget.CategoryId,
-                BudgetStartUtc(budget), BudgetEndUtc(budget), viewWalletId, budget.Period);
-            budgets = await Api.GetBudgetsAsync();
-        }, T.ErrorCreateBudget);
-    }
-
-    private async Task<bool> UpdateBudgetAsync(long id, BudgetForm budget)
-    {
-        if (!TryValidateBudget(budget, out var amountMinor))
-            return false;
-
-        return await RunAsync(async () =>
-        {
-            await Api.UpdateBudgetAsync(
-                id, amountMinor, budget.Currency, budget.CategoryId,
-                BudgetStartUtc(budget), BudgetEndUtc(budget), budget.Period);
-            budgets = await Api.GetBudgetsAsync();
-        }, T.ErrorUpdateBudget);
-    }
-
-    private bool TryValidateBudget(BudgetForm budget, out long amountMinor)
-    {
-        if (!TryGetAmount(budget.Amount, out amountMinor))
-            return false;
-
-        if (budget.Period != "monthly" && budget.EndDate is null)
-        {
-            error = T.EndAfterStart;
-            return false;
-        }
-
-        if (budget.EndDate is { } end && end <= budget.StartDate)
-        {
-            error = T.EndAfterStart;
-            return false;
-        }
-
-        return true;
-    }
-
-    // A budget covers whole days: from the start of the first to the end of the last.
-    private static DateTime BudgetStartUtc(BudgetForm budget) =>
-        DateTime.SpecifyKind(budget.StartDate.Date, DateTimeKind.Utc);
-
-    private static DateTime? BudgetEndUtc(BudgetForm budget) =>
-        budget.EndDate is { } end ? DateTime.SpecifyKind(end.Date.AddDays(1).AddTicks(-1), DateTimeKind.Utc) : null;
-
-    private Task DeleteBudgetAsync(long id) =>
-        RunAsync(async () =>
-        {
-            await Api.DeleteBudgetAsync(id);
-            budgets.RemoveAll(b => b.Id == id);
-        }, T.ErrorDeleteBudget);
-
-    private bool ValidReserve(ReserveForm reserve, out long amountMinor)
-    {
-        amountMinor = 0;
-        if (string.IsNullOrWhiteSpace(reserve.Name))
-        {
-            error = T.EnterReserveName;
-            return false;
-        }
-
-        if (reserve.NextDueDate is null)
-        {
-            error = T.EnterReserveDate;
-            return false;
-        }
-
-        return TryGetAmount(reserve.Amount, out amountMinor);
-    }
-
-    private Task<bool> AddReserveAsync(ReserveForm reserve) =>
-        ValidReserve(reserve, out _)
-            ? RunAsync(async () =>
-            {
-                await Api.CreateReserveAsync(reserve, viewWalletId);
-
-                // Without a category the reserve gets its own one.
-                var reservesTask = Api.GetReservesAsync();
-                var categoriesTask = Api.GetCategoriesAsync();
-                await Task.WhenAll(reservesTask, categoriesTask);
-                reserves = reservesTask.Result;
-                categories = categoriesTask.Result;
-            }, T.ErrorReserves)
-            : Task.FromResult(false);
-
-    private Task<bool> UpdateReserveAsync(long id, ReserveForm reserve) =>
-        ValidReserve(reserve, out _)
-            ? RunAsync(async () =>
-            {
-                await Api.UpdateReserveAsync(id, reserve);
-                reserves = await Api.GetReservesAsync();
-            }, T.ErrorReserves)
-            : Task.FromResult(false);
-
-    /// <summary>A transfer into the savings account changes balances too.</summary>
-    private Task<bool> SetAsideAsync(ReserveSetAside setAside) =>
-        RunAsync(async () =>
-        {
-            await Api.SetAsideAsync(setAside);
-            reserves = await Api.GetReservesAsync();
-            if (setAside.FromAccountId is not null)
-                await ReloadAccountsAsync();
-        }, T.ErrorReserves);
-
-    /// <summary>The payment is a new expense: everything computed from transactions changes.</summary>
-    private Task<bool> PayReserveAsync(ReservePayment payment) =>
-        RunAsync(async () =>
-        {
-            await Api.PayReserveAsync(payment);
-            reserves = await Api.GetReservesAsync();
-            await ReloadTransactionDataAsync();
-        }, T.ErrorReserves);
-
-    private Task DeleteReserveAsync(long id) =>
-        RunAsync(async () =>
-        {
-            await Api.DeleteReserveAsync(id);
-            reserves = await Api.GetReservesAsync();
-        }, T.ErrorReserves);
-
-    private async Task<bool> AddGoalAsync(GoalForm goal)
-    {
-        if (string.IsNullOrWhiteSpace(goal.Name))
-        {
-            error = T.EnterGoalName;
-            return false;
-        }
-
-        if (!TryGetAmount(goal.TargetAmount, out var amountMinor))
-            return false;
-
-        return await RunAsync(async () =>
-        {
-            await Api.CreateGoalAsync(goal.Name, amountMinor, goal.Currency, goal.CategoryId, goal.TargetDate, viewWalletId);
-
-            // A goal without a category gets its own one, so refresh both.
-            goals = await Api.GetGoalsAsync();
-            categories = await Api.GetCategoriesAsync();
-        }, T.ErrorCreateGoal);
-    }
-
-    private async Task<bool> UpdateGoalAsync(long id, GoalForm goal)
-    {
-        if (string.IsNullOrWhiteSpace(goal.Name))
-        {
-            error = T.EnterGoalName;
-            return false;
-        }
-
-        if (!TryGetAmount(goal.TargetAmount, out var amountMinor))
-            return false;
-
-        return await RunAsync(async () =>
-        {
-            var updated = await Api.UpdateGoalAsync(id, goal.Name, amountMinor, goal.TargetDate);
-            var index = goals.FindIndex(g => g.Id == id);
-            if (index >= 0)
-                goals[index] = updated;
-        }, T.ErrorUpdateGoal);
-    }
-
-    private Task DeleteGoalAsync(long id) =>
-        RunAsync(async () =>
-        {
-            await Api.DeleteGoalAsync(id);
-            goals.RemoveAll(g => g.Id == id);
-        }, T.ErrorDeleteGoal);
-
-    private Task ContributeToGoalAsync(GoalContribution contribution) =>
-        RunAsync(async () =>
-        {
-            await Api.ContributeToGoalAsync(contribution.GoalId, contribution.AmountMinor);
-            await ReloadTransactionDataAsync();
-        }, T.ErrorContribute);
-
-    // Tags
-
-    private void ToggleTagSelection(long tagId)
-    {
-        if (!selectedTagIds.Remove(tagId))
-            selectedTagIds.Add(tagId);
-    }
-
-    private async Task AddTagAsync(NewTagForm tag)
-    {
-        if (string.IsNullOrWhiteSpace(tag.Name))
-        {
-            error = T.EnterTagName;
-            return;
-        }
-
-        await RunAsync(async () => tags.Add(await Api.CreateTagAsync(tag.Name, tag.Color)), T.ErrorCreateTag);
-    }
-
-    private async Task<bool> UpdateTagAsync(TagEdit edit)
-    {
-        if (string.IsNullOrWhiteSpace(edit.Form.Name))
-        {
-            error = T.EnterTagName;
-            return false;
-        }
-
-        return await RunAsync(async () =>
-        {
-            var updated = await Api.UpdateTagAsync(edit.Id, edit.Form.Name, edit.Form.Color);
-            var index = tags.FindIndex(t => t.Id == edit.Id);
-            if (index >= 0)
-                tags[index] = updated;
-        }, T.ErrorUpdateTag);
-    }
-
-    private Task DeleteTagAsync(long id) =>
-        RunAsync(async () =>
-        {
-            await Api.DeleteTagAsync(id);
-            tags.RemoveAll(t => t.Id == id);
-            selectedTagIds.Remove(id);
-        }, T.ErrorDeleteTag);
-
-    // Shared wallets
-
-    private async Task<bool> CreateWalletAsync(string name)
-    {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            error = T.EnterWalletName;
-            return false;
-        }
-
-        return await RunAsync(async () =>
-        {
-            await Api.CreateWalletAsync(name);
-            wallets = await Api.GetWalletsAsync();
-            await RefreshDefaultWalletAsync();
-        }, T.ErrorCreateWallet);
-    }
-
-    private async Task<bool> JoinWalletAsync(string code)
-    {
-        if (string.IsNullOrWhiteSpace(code))
-        {
-            error = T.EnterInviteCode;
-            return false;
-        }
-
-        return await RunAsync(async () =>
-        {
-            await Api.JoinWalletAsync(code);
-            wallets = await Api.GetWalletsAsync();
-            await RefreshDefaultWalletAsync();
-        }, T.ErrorJoin);
-    }
-
-    private async Task<WalletView?> LoadWalletViewAsync(long id)
-    {
-        try
-        {
-            return await Api.GetWalletViewAsync(id, currency);
-        }
-        catch (Exception ex)
-        {
-            error = T.WithReason(T.ErrorLoadWallet, ex);
-            StateHasChanged();
-            return null;
-        }
-    }
-
-    private Task<bool> RegenerateWalletInviteAsync(long id) =>
-        RunAsync(async () =>
-        {
-            await Api.RegenerateWalletInviteAsync(id);
-            wallets = await Api.GetWalletsAsync();
-        }, T.ErrorRegenerate);
-
-    private Task<bool> RemoveWalletMemberAsync(WalletMemberRemoval removal) =>
-        RunAsync(async () =>
-        {
-            await Api.RemoveWalletMemberAsync(removal.WalletId, removal.UserId);
-            wallets = await Api.GetWalletsAsync();
-        }, T.ErrorRemoveMember);
-
-    private Task LeaveWalletAsync(long id) =>
-        RunAsync(async () =>
-        {
-            await Api.LeaveWalletAsync(id);
-            await ReloadWalletsAndHistoryAsync();
-        }, T.ErrorLeave);
-
-    private Task DeleteWalletAsync(long id) =>
-        RunAsync(async () =>
-        {
-            await Api.DeleteWalletAsync(id);
-            await ReloadWalletsAndHistoryAsync();
-        }, T.ErrorDeleteWallet);
-
-    /// <summary>Opens the app through t.me/your_bot/app?startapp=join_ABCD2345: joins that wallet.</summary>
-    private async Task<bool> JoinWalletFromStartParameterAsync()
-    {
-        string? inviteCode = null;
-        await TryJsAsync(async () => inviteCode = await Telegram.GetStartParamAsync("join"));
-
-        if (string.IsNullOrWhiteSpace(inviteCode))
-            return false;
-
-        try
-        {
-            await Api.JoinWalletAsync(inviteCode);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            error = T.WithReason(T.ErrorJoinFromLink, ex);
-            return false;
-        }
-    }
-
-    // Account
-
-    /// <summary>Returns the error to show in the dialog, or null when the feedback was sent.</summary>
-    private async Task<string?> SendFeedbackAsync(string kind, string text)
-    {
-        try
-        {
-            await Api.SendFeedbackAsync(kind, text);
-            return null;
-        }
-        catch (Exception ex)
-        {
-            return T.WithReason(T.ErrorSendFeedback, ex);
-        }
-    }
-
-    private async Task<VersionDto?> LoadServerVersionAsync()
-    {
-        try
-        {
-            return await Api.GetServerVersionAsync();
-        }
-        catch (Exception)
-        {
-            // The version line is informational: an unreachable API just leaves it out.
-            return null;
-        }
-    }
-
-    private Task DeleteAccountAsync() =>
-        RunAsync(async () =>
-        {
-            await Api.DeleteAccountAsync();
-            CloseDialog();
-
-            // The next request creates a fresh account with default categories.
-            var profile = await Api.GetProfileAsync();
-            currency = profile.ShownIn;
-            entryCurrency = profile.RecordedIn;
-            form.Currency = entryCurrency;
-            defaultWalletId = profile.DefaultWalletId;
-            form.WalletId = defaultWalletId;
-            await LoadAsync();
-        }, T.ErrorDeleteAccount);
-
-    // Theme and Telegram integration
-
-    private async Task LoadThemeAsync()
-    {
-        string? saved = null;
-        await TryJsAsync(async () => saved = await JS.InvokeAsync<string?>("localStorage.getItem", ThemeStorageKey));
-
-        if (saved is "dark" or "light")
-            darkTheme = saved == "dark";
-        else
-            // No explicit choice yet: follow the Telegram colour scheme.
-            await TryJsAsync(async () => darkTheme = await Telegram.IsDarkThemeAsync());
-
-        await TryJsAsync(async () => await Telegram.ApplyThemeAsync(darkTheme));
-    }
-
-    private async Task ToggleThemeAsync()
-    {
-        darkTheme = !darkTheme;
-        await TryJsAsync(async () => await JS.InvokeVoidAsync("localStorage.setItem", ThemeStorageKey, darkTheme ? "dark" : "light"));
-        await TryJsAsync(async () => await Telegram.ApplyThemeAsync(darkTheme));
-    }
-
-    /// <summary>
-    /// The bot's buttons open a screen of the app directly: "?open=reconcile" (or
-    /// t.me/your_bot/app?startapp=open_reconcile) opens the reconciliation, "?open=capital"
-    /// and "?open=reports" those tabs.
-    /// </summary>
-    private async Task OpenFromLinkAsync()
-    {
-        string? target = null;
-        await TryJsAsync(async () => target = await Telegram.GetStartParamAsync("open"));
-
-        if (string.IsNullOrEmpty(target))
-        {
-            var query = new Uri(Navigation.Uri).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries);
-            target = query.Select(p => p.Split('=', 2)).FirstOrDefault(p => p[0] == "open" && p.Length == 2)?[1];
-        }
-
-        switch (target)
-        {
-            case "reconcile":
-                tab = TabCapital;
-                dialog = Dialog.Reconcile;
-                break;
-            case "capital":
-                tab = TabCapital;
-                break;
-            case "reports":
-                await SelectTabAsync(TabReports);
-                break;
-            case "accounts":
-                tab = TabAccounts;
-                break;
-        }
-    }
-
-    // Splitting a wallet's spending
-
-    private async Task<WalletSplitDto?> LoadWalletSplitAsync(long walletId)
-    {
-        WalletSplitDto? split = null;
-        await RunAsync(async () => split = await Api.GetWalletSplitAsync(walletId), T.ErrorWalletSettings);
-        return split;
-    }
-
-    private async Task<WalletSplitDto?> UpdateWalletSplitAsync(WalletSplitSettings settings)
-    {
-        WalletSplitDto? split = null;
-        await RunAsync(async () => split = await Api.UpdateWalletSplitAsync(settings), T.ErrorWalletSettings);
-        return split;
-    }
-
-    private async Task<WalletSplitDto?> SettleAsync(WalletSettlementInput input)
-    {
-        WalletSplitDto? split = null;
-        await RunAsync(async () => split = await Api.SettleAsync(input), T.ErrorWalletSettings);
-        return split;
-    }
-
-    private Task<bool> DeleteSettlementAsync(long walletId, long settlementId) =>
-        RunAsync(() => Api.DeleteSettlementAsync(walletId, settlementId), T.ErrorWalletSettings);
-
-    // First steps
-
-    private OnboardingDto? onboarding;
-
-    /// <summary>Asked again after changes while some step is left, so a step ticks as soon as it's done.</summary>
-    private async Task RefreshOnboardingAsync()
-    {
-        if (onboarding is { } shown && (shown.Hidden || shown.Steps.All(s => s.Done)))
-            return;
-
-        try
-        {
-            onboarding = await Api.GetOnboardingAsync();
-        }
-        catch (Exception)
-        {
-            // The checklist is a hint: without it the app works the same.
-        }
-    }
-
-    private async Task GoToStepAsync(string step)
-    {
-        switch (step)
-        {
-            case "entry":
-                addOpen = true;
-                pendingFocus = "amount";
-                break;
-            case "accounts":
-                await SelectTabAsync(TabAccounts);
-                break;
-            case "plan":
-                await SelectTabAsync(TabPlanning);
-                break;
-            case "capture":
-                await SelectTabAsync(TabManage);
-                break;
-            case "capital":
-                await SelectTabAsync(TabCapital);
-                break;
-        }
-    }
-
-    private async Task HideOnboardingAsync()
-    {
-        try
-        {
-            onboarding = await Api.SetOnboardingHiddenAsync(true);
-        }
-        catch (Exception ex)
-        {
-            error = T.WithReason(T.OnboardingHide, ex);
-        }
-    }
-
-    /// <summary>
-    /// Supports deep links like t.me/your_bot/app?startapp=expense_1500_Lunch
-    /// to open the app with the amount (and optionally a note) pre-filled.
-    /// Telegram only allows A-Z, a-z, 0-9, "_" and "-" in startapp.
-    /// </summary>
-    private async Task ApplyStartParameterAsync()
-    {
-        string? startParam = null;
-        await TryJsAsync(async () => startParam = await Telegram.GetStartParamAsync("expense"));
-
-        if (string.IsNullOrWhiteSpace(startParam))
-            return;
-
-        var parts = startParam.Split('_', 2);
-        if (decimal.TryParse(parts[0], NumberStyles.Number, CultureInfo.InvariantCulture, out var amount) && amount > 0)
-        {
-            form.Amount = (double)amount;
-            if (parts.Length == 2)
-                form.Note = parts[1];
-            addOpen = true;
-        }
-    }
-
-    // Helpers
-
-    private bool TryGetAmount(double amount, out long amountMinor)
-    {
-        amountMinor = Money.ToMinor(amount);
-
-        if (amountMinor <= 0)
-        {
-            error = T.AmountMustBePositive;
-            return false;
-        }
-
-        if (amount > 1_000_000_000)
-        {
-            error = T.AmountTooLarge;
-            return false;
-        }
-
-        error = null;
-        return true;
-    }
-
-    /// <summary>
-    /// Runs an API action with the saving flag set and shows errors in the banner.
-    /// Child forms call some handlers through a plain Func (to learn whether saving
-    /// succeeded), which does not re-render this page, hence the explicit StateHasChanged.
-    /// </summary>
-    private async Task<bool> RunAsync(Func<Task> action, string errorPrefix)
-    {
-        saving = true;
-        error = null;
-        StateHasChanged();
-
-        try
-        {
-            await action();
-            await TryJsAsync(async () => await Telegram.HapticAsync("success"));
-            return true;
-        }
-        catch (Exception ex)
-        {
-            error = T.WithReason(errorPrefix, ex);
-            await TryJsAsync(async () => await Telegram.HapticAsync("error"));
-            return false;
-        }
-        finally
-        {
-            saving = false;
-            StateHasChanged();
-        }
-    }
-
-    private static async Task TryJsAsync(Func<Task> action)
-    {
-        try
-        {
-            await action();
-        }
-        catch (JSException)
-        {
-            // Not running inside Telegram or storage is unavailable.
-        }
-        catch (InvalidOperationException)
-        {
-            // JS interop not available (e.g. during prerendering or tests).
-        }
     }
 }

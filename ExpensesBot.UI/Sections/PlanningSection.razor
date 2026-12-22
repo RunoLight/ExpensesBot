@@ -1,0 +1,185 @@
+@inherits SectionBase
+
+<Budgets Items="State.Budgets.Where(b => b.WalletId == State.ViewWalletId).ToList()"
+         Categories="State.BookCategories"
+         Saving="State.Saving"
+         OnCreate="AddBudgetAsync"
+         OnUpdate="UpdateBudgetAsync"
+         OnDelete="DeleteBudgetAsync" />
+
+<Goals Items="State.Goals.Where(g => g.WalletId == State.ViewWalletId).ToList()"
+       Categories="State.BookCategories"
+       Saving="State.Saving"
+       OnCreate="AddGoalAsync"
+       OnUpdate="UpdateGoalAsync"
+       OnContribute="ContributeToGoalAsync"
+       OnDelete="DeleteGoalAsync" />
+
+<Reserves Items="State.Reserves.Items.Where(r => r.WalletId == State.ViewWalletId).ToList()"
+          Categories="State.BookCategories"
+          Accounts="State.UsableAccounts"
+          BookWalletId="State.ViewWalletId"
+          DisplayCurrency="@State.Reserves.Currency"
+          Saving="State.Saving"
+          OnCreate="AddReserveAsync"
+          OnUpdate="UpdateReserveAsync"
+          OnSetAside="SetAsideAsync"
+          OnPay="PayReserveAsync"
+          OnDelete="DeleteReserveAsync" />
+
+<RecurringTransactions Items="State.Recurring.Where(r => r.WalletId == State.ViewWalletId).ToList()"
+                       Categories="State.BookCategories"
+                       Accounts="State.UsableAccounts"
+                       Saving="State.Saving"
+                       OnCreate="AddRecurringAsync"
+                       OnUpdate="UpdateRecurringAsync"
+                       OnExecute="ExecuteRecurringAsync"
+                       OnDelete="DeleteRecurringAsync" />
+
+@code {
+    private static readonly Task<bool> Invalid = Task.FromResult(false);
+
+    // Budgets
+
+    private Task<bool> AddBudgetAsync(BudgetForm budget) =>
+        IsValid(budget, out var amountMinor)
+            ? ChangeAsync(() => Api.CreateBudgetAsync(amountMinor, budget.Currency, budget.CategoryId,
+                StartUtc(budget), EndUtc(budget), State.ViewWalletId, budget.Period), State.ReloadBudgetsAsync, T.ErrorCreateBudget)
+            : Invalid;
+
+    private Task<bool> UpdateBudgetAsync(long id, BudgetForm budget) =>
+        IsValid(budget, out var amountMinor)
+            ? ChangeAsync(() => Api.UpdateBudgetAsync(id, amountMinor, budget.Currency, budget.CategoryId,
+                StartUtc(budget), EndUtc(budget), budget.Period), State.ReloadBudgetsAsync, T.ErrorUpdateBudget)
+            : Invalid;
+
+    private Task DeleteBudgetAsync(long id) =>
+        State.RunAsync(async () =>
+        {
+            await Api.DeleteBudgetAsync(id);
+            State.Budgets.RemoveAll(b => b.Id == id);
+        }, T.ErrorDeleteBudget);
+
+    private bool IsValid(BudgetForm budget, out long amountMinor)
+    {
+        if (!State.TryGetAmount(budget.Amount, out amountMinor))
+            return false;
+
+        // A monthly budget may go on forever; a one-off one has to end.
+        var endsInTime = budget.EndDate is { } end ? end > budget.StartDate : budget.Period == "monthly";
+        if (!endsInTime)
+            State.ShowError(T.EndAfterStart);
+
+        return endsInTime;
+    }
+
+    // A budget covers whole days: from the start of the first to the end of the last.
+    private static DateTime StartUtc(BudgetForm budget) =>
+        DateTime.SpecifyKind(budget.StartDate.Date, DateTimeKind.Utc);
+
+    private static DateTime? EndUtc(BudgetForm budget) =>
+        budget.EndDate is { } end ? DateTime.SpecifyKind(end.Date.AddDays(1).AddTicks(-1), DateTimeKind.Utc) : null;
+
+    // Goals
+
+    /// <summary>A goal without a category gets its own one, so both are reloaded.</summary>
+    private Task<bool> AddGoalAsync(GoalForm goal) =>
+        IsValid(goal, out var amountMinor)
+            ? ChangeAsync(() => Api.CreateGoalAsync(goal.Name, amountMinor, goal.Currency, goal.CategoryId, goal.TargetDate, State.ViewWalletId),
+                () => Task.WhenAll(State.ReloadGoalsAsync(), State.ReloadCategoriesAsync()), T.ErrorCreateGoal)
+            : Invalid;
+
+    private Task<bool> UpdateGoalAsync(long id, GoalForm goal) =>
+        IsValid(goal, out var amountMinor)
+            ? State.RunAsync(async () =>
+                State.Goals.Replace(g => g.Id == id, await Api.UpdateGoalAsync(id, goal.Name, amountMinor, goal.TargetDate)), T.ErrorUpdateGoal)
+            : Invalid;
+
+    private Task ContributeToGoalAsync(GoalContribution contribution) =>
+        ChangeAsync(() => Api.ContributeToGoalAsync(contribution.GoalId, contribution.AmountMinor),
+            State.ReloadTransactionDataAsync, T.ErrorContribute);
+
+    private Task DeleteGoalAsync(long id) =>
+        State.RunAsync(async () =>
+        {
+            await Api.DeleteGoalAsync(id);
+            State.Goals.RemoveAll(g => g.Id == id);
+        }, T.ErrorDeleteGoal);
+
+    private bool IsValid(GoalForm goal, out long amountMinor)
+    {
+        amountMinor = 0;
+        return State.IsFilled(goal.Name, T.EnterGoalName) && State.TryGetAmount(goal.TargetAmount, out amountMinor);
+    }
+
+    // Reserves
+
+    /// <summary>A reserve without a category gets its own one, so both are reloaded.</summary>
+    private Task<bool> AddReserveAsync(ReserveForm reserve) =>
+        IsValid(reserve)
+            ? ChangeAsync(() => Api.CreateReserveAsync(reserve, State.ViewWalletId),
+                () => Task.WhenAll(State.ReloadReservesAsync(), State.ReloadCategoriesAsync()), T.ErrorReserves)
+            : Invalid;
+
+    private Task<bool> UpdateReserveAsync(long id, ReserveForm reserve) =>
+        IsValid(reserve)
+            ? ChangeAsync(() => Api.UpdateReserveAsync(id, reserve), State.ReloadReservesAsync, T.ErrorReserves)
+            : Invalid;
+
+    /// <summary>A transfer into the savings account changes balances too.</summary>
+    private Task<bool> SetAsideAsync(ReserveSetAside setAside) =>
+        ChangeAsync(() => Api.SetAsideAsync(setAside),
+            () => Task.WhenAll(State.ReloadReservesAsync(), setAside.FromAccountId is null ? Task.CompletedTask : State.ReloadAccountsAsync()),
+            T.ErrorReserves);
+
+    /// <summary>The payment is a new expense: everything computed from transactions changes.</summary>
+    private Task<bool> PayReserveAsync(ReservePayment payment) =>
+        ChangeAsync(() => Api.PayReserveAsync(payment),
+            () => Task.WhenAll(State.ReloadReservesAsync(), State.ReloadTransactionDataAsync()), T.ErrorReserves);
+
+    private Task DeleteReserveAsync(long id) =>
+        ChangeAsync(() => Api.DeleteReserveAsync(id), State.ReloadReservesAsync, T.ErrorReserves);
+
+    private bool IsValid(ReserveForm reserve)
+    {
+        if (!State.IsFilled(reserve.Name, T.EnterReserveName))
+            return false;
+
+        if (reserve.NextDueDate is not null)
+            return State.TryGetAmount(reserve.Amount, out _);
+
+        State.ShowError(T.EnterReserveDate);
+        return false;
+    }
+
+    // Regular payments
+
+    private Task<bool> AddRecurringAsync(RecurringTransactionForm rule) =>
+        State.TryGetAmount(rule.Amount, out var amountMinor)
+            ? ChangeAsync(() => Api.CreateRecurringTransactionAsync(rule, amountMinor, State.ViewWalletId),
+                State.ReloadRecurringAsync, T.ErrorCreateRecurring)
+            : Invalid;
+
+    private Task<bool> UpdateRecurringAsync(long id, RecurringTransactionForm rule) =>
+        State.TryGetAmount(rule.Amount, out var amountMinor)
+            ? ChangeAsync(() => Api.UpdateRecurringTransactionAsync(id, rule, amountMinor), State.ReloadRecurringAsync, T.ErrorUpdateRecurring)
+            : Invalid;
+
+    private Task ExecuteRecurringAsync(long id) =>
+        ChangeAsync(() => Api.ExecuteRecurringTransactionAsync(id),
+            () => Task.WhenAll(State.ReloadTransactionDataAsync(), State.ReloadRecurringAsync()), T.ErrorRunRecurring);
+
+    private Task DeleteRecurringAsync(long id) =>
+        State.RunAsync(async () =>
+        {
+            await Api.DeleteRecurringTransactionAsync(id);
+            State.Recurring.RemoveAll(r => r.Id == id);
+        }, T.ErrorDelete);
+
+    private Task<bool> ChangeAsync(Func<Task> change, Func<Task> reload, string error) =>
+        State.RunAsync(async () =>
+        {
+            await change();
+            await reload();
+        }, error);
+}

@@ -1,0 +1,48 @@
+@inherits SectionBase
+
+<Accounts Items="State.Accounts.Accounts.Where(a => a.WalletId == State.ViewWalletId).ToList()"
+          AllAccounts="State.Accounts.Accounts"
+          Transfers="State.Transfers"
+          DisplayCurrency="@State.Accounts.Currency"
+          UsesFallbackRates="State.Accounts.UsesFallbackRates"
+          Saving="State.Saving"
+          OnCreate="CreateAsync"
+          OnUpdate="UpdateAsync"
+          OnDelete="DeleteAsync"
+          OnReconcile="ReconcileAsync"
+          OnTransfer="TransferAsync"
+          OnDeleteTransfer="DeleteTransferAsync"
+          LoadHistory="LoadHistoryAsync" />
+
+@code {
+    private Task<bool> CreateAsync(AccountForm form) =>
+        ChangeAsync(() => Api.CreateAccountAsync(form.Name, form.Kind, form.Currency, Money.ToMinor(form.OpeningBalance),
+            State.ViewWalletId, cardSuffix: form.CardSuffix));
+
+    private Task<bool> UpdateAsync(AccountUpdate update, bool archived) =>
+        ChangeAsync(() => Api.UpdateAccountAsync(update.AccountId, update.Form.Name, update.Form.Kind,
+            Money.ToMinor(update.Form.OpeningBalance), archived, cardSuffix: update.Form.CardSuffix));
+
+    private Task DeleteAsync(long id) => ChangeAsync(() => Api.DeleteMoneyAccountAsync(id));
+
+    private Task<bool> ReconcileAsync(AccountReconcile reconcile) =>
+        ChangeAsync(() => Api.ReconcileAccountAsync(reconcile.AccountId, reconcile.BalanceMinor));
+
+    private Task<bool> TransferAsync(TransferForm transfer) =>
+        ChangeAsync(() => Api.CreateTransferAsync(transfer.FromAccountId!.Value, transfer.ToAccountId!.Value,
+            Money.ToMinor(transfer.Amount),
+            transfer.ReceivedAmount > 0 ? Money.ToMinor(transfer.ReceivedAmount) : null,
+            transfer.Note), T.ErrorTransfer);
+
+    private Task DeleteTransferAsync(long id) => ChangeAsync(() => Api.DeleteTransferAsync(id), T.ErrorTransfer);
+
+    private Task<AccountHistoryDto?> LoadHistoryAsync(long id, DateOnly? from, DateOnly? to) =>
+        State.TryLoadAsync(() => Api.GetAccountHistoryAsync(id, from, to), T.ErrorLoadAccounts);
+
+    private Task<bool> ChangeAsync(Func<Task> change, string? error = null) =>
+        State.RunAsync(async () =>
+        {
+            await change();
+            await State.ReloadAccountsAsync();
+        }, error ?? T.ErrorAccounts);
+}

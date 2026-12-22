@@ -1,0 +1,169 @@
+@* The profile and what opens from it: import, feedback, deleting the account. *@
+@inherits SectionBase
+
+@switch (step)
+{
+    case Step.Import:
+        <ImportModal Accounts="State.UsableAccounts.Where(a => a.WalletId == State.ViewWalletId).ToList()"
+                     WalletId="State.ViewWalletId"
+                     Send="form => Api.ImportStatementAsync(form)"
+                     OnClose="OnClose"
+                     OnImported="State.ReloadTransactionDataAsync" />
+        break;
+
+    case Step.Feedback:
+        <FeedbackModal OnSend="SendFeedbackAsync" OnClose="OnClose" />
+        break;
+
+    case Step.DeleteAccount:
+        <DeleteAccountModal Saving="State.Saving" OnConfirm="DeleteAccountAsync" OnClose="OnClose" />
+        break;
+
+    default:
+        <ProfileModal DisplayCurrency="@State.Currency"
+                      EntryCurrency="@State.Profile.RecordedIn"
+                      DarkTheme="Theme.IsDark"
+                      Saving="State.Saving"
+                      OnDisplayCurrencyChanged="ChangeDisplayCurrencyAsync"
+                      OnEntryCurrencyChanged="ChangeEntryCurrencyAsync"
+                      Wallets="State.Wallets"
+                      DefaultWalletId="State.Profile.DefaultWalletId"
+                      OnDefaultWalletChanged="ChangeDefaultWalletAsync"
+                      WalletAlerts="@(State.Profile.WalletAlerts ?? "each")"
+                      Accounts="State.UsableAccounts"
+                      DefaultAccountId="State.Profile.DefaultAccountId"
+                      OnDefaultAccountChanged="ChangeDefaultAccountAsync"
+                      OnWalletAlertsChanged="ChangeWalletAlertsAsync"
+                      WeeklyReport="State.Profile.WeeklyReport"
+                      MonthlyReport="State.Profile.MonthlyReport"
+                      OnReportsChanged="ChangeReportsAsync"
+                      OnLanguageChanged="ChangeLanguageAsync"
+                      OnToggleTheme="ToggleThemeAsync"
+                      OnImport="() => step = Step.Import"
+                      OnSuggestIdea="() => step = Step.Feedback"
+                      OnExport="ExportCsvAsync"
+                      OnDeleteAccount="() => step = Step.DeleteAccount"
+                      LoadServerVersion="LoadServerVersionAsync"
+                      OnClose="OnClose" />
+        break;
+}
+
+@code {
+    private enum Step { Profile, Import, Feedback, DeleteAccount }
+
+    [Parameter, EditorRequired] public AppTheme Theme { get; set; } = null!;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    [Inject] private LanguageState Language { get; set; } = null!;
+    [Inject] private IJSRuntime JS { get; set; } = null!;
+
+    private Step step;
+
+    /// <summary>Totals, charts, the history's conversions and the bot's reports use it.</summary>
+    private Task ChangeDisplayCurrencyAsync(string value) =>
+        State.RunAsync(async () =>
+        {
+            await Api.SetDisplayCurrencyAsync(value);
+            State.UpdateProfile(p => p with { DisplayCurrency = value, EntryCurrency = p.RecordedIn });
+            await State.ReloadTotalsAsync();
+        }, T.ErrorChangeCurrency);
+
+    /// <summary>The currency new entries get here and in the bot when none is named.</summary>
+    private Task ChangeEntryCurrencyAsync(string value) =>
+        State.RunAsync(async () =>
+        {
+            await Api.SetEntryCurrencyAsync(value);
+            State.UpdateProfile(p => p with { EntryCurrency = value });
+            State.Draft.Currency = value;
+        }, T.ErrorChangeCurrency);
+
+    private Task ChangeDefaultWalletAsync(long? walletId) =>
+        State.RunAsync(async () =>
+        {
+            await Api.SetDefaultWalletAsync(walletId);
+            State.UpdateProfile(p => p with { DefaultWalletId = walletId });
+            State.Draft.WalletId = walletId;
+        }, T.ErrorChangeDefaultWallet);
+
+    private Task ChangeDefaultAccountAsync(long? accountId) =>
+        State.RunAsync(async () =>
+        {
+            await Api.SetDefaultAccountAsync(accountId);
+            State.UpdateProfile(p => p with { DefaultAccountId = accountId });
+            State.Draft.AccountId = accountId;
+        }, T.ErrorAccounts);
+
+    private Task ChangeWalletAlertsAsync(string mode) =>
+        State.RunAsync(async () =>
+        {
+            await Api.SetWalletAlertsAsync(mode);
+            State.UpdateProfile(p => p with { WalletAlerts = mode });
+        }, T.ErrorChangeWalletAlerts);
+
+    private Task ChangeReportsAsync((bool Weekly, bool Monthly) reports) =>
+        State.RunAsync(async () =>
+        {
+            await Api.SetReportsAsync(reports.Weekly, reports.Monthly);
+            State.UpdateProfile(p => p with { WeeklyReport = reports.Weekly, MonthlyReport = reports.Monthly });
+        }, T.ErrorChangeReports);
+
+    /// <summary>The language is saved in the profile: the bot and notifications use it too.</summary>
+    private Task ChangeLanguageAsync(string language) =>
+        State.RunAsync(async () =>
+        {
+            await Api.SetLanguageAsync(language);
+            Language.Set(language);
+        }, T.ErrorChangeLanguage);
+
+    private async Task ToggleThemeAsync()
+    {
+        await Theme.ToggleAsync();
+        State.NotifyChanged();
+    }
+
+    private Task ExportCsvAsync() =>
+        State.RunAsync(async () =>
+        {
+            var bytes = await Api.ExportCsvAsync();
+            if (bytes.Length > 0)
+                await JS.InvokeVoidAsync("expensesUtils.downloadCsv", bytes, $"expenses_{DateTime.Now:yyyyMMdd}.csv");
+        }, T.ErrorExport);
+
+    /// <summary>Returns the error to show in the dialog, or null when the feedback was sent.</summary>
+    private async Task<string?> SendFeedbackAsync(string kind, string text)
+    {
+        try
+        {
+            await Api.SendFeedbackAsync(kind, text);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return T.WithReason(T.ErrorSendFeedback, ex);
+        }
+    }
+
+    private async Task<VersionDto?> LoadServerVersionAsync()
+    {
+        try
+        {
+            return await Api.GetServerVersionAsync();
+        }
+        catch (Exception)
+        {
+            // The version line is informational: an unreachable API just leaves it out.
+            return null;
+        }
+    }
+
+    private Task DeleteAccountAsync() =>
+        State.RunAsync(async () =>
+        {
+            await Api.DeleteAccountAsync();
+            await OnClose.InvokeAsync();
+
+            // The next request creates a fresh account with default categories.
+            await State.LoadProfileAsync();
+            await State.LoadAsync();
+        }, T.ErrorDeleteAccount);
+}

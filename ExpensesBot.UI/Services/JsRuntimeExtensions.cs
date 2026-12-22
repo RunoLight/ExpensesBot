@@ -16,3 +16,23 @@ public static class JsRuntimeExtensions
     public static ValueTask FocusAsync(this IJSRuntime js, string id) =>
         js.InvokeVoidAsync("expensesUtils.focus", id);
 }
+
+public static class JsInterop
+{
+    /// <summary>For what is nice to have (haptics, themes, stored settings): does nothing where the page's scripts can't.</summary>
+    public static async Task TryAsync(Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (JSException)
+        {
+            // Not running inside Telegram or storage is unavailable.
+        }
+        catch (InvalidOperationException)
+        {
+            // JS interop not available (e.g. during prerendering or tests).
+        }
+    }
+}

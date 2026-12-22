@@ -1,0 +1,17 @@
+@* The home screen's period, in charts; then the months-long reports. *@
+@inherits SectionBase
+
+<CategoryBreakdown CategoryRows="State.Summary.Data.ByCategory"
+                   PeriodRows="State.Summary.Data.ByPeriod"
+                   Categories="State.Categories"
+                   Period="@State.Summary.PeriodLabel" />
+@if (State.Summary.Data.ByCategory.Count == 0)
+{
+    <EmptyState Icon="📊" Title="@T.NoChartData">
+        <p>@T.NoChartDataHint</p>
+    </EmptyState>
+}
+<Reports Data="State.Reports"
+         Months="State.ReportMonths"
+         Categories="State.Categories"
+         OnMonthsChanged="State.ChangeReportMonthsAsync" />

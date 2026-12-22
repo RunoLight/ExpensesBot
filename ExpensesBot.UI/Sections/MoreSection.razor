@@ -1,0 +1,153 @@
+@* Categories, shared wallets, access tokens; the phone's capture in the Android app; statistics for the developer. *@
+@inherits SectionBase
+
+@if (Services.GetService(typeof(IPhoneCapture)) is IPhoneCapture phone)
+{
+    <PhoneCapturePanel Phone="phone" />
+}
+
+<CategoryManager Categories="State.BookCategories"
+                 Saving="State.Saving"
+                 OnCreate="AddCategoryAsync"
+                 OnUpdate="UpdateCategoryAsync"
+                 OnArchive="ArchiveCategoryAsync"
+                 OnDelete="DeleteCategoryAsync" />
+
+<Wallets Items="State.Wallets"
+         Saving="State.Saving"
+         BotUsername="@BotUsername"
+         OnCreate="CreateWalletAsync"
+         OnJoin="JoinWalletAsync"
+         LoadView="LoadWalletAsync"
+         OnRegenerateInvite="RegenerateInviteAsync"
+         OnRemoveMember="RemoveMemberAsync"
+         OnLeave="LeaveWalletAsync"
+         OnDelete="DeleteWalletAsync"
+         OnSettingsChanged="ChangeWalletSettingsAsync"
+         LoadSplit="LoadSplitAsync"
+         OnSplitSettings="UpdateSplitAsync"
+         OnSettle="SettleAsync"
+         OnDeleteSettlement="DeleteSettlementAsync" />
+
+<AccessTokens Items="tokens"
+              McpUrl="@Api.McpUrl"
+              Saving="State.Saving"
+              OnCreate="CreateTokenAsync"
+              OnRevoke="RevokeTokenAsync" />
+
+@if (State.Profile.IsAdmin)
+{
+    <h2 class="section-title">@T.Stats</h2>
+    <AdminStats />
+}
+
+@code {
+    /// <summary>For the invite links of shared wallets.</summary>
+    [Parameter] public string? BotUsername { get; set; }
+
+    [Inject] private IServiceProvider Services { get; set; } = null!;
+
+    /// <summary>Personal access tokens for MCP clients.</summary>
+    private List<ApiTokenDto> tokens = [];
+
+    protected override async Task OnInitializedAsync() =>
+        tokens = await State.TryLoadAsync<List<ApiTokenDto>>(async () => await Api.GetApiTokensAsync(), T.ErrorTokens) ?? [];
+
+    // Categories
+
+    private Task<bool> AddCategoryAsync(NewCategoryForm category) =>
+        State.IsFilled(category.Name, T.EnterCategoryName)
+            ? State.RunAsync(async () =>
+                State.Categories.Add(await Api.CreateCategoryAsync(category.Name, category.Icon, State.ViewWalletId)), T.ErrorCreateCategory)
+            : Task.FromResult(false);
+
+    /// <summary>The history, the summary, budgets, goals and rules carry the category's name.</summary>
+    private Task<bool> UpdateCategoryAsync(long id, NewCategoryForm category) =>
+        State.IsFilled(category.Name, T.EnterCategoryName)
+            ? State.RunAsync(async () =>
+            {
+                State.Categories.Replace(c => c.Id == id, await Api.UpdateCategoryAsync(id, category.Name, category.Icon));
+                await Task.WhenAll(State.ReloadTransactionDataAsync(), State.ReloadRecurringAsync());
+            }, T.ErrorUpdateCategory)
+            : Task.FromResult(false);
+
+    /// <summary>Its transactions, budgets, goals and rules lose the category.</summary>
+    private Task DeleteCategoryAsync(long id) =>
+        State.RunAsync(async () =>
+        {
+            await Api.DeleteCategoryAsync(id);
+            State.Categories.RemoveAll(c => c.Id == id);
+            await Task.WhenAll(State.ReloadTransactionDataAsync(), State.ReloadRecurringAsync());
+        }, T.ErrorDeleteCategory);
+
+    private Task ArchiveCategoryAsync(long id) =>
+        State.RunAsync(async () => State.Categories.Replace(c => c.Id == id, await Api.ArchiveCategoryAsync(id)), T.ErrorArchive);
+
+    // Shared wallets
+
+    private Task<bool> CreateWalletAsync(string name) =>
+        State.IsFilled(name, T.EnterWalletName)
+            ? ChangeWalletsAsync(() => Api.CreateWalletAsync(name), State.ReloadAfterJoiningAsync, T.ErrorCreateWallet)
+            : Task.FromResult(false);
+
+    private Task<bool> JoinWalletAsync(string code) =>
+        State.IsFilled(code, T.EnterInviteCode)
+            ? ChangeWalletsAsync(() => Api.JoinWalletAsync(code), State.ReloadAfterJoiningAsync, T.ErrorJoin)
+            : Task.FromResult(false);
+
+    private Task<WalletView?> LoadWalletAsync(long id) =>
+        State.TryLoadAsync<WalletView>(async () => await Api.GetWalletViewAsync(id, State.Currency), T.ErrorLoadWallet);
+
+    private Task<bool> RegenerateInviteAsync(long id) =>
+        ChangeWalletsAsync(() => Api.RegenerateWalletInviteAsync(id), State.ReloadWalletsAsync, T.ErrorRegenerate);
+
+    private Task<bool> RemoveMemberAsync(WalletMemberRemoval removal) =>
+        ChangeWalletsAsync(() => Api.RemoveWalletMemberAsync(removal.WalletId, removal.UserId), State.ReloadWalletsAsync, T.ErrorRemoveMember);
+
+    private Task LeaveWalletAsync(long id) =>
+        ChangeWalletsAsync(() => Api.LeaveWalletAsync(id), State.ReloadAfterLeavingAsync, T.ErrorLeave);
+
+    private Task DeleteWalletAsync(long id) =>
+        ChangeWalletsAsync(() => Api.DeleteWalletAsync(id), State.ReloadAfterLeavingAsync, T.ErrorDeleteWallet);
+
+    private Task ChangeWalletSettingsAsync(WalletSettings settings) =>
+        ChangeWalletsAsync(() => Api.UpdateWalletSettingsAsync(settings.WalletId, settings.MembersEditAll), State.ReloadWalletsAsync, T.ErrorWalletSettings);
+
+    private Task<bool> ChangeWalletsAsync(Func<Task> change, Func<Task> reload, string error) =>
+        State.RunAsync(async () =>
+        {
+            await change();
+            await reload();
+        }, error);
+
+    // Splitting a wallet's spending
+
+    private Task<WalletSplitDto?> LoadSplitAsync(long walletId) =>
+        State.RunForAsync<WalletSplitDto>(async () => await Api.GetWalletSplitAsync(walletId), T.ErrorWalletSettings);
+
+    private Task<WalletSplitDto?> UpdateSplitAsync(WalletSplitSettings settings) =>
+        State.RunForAsync<WalletSplitDto>(async () => await Api.UpdateWalletSplitAsync(settings), T.ErrorWalletSettings);
+
+    private Task<WalletSplitDto?> SettleAsync(WalletSettlementInput input) =>
+        State.RunForAsync<WalletSplitDto>(async () => await Api.SettleAsync(input), T.ErrorWalletSettings);
+
+    private Task<bool> DeleteSettlementAsync(long walletId, long settlementId) =>
+        State.RunAsync(() => Api.DeleteSettlementAsync(walletId, settlementId), T.ErrorWalletSettings);
+
+    // Access tokens
+
+    private Task<CreatedApiTokenDto?> CreateTokenAsync(string name) =>
+        State.RunForAsync<CreatedApiTokenDto>(async () =>
+        {
+            var created = await Api.CreateApiTokenAsync(name);
+            tokens = await Api.GetApiTokensAsync();
+            return created;
+        }, T.ErrorTokens);
+
+    private Task RevokeTokenAsync(long id) =>
+        State.RunAsync(async () =>
+        {
+            await Api.DeleteApiTokenAsync(id);
+            tokens.RemoveAll(t => t.Id == id);
+        }, T.ErrorTokens);
+}

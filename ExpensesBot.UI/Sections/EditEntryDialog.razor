@@ -1,0 +1,47 @@
+@inherits SectionBase
+
+<EditModal Form="form"
+           Accounts="State.UsableAccounts"
+           IsAuthor="@(Entry.AuthorId is null || Entry.AuthorId == State.CurrentUserId)"
+           Categories="State.Categories"
+           Tags="State.Tags"
+           Wallets="State.Wallets"
+           Saving="State.Saving"
+           OnSave="SaveAsync"
+           OnClose="OnClose" />
+
+@code {
+    [Parameter, EditorRequired] public TransactionDto Entry { get; set; } = null!;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private TransactionFormModel form = new();
+
+    protected override void OnInitialized() => form = new TransactionFormModel
+    {
+        Amount = Entry.AmountMinor / 100.0,
+        Currency = Entry.Currency,
+        CategoryId = Entry.CategoryId,
+        Note = Entry.Note,
+        Type = Entry.Type,
+        Date = Entry.OccurredAtUtc.ToLocalTime().Date,
+        TagIds = Entry.TransactionTags?.Select(tt => tt.TagId).ToHashSet() ?? [],
+        WalletId = Entry.WalletId,
+        AccountId = Entry.AccountId
+    };
+
+    private async Task SaveAsync()
+    {
+        if (!State.TryGetAmount(form.Amount, out var amountMinor))
+            return;
+
+        await State.RunAsync(async () =>
+        {
+            await Api.UpdateTransactionAsync(
+                Entry.Id, amountMinor, form.Currency, form.CategoryId, form.Note, form.Type,
+                form.OccurredAtUtcFor(Entry.OccurredAtUtc), form.TagIds, form.WalletId, form.AccountId);
+
+            await OnClose.InvokeAsync();
+            await State.ReloadTransactionDataAsync();
+        }, T.ErrorUpdateTransaction);
+    }
+}

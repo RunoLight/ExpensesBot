@@ -1,0 +1,44 @@
+@* The first screen: totals of a period and the history. *@
+@inherits SectionBase
+
+<OnboardingCard Data="State.Onboarding" OnStep="OnStep" OnHide="State.HideOnboardingAsync" />
+
+<SummaryCard Summary="State.Summary.Data"
+             SummaryMode="@State.Summary.Mode"
+             Month="State.Summary.Month"
+             Loading="State.Summary.Loading"
+             OnModeChanged="State.Summary.ChangeModeAsync"
+             OnMonthChanged="State.Summary.ChangeMonthAsync" />
+
+<TransactionList Transactions="State.History.Items"
+                 Filter="State.History.Filter"
+                 HasMore="State.History.HasMore"
+                 LoadingMore="State.History.LoadingMore"
+                 OnFilterChanged="State.History.ChangeFilterAsync"
+                 OnLoadMore="State.History.LoadMoreAsync"
+                 Categories="State.BookCategories"
+                 Tags="State.Tags"
+                 Wallets="State.Wallets"
+                 CurrentUserId="State.CurrentUserId"
+                 Rates="State.Rates"
+                 SelectedCurrency="@State.Currency"
+                 Saving="State.Saving"
+                 OnRefresh="RefreshAsync"
+                 OnEdit="OnEdit"
+                 OnDelete="DeleteAsync" />
+
+@code {
+    /// <summary>A step of the onboarding checklist was tapped.</summary>
+    [Parameter] public EventCallback<string> OnStep { get; set; }
+
+    [Parameter] public EventCallback<TransactionDto> OnEdit { get; set; }
+
+    private Task RefreshAsync() => State.RunAsync(State.LoadAsync, T.ErrorRefresh);
+
+    private Task DeleteAsync(long id) =>
+        State.RunAsync(async () =>
+        {
+            await Api.DeleteTransactionAsync(id);
+            await State.ReloadTransactionDataAsync();
+        }, T.ErrorDeleteTransaction);
+}

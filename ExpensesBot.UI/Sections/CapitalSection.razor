@@ -1,0 +1,95 @@
+@inherits SectionBase
+
+<Capital Data="State.Capital"
+         Accounts="State.UsableAccounts"
+         Saving="State.Saving"
+         OnCreateAsset="CreateAssetAsync"
+         OnUpdateAsset="UpdateAssetAsync"
+         OnValueAsset="ValueAssetAsync"
+         OnDeleteAsset="DeleteAssetAsync"
+         OnCreateLiability="CreateLiabilityAsync"
+         OnUpdateLiability="UpdateLiabilityAsync"
+         OnRepay="RepayAsync"
+         OnDeleteLiability="DeleteLiabilityAsync"
+         LoadSchedule="LoadScheduleAsync"
+         FindSecurity="FindSecurityAsync"
+         OnTrade="TradeAsync"
+         OnPayout="RecordPayoutAsync"
+         OnReconcile="OnReconcile" />
+
+@code {
+    /// <summary>Opens the reconciliation, which covers accounts too.</summary>
+    [Parameter] public EventCallback OnReconcile { get; set; }
+
+    // Assets
+
+    private Task<bool> CreateAssetAsync(AssetForm asset) =>
+        State.IsFilled(asset.Name, T.EnterName)
+            ? ChangeAsync(() => Api.CreateAssetAsync(asset, State.ViewWalletId), State.ReloadCapitalAsync)
+            : Task.FromResult(false);
+
+    private Task<bool> UpdateAssetAsync(AssetUpdate update) =>
+        ChangeAsync(() => Api.UpdateAssetAsync(update.AssetId, update.Form), State.ReloadCapitalAsync);
+
+    private Task<bool> ValueAssetAsync(long id, long valueMinor) =>
+        ChangeAsync(() => Api.ValueAssetAsync(id, valueMinor), State.ReloadCapitalAsync);
+
+    private Task DeleteAssetAsync(long id) => ChangeAsync(() => Api.DeleteAssetAsync(id), State.ReloadCapitalAsync);
+
+    /// <summary>The error is shown next to the ticker, not in the banner.</summary>
+    private async Task<(SecurityDto?, string?)> FindSecurityAsync(string ticker)
+    {
+        try
+        {
+            return (await Api.FindSecurityAsync(ticker), null);
+        }
+        catch (Exception ex)
+        {
+            return (null, T.WithReason(T.FindTicker, ex));
+        }
+    }
+
+    /// <summary>Units bought or sold; the account's balance and the transfers change too.</summary>
+    private Task<TradeResultDto?> TradeAsync(HoldingTrade trade) =>
+        State.RunForAsync<TradeResultDto>(async () =>
+        {
+            var result = await Api.TradeAsync(trade);
+            await State.ReloadAccountsAsync();
+            return result;
+        }, T.ErrorCapital);
+
+    /// <summary>A dividend, coupon or rent is income: the list, the summary and the account follow.</summary>
+    private Task<bool> RecordPayoutAsync(AssetPayout payout) =>
+        ChangeAsync(() => Api.RecordPayoutAsync(payout), State.ReloadTransactionDataAsync);
+
+    // Debts
+
+    /// <summary>A debt's payment becomes a regular payment with its own category.</summary>
+    private Task<bool> CreateLiabilityAsync(LiabilityForm debt) =>
+        State.IsFilled(debt.Name, T.EnterName)
+            ? ChangeAsync(() => Api.CreateLiabilityAsync(debt, State.ViewWalletId),
+                () => Task.WhenAll(State.ReloadCapitalAsync(), State.ReloadRecurringAsync(), State.ReloadCategoriesAsync()))
+            : Task.FromResult(false);
+
+    private Task<bool> UpdateLiabilityAsync(LiabilityUpdate update) =>
+        ChangeAsync(() => Api.UpdateLiabilityAsync(update.LiabilityId, update.Form), ReloadDebtsAsync);
+
+    private Task DeleteLiabilityAsync(long id) => ChangeAsync(() => Api.DeleteLiabilityAsync(id), ReloadDebtsAsync);
+
+    /// <summary>The money left an account, and the payment or the term changed.</summary>
+    private Task<bool> RepayAsync(LiabilityRepayment repayment) =>
+        ChangeAsync(() => Api.RepayLiabilityAsync(repayment),
+            () => Task.WhenAll(State.ReloadAccountsAsync(), State.ReloadRecurringAsync()));
+
+    private Task<LiabilityScheduleDto?> LoadScheduleAsync(long id) =>
+        State.TryLoadAsync(() => Api.GetLiabilityScheduleAsync(id), T.ErrorLoadCapital);
+
+    private Task ReloadDebtsAsync() => Task.WhenAll(State.ReloadCapitalAsync(), State.ReloadRecurringAsync());
+
+    private Task<bool> ChangeAsync(Func<Task> change, Func<Task> reload) =>
+        State.RunAsync(async () =>
+        {
+            await change();
+            await reload();
+        }, T.ErrorCapital);
+}
