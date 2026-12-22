@@ -10,7 +10,7 @@ namespace ExpensesBot.Benchmarks;
 
 /// <summary>
 /// The pure functions every message and request goes through: what one call costs and allocates.
-/// They run on a Raspberry Pi, so allocations matter as much as time.
+/// They run on a small server, so allocations matter as much as time.
 /// </summary>
 [MemoryDiagnoser]
 [ShortRunJob]

@@ -74,7 +74,7 @@ jobs:
       - name: Deploy to GitHub Pages
         uses: actions/deploy-pages@v4
 
-  # The Pi pulls the new images by itself within minutes. Wait until the API runs this commit,
+  # The server pulls the new images by itself within minutes. Wait until the API runs this commit,
   # then read /health: a broken API or a public demo switched off on the server fails the run
   # (the demo the README links to once answered "Unauthorized" for exactly that reason).
   verify-live:

@@ -1,9 +1,12 @@
-# Raspberry Pi deployment runbook
+# Deployment runbook: Raspberry Pi or a small VM
 
 Step by step, from a clean Raspberry Pi to the API answering on a public HTTPS
 address through a Cloudflare Tunnel. The result is the setup the main
-[README](../../readme.md#production-raspberry-pi--cloudflare-tunnel) describes:
-CI builds amd64 and arm64 images, the Pi pulls them every two minutes, no ports are opened.
+[README](../../readme.md#production-oracle-cloud--cloudflare-tunnel) describes:
+CI builds amd64 and arm64 images, the server pulls them every two minutes, no ports are opened.
+
+The live instance moved from a Pi to an Oracle Cloud VM. The steps are the same there;
+[what differs on Oracle Linux with 1 GB of RAM](#oracle-linux-on-a-1-gb-vm) is at the end.
 
 Placeholders used below — replace them with your own values:
 
@@ -126,7 +129,7 @@ systemctl list-timers 'expensesbot*'
 
 Run each once by hand to check: `sudo systemctl start expensesbot-update expensesbot-backup`, then `journalctl -u expensesbot-update -u expensesbot-backup -n 20`.
 
-The backups sit on the same SD card as the database, so they don't survive a dead card or a lost Pi. Copy them off the device as well — for example with [restic](https://restic.net) to an encrypted repository in cloud storage, on its own timer.
+The backups sit on the same disk as the database, so they don't survive a dead disk or a lost server. Copy them off the device as well — for example with [restic](https://restic.net) to an encrypted repository in cloud storage, on its own timer.
 
 ## 7. Telegram
 
@@ -168,3 +171,40 @@ curl -s http://127.0.0.1:8080/health
 ```
 
 Transactions recorded after the backup was taken are lost; the bot and the Mini App keep working with the restored data.
+
+## Oracle Linux on a 1 GB VM
+
+Notes from moving the live instance to an Always Free `VM.Standard.E2.1.Micro` (x86-64, Oracle Linux 9). Everything not listed here is as above.
+
+- **Swap first.** `dnf` alone can need about 750 MB while it reads the metadata of every enabled repository, and the kernel kills it. Add a swap file, and turn off the background refresh:
+
+  ```bash
+  sudo dd if=/dev/zero of=/swapfile2 bs=1M count=3072
+  sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 && sudo swapon /swapfile2
+  echo '/swapfile2 none swap defaults 0 0' | sudo tee -a /etc/fstab
+  sudo systemctl disable --now dnf-makecache.timer
+  ```
+
+- **Docker** comes from Docker's own repository (`docker-ce`, `docker-compose-plugin`). Enable only the repositories an install needs: `dnf --disablerepo='*' --enablerepo=ol9_baseos_latest,ol9_appstream,docker-ce-stable install …`.
+- **SELinux stays on.** systemd may not run scripts from `/opt` until they are labelled:
+
+  ```bash
+  sudo semanage fcontext -a -t bin_t '/opt/expensesbot/.*\.sh'
+  sudo restorecon -v /opt/expensesbot/*.sh
+  ```
+
+- **Less memory for .NET.** `/opt/expensesbot/docker-compose.override.yml`, which `docker compose` picks up by itself, turns off the server garbage collector:
+
+  ```yaml
+  services:
+    api:
+      environment:
+        DOTNET_gcServer: "0"
+    worker:
+      environment:
+        DOTNET_gcServer: "0"
+  ```
+
+- **Time zone.** The VM runs on UTC, so the 04:30 backup is 04:30 UTC.
+
+To move a running instance: stop the timers and the stack on the old server, take a `.backup` of the database, copy it with `.env` and `cloudflared/`, and only then start the new stack. Two Workers on one bot token steal each other's updates.

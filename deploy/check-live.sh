@@ -4,7 +4,7 @@
 #
 #   deploy/check-live.sh https://expensesbot.redlightforge.com [commit-sha]
 #
-# The Pi pulls new images on its own (update.sh, every two minutes), so the commit may take a while.
+# The server pulls new images on its own (update.sh, every two minutes), so the commit may take a while.
 set -eu
 
 api="${1:?usage: check-live.sh <api-url> [commit]}"

@@ -1,4 +1,4 @@
-# Production stack on the Raspberry Pi (linux/arm64).
+# Production stack: a small server, linux/amd64 or linux/arm64 (Oracle Cloud VM, Raspberry Pi).
 # Images are built and pushed to GHCR by .github/workflows/ci.yml after the tests pass;
 # expensesbot-update.timer pulls new ones every two minutes (see update.sh).
 #
