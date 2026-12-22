@@ -1,8 +1,8 @@
 # Deployment runbook: Raspberry Pi or a small VM
 
 Step by step, from a clean Raspberry Pi to the API answering on a public HTTPS
-address through a Cloudflare Tunnel. The result is the setup the main
-[README](../../readme.md#production-oracle-cloud--cloudflare-tunnel) describes:
+address through a Cloudflare Tunnel. The result is the setup that
+[docs/production.md](../../docs/production.md) describes:
 CI builds amd64 and arm64 images, the server pulls them every two minutes, no ports are opened.
 
 The live instance moved from a Pi to an Oracle Cloud VM. The steps are the same there;
