@@ -170,7 +170,7 @@ public class ExchangeRateParsingTests
     }
 }
 
-public class TelegramBotHandlerParsingTests
+public class BotParsingTests
 {
     [Theory]
     [InlineData("1500", 1500)]
@@ -178,7 +178,7 @@ public class TelegramBotHandlerParsingTests
     [InlineData("1 250.5", 1250.5)]
     public void TryParseAmount_AcceptsCommonFormats(string text, double expected)
     {
-        TelegramBotHandler.TryParseAmount(text, out var amount).Should().BeTrue();
+        BotEntryParser.TryParseAmount(text, out var amount).Should().BeTrue();
         amount.Should().Be((decimal)expected);
     }
 
@@ -190,7 +190,7 @@ public class TelegramBotHandlerParsingTests
     [InlineData("2000000000")]
     public void TryParseAmount_RejectsInvalidInput(string text)
     {
-        TelegramBotHandler.TryParseAmount(text, out _).Should().BeFalse();
+        BotEntryParser.TryParseAmount(text, out _).Should().BeFalse();
     }
 
     [Theory]
@@ -198,21 +198,19 @@ public class TelegramBotHandlerParsingTests
     [InlineData(TransactionType.Income)]
     public void RecordCallback_RoundTripsTypeAndAmount(TransactionType type)
     {
-        var data = TelegramBotHandler.BuildRecordCallback(type, 1234.5m);
+        var data = new RecordCallback(type, 1234.5m).Build();
 
-        TelegramBotHandler.TryParseRecordCallback(data, out var parsedType, out var amount).Should().BeTrue();
-        parsedType.Should().Be(type);
-        amount.Should().Be(1234.5m);
+        RecordCallback.TryParse(data, out var parsed).Should().BeTrue();
+        (parsed.Type, parsed.Amount).Should().Be((type, 1234.5m));
         data.Length.Should().BeLessThanOrEqualTo(64, "Telegram limits callback_data to 64 bytes");
     }
 
     [Fact]
     public void LegacyConfirmCallback_IsTreatedAsExpense()
     {
-        TelegramBotHandler.TryParseRecordCallback("confirm:500", out var type, out var amount).Should().BeTrue();
+        RecordCallback.TryParse("confirm:500", out var parsed).Should().BeTrue();
 
-        type.Should().Be(TransactionType.Expense);
-        amount.Should().Be(500m);
+        (parsed.Type, parsed.Amount).Should().Be((TransactionType.Expense, 500m));
     }
 
     [Theory]
@@ -221,7 +219,7 @@ public class TelegramBotHandlerParsingTests
     [InlineData("menu_stats")]
     public void UnknownCallback_IsRejected(string data)
     {
-        TelegramBotHandler.TryParseRecordCallback(data, out _, out _).Should().BeFalse();
+        RecordCallback.TryParse(data, out _).Should().BeFalse();
     }
 }
 

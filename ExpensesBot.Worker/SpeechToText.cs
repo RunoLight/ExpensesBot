@@ -1,5 +1,7 @@
 using System.Net.Http.Headers;
-using Newtonsoft.Json.Linq;
+using System.Net.Http.Json;
+using System.Text.Json;
+using ExpensesBot.Worker.Bot;
 
 namespace ExpensesBot.Worker;
 
@@ -8,10 +10,12 @@ namespace ExpensesBot.Worker;
 /// Groq, a local whisper server). Off unless <c>Speech:ApiKey</c> is set; <c>Speech:Endpoint</c>
 /// and <c>Speech:Model</c> pick the service.
 /// </summary>
-public sealed class SpeechToText(IHttpClientFactory httpClientFactory, IConfiguration configuration, ILogger<SpeechToText> logger)
+public sealed class SpeechToText(IHttpClientFactory httpClientFactory, TelegramApi telegram, IConfiguration configuration, ILogger<SpeechToText> logger)
 {
     /// <summary>Longer messages aren't entries; they would only cost transcription time.</summary>
     public const int MaxSeconds = 60;
+
+    private const long MaxBytes = 20 * 1024 * 1024; // Telegram's own limit for a bot's download
 
     public bool IsEnabled => !string.IsNullOrWhiteSpace(configuration["Speech:ApiKey"]);
 
@@ -20,21 +24,15 @@ public sealed class SpeechToText(IHttpClientFactory httpClientFactory, IConfigur
 
     /// <summary>The text of a Telegram voice message, or null when it couldn't be transcribed.</summary>
     /// <param name="language">"ru" or "en": a hint that makes short phrases with numbers more accurate.</param>
-    public async Task<string?> TranscribeAsync(string botToken, string fileId, string? language, CancellationToken ct)
+    public async Task<string?> TranscribeAsync(string fileId, string? language, CancellationToken ct)
     {
         if (!IsEnabled)
             return null;
 
         try
         {
-            var http = httpClientFactory.CreateClient();
-
-            var file = JObject.Parse(await http.GetStringAsync(
-                $"https://api.telegram.org/bot{botToken}/getFile?file_id={Uri.EscapeDataString(fileId)}", ct));
-            if (file["result"]?["file_path"]?.Value<string>() is not { } path)
+            if (await telegram.DownloadAsync(fileId, MaxBytes, ct) is not { } audio)
                 return null;
-
-            var audio = await http.GetByteArrayAsync($"https://api.telegram.org/file/bot{botToken}/{path}", ct);
 
             using var form = new MultipartFormDataContent();
             var content = new ByteArrayContent(audio);
@@ -47,6 +45,7 @@ public sealed class SpeechToText(IHttpClientFactory httpClientFactory, IConfigur
             using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint) { Content = form };
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", configuration["Speech:ApiKey"]);
 
+            using var http = httpClientFactory.CreateClient();
             using var response = await http.SendAsync(request, ct);
             if (!response.IsSuccessStatusCode)
             {
@@ -54,13 +53,15 @@ public sealed class SpeechToText(IHttpClientFactory httpClientFactory, IConfigur
                 return null;
             }
 
-            var text = JObject.Parse(await response.Content.ReadAsStringAsync(ct))["text"]?.Value<string>()?.Trim();
+            var text = (await response.Content.ReadFromJsonAsync<Transcription>(ct))?.Text?.Trim();
             return string.IsNullOrWhiteSpace(text) ? null : text.TrimEnd('.');
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or Newtonsoft.Json.JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
             logger.LogWarning(ex, "Couldn't transcribe a voice message");
             return null;
         }
     }
+
+    private sealed record Transcription(string? Text);
 }

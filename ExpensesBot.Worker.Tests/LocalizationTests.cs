@@ -48,7 +48,7 @@ public class LocalizationTests
         foreach (var text in new[] { BotText.En, BotText.Ru })
         {
             var examples = text.EntryHint.Split('\n').Skip(1).Select(line => line.TrimStart('•', ' ').Split(" — ")[0].Split(" or ")[0].Split(" или ")[0]);
-            examples.Where(example => !TelegramBotHandler.TryParseEntry(example, out var _)).Should().BeEmpty("every example in the hint must parse");
+            examples.Where(example => !BotEntryParser.TryParseMessage(example, out var _)).Should().BeEmpty("every example in the hint must parse");
         }
     }
 }

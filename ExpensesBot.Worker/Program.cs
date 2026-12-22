@@ -1,6 +1,7 @@
 using ExpensesBot.Data;
 using ExpensesBot.ServiceDefaults;
 using ExpensesBot.Worker;
+using ExpensesBot.Worker.Bot;
 using Microsoft.EntityFrameworkCore;
 
 var builder = Host.CreateApplicationBuilder(args);
@@ -15,12 +16,9 @@ builder.Services.AddDbContext<ExpensesDbContext>(options =>
         builder.Configuration.GetConnectionString("ExpensesDatabase"))));
 
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton<BotRateLimiter>();
 builder.Services.AddSingleton<TelegramSender>();
-builder.Services.AddSingleton<TelegramBotHandler>();
-builder.Services.AddSingleton<SpeechToText>();
+builder.Services.AddTelegramBot();
 builder.Services.AddSingleton<ReceiptImageReader>();
-builder.Services.AddSingleton<ReceiptReader>();
 builder.Services.AddSingleton<ExchangeRateService>();
 builder.Services.AddSingleton<SecurityQuoteService>();
 builder.Services.AddHttpClient(MoexIss.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));

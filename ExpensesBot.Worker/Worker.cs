@@ -1,8 +1,8 @@
 using ExpensesBot.Data;
 using ExpensesBot.Data.Entities;
 using ExpensesBot.ServiceDefaults;
+using ExpensesBot.Worker.Bot;
 using Microsoft.EntityFrameworkCore;
-using Newtonsoft.Json.Linq;
 
 namespace ExpensesBot.Worker;
 
@@ -53,7 +53,7 @@ public class Worker(
                 {
                     await Task.Delay(MaintenanceInterval, stoppingToken);
                 }
-                else if (!await PollTelegramUpdatesAsync(botToken, stoppingToken))
+                else if (!await PollTelegramUpdatesAsync(stoppingToken))
                 {
                     await Task.Delay(RetryDelay, stoppingToken);
                 }
@@ -108,28 +108,19 @@ public class Worker(
     /// <see cref="LongPollTimeoutSeconds"/> seconds and answers as soon as an
     /// update arrives, so messages are handled without extra delay.
     /// </summary>
-    private async Task<bool> PollTelegramUpdatesAsync(string botToken, CancellationToken ct)
+    private async Task<bool> PollTelegramUpdatesAsync(CancellationToken ct)
     {
         try
         {
-            var http = serviceProvider.GetRequiredService<IHttpClientFactory>().CreateClient();
-            var url = $"https://api.telegram.org/bot{botToken}/getUpdates" +
-                      $"?offset={_lastUpdateId + 1}&timeout={LongPollTimeoutSeconds}";
-
-            var json = JObject.Parse(await http.GetStringAsync(url, ct));
-
-            if (json["ok"]?.Value<bool>() != true || json["result"] is not JArray results)
-            {
-                logger.LogWarning("Telegram getUpdates returned an error: {Response}", json.ToString());
+            var telegram = serviceProvider.GetRequiredService<TelegramApi>();
+            if (await telegram.GetUpdatesAsync(_lastUpdateId + 1, LongPollTimeoutSeconds, ct) is not { } updates)
                 return false;
-            }
 
             var handler = serviceProvider.GetRequiredService<TelegramBotHandler>();
-
-            foreach (var result in results.OfType<JObject>())
+            foreach (var update in updates)
             {
-                _lastUpdateId = result["update_id"]?.Value<long>() ?? _lastUpdateId;
-                await handler.ProcessUpdateAsync(botToken, result, ct);
+                _lastUpdateId = update.UpdateId;
+                await handler.ProcessUpdateAsync(update, ct);
             }
 
             return true;

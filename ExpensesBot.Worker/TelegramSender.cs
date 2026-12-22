@@ -1,5 +1,5 @@
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
+using System.Net.Http.Json;
+using ExpensesBot.Worker.Bot;
 
 namespace ExpensesBot.Worker;
 
@@ -28,19 +28,15 @@ public sealed class TelegramSender(
     {
         try
         {
-            var http = httpClientFactory.CreateClient();
+            using var http = httpClientFactory.CreateClient();
             var url = $"https://api.telegram.org/bot{botToken}/sendMessage";
-            var payload = button is { } b
-                ? JsonConvert.SerializeObject(new
-                {
-                    chat_id = chatId,
-                    text,
-                    reply_markup = new { inline_keyboard = new[] { new[] { new { text = b.Text, web_app = new { url = b.Url } } } } }
-                })
-                : JsonConvert.SerializeObject(new { chat_id = chatId, text });
-
-            using var content = new StringContent(payload, System.Text.Encoding.UTF8, "application/json");
-            using var response = await http.PostAsync(url, content, ct);
+            var payload = new
+            {
+                ChatId = chatId,
+                Text = text,
+                ReplyMarkup = button is { } b ? Keyboard.Row(Button.Open(b.Text, b.Url)) : null
+            };
+            using var response = await http.PostAsJsonAsync(url, payload, TelegramJson.Options, ct);
 
             if (response.IsSuccessStatusCode)
                 return new DeliveryResult(DeliveryStatus.Delivered);
@@ -68,17 +64,8 @@ public sealed class TelegramSender(
         statusCode is >= 400 and < 500 and not 429;
 
     /// <summary>Reads <c>parameters.retry_after</c> (seconds) from a Telegram error body.</summary>
-    public static TimeSpan? ReadRetryAfter(string body)
-    {
-        try
-        {
-            return JObject.Parse(body).SelectToken("parameters.retry_after")?.Value<int?>() is { } seconds
-                ? TimeSpan.FromSeconds(seconds)
-                : null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
+    public static TimeSpan? ReadRetryAfter(string body) =>
+        TelegramJson.TryRead<TelegramResponse<object>>(body)?.Parameters?.RetryAfter is { } seconds
+            ? TimeSpan.FromSeconds(seconds)
+            : null;
 }

@@ -1,5 +1,6 @@
 using ExpensesBot.Data;
 using ExpensesBot.Data.Entities;
+using ExpensesBot.Worker.Bot;
 using FluentAssertions;
 
 namespace ExpensesBot.Worker.Tests;
@@ -80,7 +81,7 @@ public class BotEntryParserTests
     [Fact]
     public void BareAmounts_KeepWorkingThroughTheHandler()
     {
-        TelegramBotHandler.TryParseEntry("1 500,50", out var entry).Should().BeTrue();
+        BotEntryParser.TryParseMessage("1 500,50", out var entry).Should().BeTrue();
 
         entry.Should().Be(new BotEntry(1500.50m, null, null, null));
     }
@@ -93,7 +94,7 @@ public class BotEntryParserTests
     [InlineData("1500 подарок для семьи", WalletChoice.Default, "подарок для семьи")]
     public void WalletWord_AtTheStartOrEnd_PicksTheWalletAndLeavesTheNote(string text, WalletChoice wallet, string note)
     {
-        TelegramBotHandler.TryParseEntry(text, out var entry).Should().BeTrue();
+        BotEntryParser.TryParseMessage(text, out var entry).Should().BeTrue();
 
         entry.Wallet.Should().Be(wallet);
         entry.Note.Should().Be(note);
@@ -102,7 +103,7 @@ public class BotEntryParserTests
     [Fact]
     public void WalletWord_WithABareAmount_StillParses()
     {
-        TelegramBotHandler.TryParseEntry("лично 500", out var entry).Should().BeTrue();
+        BotEntryParser.TryParseMessage("лично 500", out var entry).Should().BeTrue();
 
         entry.Should().Be(new BotEntry(500m, null, null, null, WalletChoice.Personal));
     }
@@ -117,17 +118,17 @@ public class BotEntryParserTests
     [Fact]
     public void MoveAndDefaultWalletButtons_RoundTrip()
     {
-        TelegramBotHandler.TryParseMoveCallback(TelegramBotHandler.BuildMoveCallback(42, 7), out var id, out var wallet).Should().BeTrue();
+        BotWallets.TryParseMove(BotWallets.Move(42, 7), out var id, out var wallet).Should().BeTrue();
         (id, wallet).Should().Be((42L, (long?)7));
 
-        TelegramBotHandler.TryParseMoveCallback(TelegramBotHandler.BuildMoveCallback(42, null), out _, out wallet).Should().BeTrue();
+        BotWallets.TryParseMove(BotWallets.Move(42, null), out _, out wallet).Should().BeTrue();
         wallet.Should().BeNull("0 means personal");
 
-        TelegramBotHandler.TryParseDefaultWalletCallback(TelegramBotHandler.BuildDefaultWalletCallback(9), out wallet).Should().BeTrue();
+        BotWallets.TryParseDefault(BotWallets.Default(9), out wallet).Should().BeTrue();
         wallet.Should().Be(9);
 
-        TelegramBotHandler.TryParseMoveCallback("mv:x:1", out _, out _).Should().BeFalse();
-        TelegramBotHandler.TryParseDefaultWalletCallback("dw:", out _).Should().BeFalse();
+        BotWallets.TryParseMove("mv:x:1", out _, out _).Should().BeFalse();
+        BotWallets.TryParseDefault("dw:", out _).Should().BeFalse();
     }
 }
 
@@ -266,7 +267,7 @@ public class RecordCallbackTests
     [Fact]
     public void LegacyConfirmButtons_StillRecordExpenses()
     {
-        TelegramBotHandler.TryParseRecord("confirm:250", out var request).Should().BeTrue();
+        RecordCallback.TryParse("confirm:250", out var request).Should().BeTrue();
 
         request.Should().Be(new RecordCallback(TransactionType.Expense, 250m));
     }
@@ -282,7 +283,7 @@ public class JoinLinkTests
     [InlineData("/start join_SHORT", false, "SHORT")]
     public void TryReadJoinCode_AcceptsOnlyWellFormedCodes(string text, bool valid, string code)
     {
-        TelegramBotHandler.TryReadJoinCode(text, out var parsed).Should().Be(valid);
+        WalletHandler.TryReadJoinCode(text, out var parsed).Should().Be(valid);
         parsed.Should().Be(code);
     }
 }

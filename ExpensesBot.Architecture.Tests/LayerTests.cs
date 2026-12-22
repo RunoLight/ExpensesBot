@@ -12,7 +12,7 @@ public class LayerTests
 {
     private static readonly Assembly Api = typeof(ExpensesBot.Api.Application.TransactionService).Assembly;
     private static readonly Assembly Data = typeof(ExpensesBot.Data.ExpensesDbContext).Assembly;
-    private static readonly Assembly Worker = typeof(ExpensesBot.Worker.TelegramBotHandler).Assembly;
+    private static readonly Assembly Worker = typeof(ExpensesBot.Worker.Bot.TelegramBotHandler).Assembly;
     private static readonly Assembly Client = typeof(ExpensesBot.UI.Services.ExpensesApiClient).Assembly;
 
     private static void ShouldPass(TestResult result, string because) =>

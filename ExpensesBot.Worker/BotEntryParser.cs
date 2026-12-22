@@ -43,6 +43,40 @@ public static partial class BotEntryParser
     [GeneratedRegex(@"^(?<note>.+?)\s+" + AmountPattern + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
     private static partial Regex AmountLast();
 
+    /// <summary>
+    /// A whole message: a bare amount ("1 500,50") or a free-form entry ("1500 coffee", "+20$ refund"),
+    /// optionally starting or ending with a wallet word ("лично 500 кофе").
+    /// </summary>
+    public static bool TryParseMessage(string? text, out BotEntry entry)
+    {
+        entry = null!;
+        if (text is null)
+            return false;
+
+        var rest = WalletWords.Strip(text, out var wallet);
+        if (TryParseAmount(rest, out var amount))
+        {
+            entry = new BotEntry(amount, null, null, null, wallet);
+            return true;
+        }
+
+        if (!TryParse(rest, out entry))
+            return false;
+
+        entry = entry with { Wallet = wallet };
+        return true;
+    }
+
+    public static bool TryParseAmount(string text, out decimal amount)
+    {
+        var normalized = text.Trim().Replace(" ", "").Replace(',', '.');
+
+        return decimal.TryParse(normalized, NumberStyles.Number, CultureInfo.InvariantCulture, out amount) &&
+               amount > 0 &&
+               amount <= MaxAmount &&
+               decimal.Round(amount, 2) == amount;
+    }
+
     public static bool TryParse(string? text, out BotEntry entry)
     {
         entry = null!;

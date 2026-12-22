@@ -23,6 +23,7 @@ public sealed record RecordCallback(
 {
     public const string Prefix = "tx:";
     public const string TypeStepPrefix = "ty:";
+    private const string LegacyPrefix = "confirm:";
 
     /// <summary>Button that records the transaction.</summary>
     public string Build() => Build(Prefix);
@@ -30,8 +31,18 @@ public sealed record RecordCallback(
     /// <summary>Button that picks the type and moves on to choosing a category.</summary>
     public string BuildTypeStep() => Build(TypeStepPrefix);
 
-    public static bool TryParse(string data, out RecordCallback callback) =>
-        TryParse(data, Prefix, out callback);
+    /// <summary>Also reads "confirm:500", the expense buttons older versions sent.</summary>
+    public static bool TryParse(string data, out RecordCallback callback)
+    {
+        if (data.StartsWith(LegacyPrefix, StringComparison.Ordinal) &&
+            BotEntryParser.TryParseAmount(data[LegacyPrefix.Length..], out var amount))
+        {
+            callback = new RecordCallback(TransactionType.Expense, amount);
+            return true;
+        }
+
+        return TryParse(data, Prefix, out callback);
+    }
 
     public static bool TryParseTypeStep(string data, out RecordCallback callback) =>
         TryParse(data, TypeStepPrefix, out callback);
@@ -59,7 +70,7 @@ public sealed record RecordCallback(
         var parts = data[prefix.Length..].Split(':');
         if (parts.Length is < 2 or > 4 ||
             !TryParseType(parts[0], out var type) ||
-            !TelegramBotHandler.TryParseAmount(parts[1], out var amount))
+            !BotEntryParser.TryParseAmount(parts[1], out var amount))
         {
             return false;
         }

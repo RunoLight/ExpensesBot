@@ -9,7 +9,7 @@ namespace ExpensesBot.Worker;
 /// loop or the database. Over the limit, updates are dropped; the user is told
 /// at most once per <see cref="WarningInterval"/>.
 /// </summary>
-public sealed class BotRateLimiter(TimeProvider timeProvider) : IDisposable
+public sealed class BotRateLimiter(TimeProvider timeProvider, int burst = BotRateLimiter.Burst) : IDisposable
 {
     /// <summary>Updates a user may send in a burst.</summary>
     public const int Burst = 10;
@@ -22,7 +22,7 @@ public sealed class BotRateLimiter(TimeProvider timeProvider) : IDisposable
     private readonly PartitionedRateLimiter<long> _limiter = PartitionedRateLimiter.Create<long, long>(userId =>
         RateLimitPartition.GetTokenBucketLimiter(userId, _ => new TokenBucketRateLimiterOptions
         {
-            TokenLimit = Burst,
+            TokenLimit = burst,
             TokensPerPeriod = 1,
             ReplenishmentPeriod = TimeSpan.FromMinutes(1.0 / PerMinute),
             QueueLimit = 0,

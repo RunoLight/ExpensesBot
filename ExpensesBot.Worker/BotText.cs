@@ -27,6 +27,14 @@ public sealed class BotText
 
     public string Money(long amountMinor, string currency) => Shared.Money(amountMinor, currency);
 
+    /// <summary>A bare number, "1500" or "99.9": for the entry just typed and for buttons, where every character counts.</summary>
+    public static string Amount(decimal amount) => amount.ToString("0.##", CultureInfo.InvariantCulture);
+
+    public static string AmountOf(long amountMinor) => Amount(amountMinor / 100m);
+
+    /// <summary>Ticks the current choice among buttons.</summary>
+    public static string Mark(bool selected) => selected ? "✅ " : "";
+
     public string Date(DateTime value) =>
         value.ToString(Shared.IsRussian ? "dd.MM.yyyy" : "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
