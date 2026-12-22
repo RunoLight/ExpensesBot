@@ -1,7 +1,6 @@
 using ExpensesBot.Data;
 using ExpensesBot.Data.Entities;
 using FluentAssertions;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -11,17 +10,9 @@ public sealed class OutboxDispatcherTests : IDisposable
 {
     private static readonly DateTime Now = new(2026, 10, 19, 12, 0, 0, DateTimeKind.Utc);
 
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly TestDatabase _database = new();
 
-    public OutboxDispatcherTests()
-    {
-        _connection.Open();
-        using var db = CreateContext();
-        db.Database.Migrate();
-    }
-
-    private ExpensesDbContext CreateContext() =>
-        new(new DbContextOptionsBuilder<ExpensesDbContext>().UseSqlite(_connection).Options);
+    private ExpensesDbContext CreateContext() => _database.CreateContext();
 
     private async Task<OutboxMessage> QueueAsync(long telegramUserId, string text, DateTime? dueAtUtc = null)
     {
@@ -170,5 +161,5 @@ public sealed class OutboxDispatcherTests : IDisposable
         TelegramSender.ReadRetryAfter(body).Should().Be(expectedSeconds is { } s ? TimeSpan.FromSeconds(s) : null);
     }
 
-    public void Dispose() => _connection.Dispose();
+    public void Dispose() => _database.Dispose();
 }

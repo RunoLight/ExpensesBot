@@ -54,8 +54,8 @@ jobs:
             -reports:"TestResults/**/coverage.cobertura.xml" \
             -targetdir:coverage \
             -reporttypes:"Html;Badges;MarkdownSummaryGithub" \
-            -assemblyfilters:"+ExpensesBot.*;-*.Tests;-ExpensesBot.Benchmarks;-ExpensesBot.AppHost" \
-            -classfilters:"-ExpensesBot.Data.Migrations.*;-Microsoft.*;-System.*"
+            -assemblyfilters:"+ExpensesBot.*;-*.Tests;-ExpensesBot.Testing;-ExpensesBot.Benchmarks;-ExpensesBot.AppHost" \
+            -classfilters:"-ExpensesBot.Data.Migrations.*;-ExpensesBot.Data.Postgres.*;-Microsoft.*;-System.*"
           cat coverage/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload coverage report
@@ -63,6 +63,39 @@ jobs:
         with:
           name: coverage-report
           path: coverage
+
+  # The same server tests once more, every one of them on a database of its own in a real PostgreSQL.
+  test-on-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      EXPENSES_TEST_POSTGRES: Host=localhost;Username=postgres;Password=postgres
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Data
+        run: dotnet test ExpensesBot.Tests --configuration Release
+
+      - name: Worker
+        run: dotnet test ExpensesBot.Worker.Tests --configuration Release
+
+      - name: API
+        run: dotnet test ExpensesBot.Api.Tests --configuration Release
 
   # The public demo end to end: the API with the demo on, the published client, a phone-sized
   # Chromium. A demo that answers "Unauthorized" fails here, before it can be deployed.
@@ -113,7 +146,7 @@ jobs:
   # linux/arm64 images and push them to GHCR. The server pulls them by itself
   # (deploy/raspberrypi/update.sh on a systemd timer), so CI never needs a way in.
   publish-images:
-    needs: [build-and-test, e2e-demo]
+    needs: [build-and-test, test-on-postgres, e2e-demo]
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     # .NET cross-compiles natively; QEMU only runs the small runtime-stage commands for amd64.
     runs-on: ubuntu-24.04-arm

@@ -11,9 +11,7 @@ builder.AddServiceDefaults();
 
 builder.Services.AddHttpClient();
 
-builder.Services.AddDbContext<ExpensesDbContext>(options =>
-    options.UseSqlite(DatabaseConnection.Resolve(
-        builder.Configuration.GetConnectionString("ExpensesDatabase"))));
+builder.Services.AddExpensesDatabase(builder.Configuration);
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<TelegramSender>();

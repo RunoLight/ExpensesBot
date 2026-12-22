@@ -167,7 +167,7 @@ public class Worker(
             .Where(w => db.Accounts.Any(a => a.WalletId == w.Id) ||
                         db.Assets.Any(a => a.WalletId == w.Id) ||
                         db.Liabilities.Any(l => l.WalletId == w.Id))
-            .Select(w => new { w.Id, OwnerId = w.Members.Select(m => m.UserId).First() })
+            .Select(w => new { w.Id, OwnerId = w.Members.OrderBy(m => m.UserId).Select(m => m.UserId).First() })
             .ToListAsync(ct);
 
         var books = personal.Select(id => (UserId: id, WalletId: (long?)null))
@@ -197,6 +197,7 @@ public class Worker(
 
         var due = await db.RecurringTransactions
             .Where(x => x.IsActive && x.NextRunDate <= today)
+            .OrderBy(x => x.NextRunDate).ThenBy(x => x.Id)
             .Select(x => x.Id)
             .ToListAsync(ct);
 

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What the test projects share: a database of a test's own, on SQLite or PostgreSQL. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\ExpensesBot.Data\ExpensesBot.Data.csproj" />
+    <ProjectReference Include="..\ExpensesBot.Data.Postgres\ExpensesBot.Data.Postgres.csproj" />
+  </ItemGroup>
+
+</Project>

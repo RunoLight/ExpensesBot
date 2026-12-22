@@ -7,7 +7,6 @@ using ExpensesBot.Data;
 using ExpensesBot.Data.Entities;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -15,24 +14,17 @@ namespace ExpensesBot.Api.Tests.Application;
 
 /// <summary>
 /// The API and the Worker change the same rows from two processes. Each test uses separate connections to
-/// one database file; loading a row into a context first pins the state "both have read, neither has written".
+/// one database; loading a row into a context first pins the state "both have read, neither has written".
 /// </summary>
 public sealed class ConcurrentWritesTests : IDisposable
 {
     private static readonly DateTime Now = new(2026, 12, 22, 12, 0, 0, DateTimeKind.Utc);
     private static readonly DateOnly Today = DateOnly.FromDateTime(Now);
 
-    private readonly string _file = Path.Combine(Path.GetTempPath(), $"expensesbot-{Guid.NewGuid():N}.db");
+    private readonly TestDatabase _database = new(onDisk: true);
     private readonly TimeProvider _clock = new FixedTimeProvider(Now);
 
-    public ConcurrentWritesTests()
-    {
-        using var db = Open();
-        db.Database.Migrate();
-    }
-
-    private ExpensesDbContext Open() =>
-        new(new DbContextOptionsBuilder<ExpensesDbContext>().UseSqlite($"Data Source={_file};Pooling=False").Options);
+    private ExpensesDbContext Open() => _database.CreateContext();
 
     private async Task<User> AddUserAsync()
     {
@@ -202,10 +194,5 @@ public sealed class ConcurrentWritesTests : IDisposable
         context.Response.StatusCode.Should().Be(StatusCodes.Status409Conflict);
     }
 
-    public void Dispose()
-    {
-        SqliteConnection.ClearAllPools();
-        foreach (var file in new[] { _file, _file + "-wal", _file + "-shm" })
-            File.Delete(file);
-    }
+    public void Dispose() => _database.Dispose();
 }

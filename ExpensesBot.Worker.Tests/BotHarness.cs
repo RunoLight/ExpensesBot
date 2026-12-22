@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using ExpensesBot.Data;
 using ExpensesBot.Worker.Bot;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,7 +16,7 @@ public sealed class BotHarness : IDisposable
     public const long UserId = 555001;
     public const long AdminId = 900;
 
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly TestDatabase _database = new();
     private readonly ServiceProvider _services;
     private readonly TelegramBotHandler _bot;
     private int _updateId;
@@ -25,10 +24,9 @@ public sealed class BotHarness : IDisposable
     public BotHarness(TimeProvider? clock = null, bool speech = false)
     {
         clock ??= TimeProvider.System;
-        _connection.Open();
 
         var http = new FakeHttpClientFactory(Telegram);
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(_database.Settings).AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Telegram:BotToken"] = Token,
             ["Telegram:AdminChatId"] = AdminId.ToString(),
@@ -36,7 +34,7 @@ public sealed class BotHarness : IDisposable
         }).Build();
 
         var services = new ServiceCollection();
-        services.AddDbContext<ExpensesDbContext>(o => o.UseSqlite(_connection));
+        services.AddExpensesDatabase(configuration);
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
         services.AddSingleton<IHttpClientFactory>(http);
@@ -46,9 +44,6 @@ public sealed class BotHarness : IDisposable
         services.AddTelegramBot();
         services.AddSingleton(new BotRateLimiter(clock, burst: 1000));
         _services = services.BuildServiceProvider();
-        using (var scope = _services.CreateScope())
-            scope.ServiceProvider.GetRequiredService<ExpensesDbContext>().Database.Migrate();
-
         _bot = _services.GetRequiredService<TelegramBotHandler>();
     }
 
@@ -96,7 +91,7 @@ public sealed class BotHarness : IDisposable
     public void Dispose()
     {
         _services.Dispose();
-        _connection.Dispose();
+        _database.Dispose();
     }
 
     public sealed class FakeTelegram : HttpMessageHandler

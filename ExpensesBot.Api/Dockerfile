@@ -9,11 +9,13 @@ WORKDIR /src
 # Restore first so the layer is cached until a project file changes.
 COPY global.json Directory.Build.props Directory.Packages.props ./
 COPY ExpensesBot.Data/ExpensesBot.Data.csproj ExpensesBot.Data/
+COPY ExpensesBot.Data.Postgres/ExpensesBot.Data.Postgres.csproj ExpensesBot.Data.Postgres/
 COPY ExpensesBot.ServiceDefaults/ExpensesBot.ServiceDefaults.csproj ExpensesBot.ServiceDefaults/
 COPY ExpensesBot.Api/ExpensesBot.Api.csproj ExpensesBot.Api/
 RUN dotnet restore ExpensesBot.Api/ExpensesBot.Api.csproj -a $TARGETARCH
 
 COPY ExpensesBot.Data/ ExpensesBot.Data/
+COPY ExpensesBot.Data.Postgres/ ExpensesBot.Data.Postgres/
 COPY ExpensesBot.ServiceDefaults/ ExpensesBot.ServiceDefaults/
 COPY ExpensesBot.Api/ ExpensesBot.Api/
 # .git is not in the build context: CI passes the commit so /version can report it.

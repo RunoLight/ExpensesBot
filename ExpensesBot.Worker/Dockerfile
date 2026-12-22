@@ -8,11 +8,13 @@ WORKDIR /src
 
 COPY global.json Directory.Build.props Directory.Packages.props ./
 COPY ExpensesBot.Data/ExpensesBot.Data.csproj ExpensesBot.Data/
+COPY ExpensesBot.Data.Postgres/ExpensesBot.Data.Postgres.csproj ExpensesBot.Data.Postgres/
 COPY ExpensesBot.ServiceDefaults/ExpensesBot.ServiceDefaults.csproj ExpensesBot.ServiceDefaults/
 COPY ExpensesBot.Worker/ExpensesBot.Worker.csproj ExpensesBot.Worker/
 RUN dotnet restore ExpensesBot.Worker/ExpensesBot.Worker.csproj -a $TARGETARCH
 
 COPY ExpensesBot.Data/ ExpensesBot.Data/
+COPY ExpensesBot.Data.Postgres/ ExpensesBot.Data.Postgres/
 COPY ExpensesBot.ServiceDefaults/ ExpensesBot.ServiceDefaults/
 COPY ExpensesBot.Worker/ ExpensesBot.Worker/
 # .git is not in the build context: CI passes the commit so /version can report it.

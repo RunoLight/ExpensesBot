@@ -1,7 +1,6 @@
 using ExpensesBot.Data;
 using ExpensesBot.Data.Entities;
 using FluentAssertions;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExpensesBot.Tests;
@@ -9,20 +8,18 @@ namespace ExpensesBot.Tests;
 /// <summary>What a bank message borrows from earlier entries: the category, and whether it's already there.</summary>
 public sealed class CaptureTests : IDisposable
 {
-    private readonly SqliteConnection connection = new("Data Source=:memory:");
+    private readonly TestDatabase database = new();
     private readonly ExpensesDbContext db;
 
     public CaptureTests()
     {
-        connection.Open();
-        db = new ExpensesDbContext(new DbContextOptionsBuilder<ExpensesDbContext>().UseSqlite(connection).Options);
-        db.Database.Migrate();
+        db = database.CreateContext();
     }
 
     public void Dispose()
     {
         db.Dispose();
-        connection.Dispose();
+        database.Dispose();
     }
 
     private async Task<(User User, Category Category)> SeedAsync()

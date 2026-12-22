@@ -1,24 +1,15 @@
 using ExpensesBot.Data;
 using ExpensesBot.Data.Entities;
 using FluentAssertions;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExpensesBot.Worker.Tests;
 
 public sealed class BotUndoTests : IDisposable
 {
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly TestDatabase _database = new();
 
-    public BotUndoTests()
-    {
-        _connection.Open();
-        using var db = CreateContext();
-        db.Database.Migrate();
-    }
-
-    private ExpensesDbContext CreateContext() =>
-        new(new DbContextOptionsBuilder<ExpensesDbContext>().UseSqlite(_connection).Options);
+    private ExpensesDbContext CreateContext() => _database.CreateContext();
 
     private async Task<User> AddUserAsync(long telegramUserId)
     {
@@ -121,5 +112,5 @@ public sealed class BotUndoTests : IDisposable
         id.Should().Be(123456789);
     }
 
-    public void Dispose() => _connection.Dispose();
+    public void Dispose() => _database.Dispose();
 }

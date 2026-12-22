@@ -7,13 +7,17 @@
   -->
 
   <ItemGroup>
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Testcontainers.PostgreSql" />
     <PackageReference Include="Xunit.SkippableFact" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\ExpensesBot.Data\ExpensesBot.Data.csproj" />
+    <ProjectReference Include="..\ExpensesBot.Testing\ExpensesBot.Testing.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="ExpensesBot.Testing" />
   </ItemGroup>
 
 </Project>

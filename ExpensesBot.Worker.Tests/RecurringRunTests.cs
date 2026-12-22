@@ -1,7 +1,6 @@
 using ExpensesBot.Data;
 using ExpensesBot.Data.Entities;
 using FluentAssertions;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExpensesBot.Worker.Tests;
@@ -9,17 +8,9 @@ namespace ExpensesBot.Worker.Tests;
 public sealed class RecurringRunTests : IDisposable
 {
     private static readonly DateTime Now = new(2026, 11, 28, 9, 0, 0, DateTimeKind.Utc);
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly TestDatabase _database = new();
 
-    public RecurringRunTests()
-    {
-        _connection.Open();
-        using var db = CreateContext();
-        db.Database.Migrate();
-    }
-
-    private ExpensesDbContext CreateContext() =>
-        new(new DbContextOptionsBuilder<ExpensesDbContext>().UseSqlite(_connection).Options);
+    private ExpensesDbContext CreateContext() => _database.CreateContext();
 
     private async Task<long> AddRuleAsync(DateOnly start, DateOnly next, int? max = null)
     {
@@ -102,22 +93,14 @@ public sealed class RecurringRunTests : IDisposable
         (await Worker.RecordDueRecurringAsync(db, Now, default)).Should().Be(0);
     }
 
-    public void Dispose() => _connection.Dispose();
+    public void Dispose() => _database.Dispose();
 }
 
 public sealed class NetWorthSnapshotTests : IDisposable
 {
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly TestDatabase _database = new();
 
-    public NetWorthSnapshotTests()
-    {
-        _connection.Open();
-        using var db = CreateContext();
-        db.Database.Migrate();
-    }
-
-    private ExpensesDbContext CreateContext() =>
-        new(new DbContextOptionsBuilder<ExpensesDbContext>().UseSqlite(_connection).Options);
+    private ExpensesDbContext CreateContext() => _database.CreateContext();
 
     [Fact]
     public async Task EveryBookWithMoney_GetsOneSnapshotAMonth()
@@ -140,7 +123,7 @@ public sealed class NetWorthSnapshotTests : IDisposable
         snapshot.AccountsMinor.Should().Be(5_000_00);
     }
 
-    public void Dispose() => _connection.Dispose();
+    public void Dispose() => _database.Dispose();
 }
 
 public class MiniAppLinksTests
@@ -155,17 +138,9 @@ public class MiniAppLinksTests
 public sealed class MonthlyReportTests : IDisposable
 {
     private static readonly DateTime Now = new(2026, 12, 1, 17, 5, 0, DateTimeKind.Utc);
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly TestDatabase _database = new();
 
-    public MonthlyReportTests()
-    {
-        _connection.Open();
-        using var db = CreateContext();
-        db.Database.Migrate();
-    }
-
-    private ExpensesDbContext CreateContext() =>
-        new(new DbContextOptionsBuilder<ExpensesDbContext>().UseSqlite(_connection).Options);
+    private ExpensesDbContext CreateContext() => _database.CreateContext();
 
     private static Transaction Entry(long userId, TransactionType type, long amount, int month, int day) => new()
     {
@@ -205,7 +180,7 @@ public sealed class MonthlyReportTests : IDisposable
         message.ButtonScreen.Should().Be(MiniAppLinks.Reconcile);
     }
 
-    public void Dispose() => _connection.Dispose();
+    public void Dispose() => _database.Dispose();
 }
 
 public class BotAccountsTests

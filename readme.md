@@ -162,7 +162,8 @@ flowchart LR
 
 | Setting | Used by | Default | Notes |
 |---|---|---|---|
-| `ConnectionStrings:ExpensesDatabase` | API, Worker | `Data Source=data/expenses.db` | Relative paths resolve against the repo root. |
+| `Database:Provider` | API, Worker | `Sqlite` | `Sqlite` or `Postgres`. Both must be given the same one. |
+| `ConnectionStrings:ExpensesDatabase` | API, Worker | `Data Source=data/expenses.db` | Relative SQLite paths resolve against the repo root. For PostgreSQL: `Host=…;Database=…;Username=…;Password=…`. |
 | `Telegram:BotToken` (or env `TELEGRAM_BOT_TOKEN`) | API, Worker | — | Keep it out of git: use user-secrets or environment variables. |
 | `Telegram:WebAppUrl` | Worker | GitHub Pages URL | URL the bot's "Open app" buttons point to. |
 | `Telegram:DailyReminderHourUtc` | Worker | `17` | Hour (UTC) of the evening reminder. |

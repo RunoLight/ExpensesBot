@@ -72,15 +72,15 @@ public sealed class ExpensesDbContext(
         throw new NotSupportedException($"{nameof(Fold)} can only be used in database queries.");
 
     /// <summary>
-    /// Production runs on SQLite; the model and its queries also run on PostgreSQL, which the
-    /// integration tests check against a real server (ExpensesBot.Postgres.Tests).
+    /// SQLite or PostgreSQL, whichever <see cref="DatabaseSetup"/> was told to open.
     /// </summary>
     public const string PostgresProvider = "Npgsql.EntityFrameworkCore.PostgreSQL";
 
     /// <summary>
     /// Every DateTime here is UTC, but SQLite keeps no kind: read back, they would be Unspecified and
     /// serialize without the "Z" ("…T17:42:08" instead of "…T17:42:08Z"). Marking them UTC on read
-    /// makes what was just written and what is read later look the same.
+    /// makes what was just written and what is read later look the same. PostgreSQL's
+    /// "timestamp with time zone" accepts nothing but UTC, so the mark is needed on the way in too.
     /// </summary>
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -89,7 +89,7 @@ public sealed class ExpensesDbContext(
     }
 
     private sealed class UtcDateTimeConverter() : Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<DateTime, DateTime>(
-        value => value,
+        value => DateTime.SpecifyKind(value, DateTimeKind.Utc),
         value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
@@ -398,7 +398,7 @@ public sealed class ExpensesDbContext(
             .Property(x => x.IdempotencyKey)
             .HasMaxLength(Transaction.MaxIdempotencyKeyLength);
 
-        // SQLite treats NULLs as distinct, so only keyed transactions are constrained.
+        // NULLs are distinct, so only keyed transactions are constrained.
         modelBuilder.Entity<Transaction>()
             .HasIndex(x => new { x.UserId, x.IdempotencyKey })
             .IsUnique();

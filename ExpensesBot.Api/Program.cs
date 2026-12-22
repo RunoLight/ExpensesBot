@@ -22,9 +22,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ConcurrencyExceptionHandler>();
 builder.Services.AddSingleton(TimeProvider.System);
 
-builder.Services.AddDbContext<ExpensesDbContext>(options =>
-    options.UseSqlite(DatabaseConnection.Resolve(
-        builder.Configuration.GetConnectionString("ExpensesDatabase"))));
+builder.Services.AddExpensesDatabase(builder.Configuration);
 
 // Authentication: Telegram Mini App initData (plus X-Dev-User-Id in Development).
 builder.Services.AddSingleton(services => new TelegramInitDataValidator(

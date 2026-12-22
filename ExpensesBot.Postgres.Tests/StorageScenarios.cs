@@ -128,23 +128,32 @@ public sealed class SqliteStorageTests : StorageScenarios, IDisposable
     }
 }
 
-/// <summary>
-/// The scenarios on a real PostgreSQL. The migrations are written for SQLite, so the schema
-/// comes straight from the model; each test gets a database of its own.
-/// </summary>
+/// <summary>The scenarios on a real PostgreSQL with its own migrations; each test gets a database of its own.</summary>
 [Collection(PostgresCollection.Name)]
 public sealed class PostgresStorageTests(PostgresFixture postgres) : StorageScenarios
 {
     protected override void RequireDatabase() => Skip.If(postgres.Unavailable is not null, postgres.Unavailable);
 
-    protected override async Task<ExpensesDbContext> CreateDbAsync()
+    protected override Task<ExpensesDbContext> CreateDbAsync()
     {
-        var connection = new Npgsql.NpgsqlConnectionStringBuilder(postgres.ConnectionString)
-        {
-            Database = "test_" + Guid.NewGuid().ToString("N")
-        };
-        var db = new ExpensesDbContext(new DbContextOptionsBuilder<ExpensesDbContext>().UseNpgsql(connection.ToString()).Options);
-        await db.Database.EnsureCreatedAsync();
-        return db;
+        var connection = PostgresServer.At(postgres.ConnectionString).CreateDatabase($"test_{Guid.NewGuid():N}", migrated: true);
+        return Task.FromResult(Open(connection));
+    }
+
+    [Fact]
+    public void Migrations_MatchTheModel()
+    {
+        // Compares the model with the snapshot: no server needed, so this one is never skipped.
+        using var db = Open("Host=localhost;Database=none");
+
+        db.Database.HasPendingModelChanges().Should().BeFalse(
+            "a changed entity needs a migration in ExpensesBot.Data.Postgres as well, see its project file");
+    }
+
+    private static ExpensesDbContext Open(string connectionString)
+    {
+        var options = new DbContextOptionsBuilder<ExpensesDbContext>();
+        options.UseExpensesDatabase(DatabaseProvider.Postgres, connectionString);
+        return new ExpensesDbContext(options.Options);
     }
 }

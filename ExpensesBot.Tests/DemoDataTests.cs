@@ -1,7 +1,6 @@
 using ExpensesBot.Data;
 using ExpensesBot.Data.Entities;
 using FluentAssertions;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExpensesBot.Tests;
@@ -10,18 +9,11 @@ namespace ExpensesBot.Tests;
 public sealed class DemoDataTests : IDisposable
 {
     private static readonly DateTime Now = new(2026, 11, 28, 15, 0, 0, DateTimeKind.Utc);
-    private readonly SqliteConnection connection = new("Data Source=:memory:");
+    private readonly TestDatabase database = new();
 
-    public DemoDataTests() => connection.Open();
+    public void Dispose() => database.Dispose();
 
-    public void Dispose() => connection.Dispose();
-
-    private ExpensesDbContext Db()
-    {
-        var db = new ExpensesDbContext(new DbContextOptionsBuilder<ExpensesDbContext>().UseSqlite(connection).Options);
-        db.Database.Migrate();
-        return db;
-    }
+    private ExpensesDbContext Db() => database.CreateContext();
 
     [Fact]
     public async Task IsBuiltOnceADay_AndLeftOutOfTheStatistics()

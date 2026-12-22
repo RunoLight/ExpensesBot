@@ -1,7 +1,6 @@
 using ExpensesBot.Data;
 using ExpensesBot.Data.Entities;
 using FluentAssertions;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExpensesBot.Worker.Tests;
@@ -10,17 +9,9 @@ public sealed class NotificationLedgerTests : IDisposable
 {
     private static readonly DateTime Now = new(2026, 10, 18, 17, 5, 0, DateTimeKind.Utc);
 
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly TestDatabase _database = new();
 
-    public NotificationLedgerTests()
-    {
-        _connection.Open();
-        using var db = CreateContext();
-        db.Database.Migrate();
-    }
-
-    private ExpensesDbContext CreateContext() =>
-        new(new DbContextOptionsBuilder<ExpensesDbContext>().UseSqlite(_connection).Options);
+    private ExpensesDbContext CreateContext() => _database.CreateContext();
 
     private static OutboxMessage Message(long userId, DateTime nowUtc) =>
         OutboxMessage.Create(userId, OutboxKind.DailyReminder, "text", nowUtc);
@@ -114,7 +105,7 @@ public sealed class NotificationLedgerTests : IDisposable
         TelegramSender.IsPermanentFailure(status).Should().Be(permanent);
     }
 
-    public void Dispose() => _connection.Dispose();
+    public void Dispose() => _database.Dispose();
 
     [Fact]
     public async Task WalletDigest_ListsOtherMembersEntriesOnce_ForThoseWhoChoseIt()

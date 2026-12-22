@@ -1,7 +1,6 @@
 using System.Net;
 using ExpensesBot.Api.Services;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -9,7 +8,7 @@ using Microsoft.Extensions.Hosting;
 namespace ExpensesBot.Api.Tests;
 
 /// <summary>
-/// Runs the real API against a private in-memory SQLite database. Migrations are
+/// Runs the real API against a private <see cref="TestDatabase"/>. Migrations are
 /// applied by Program.cs on startup, so the tests also verify that the schema
 /// can be created from the migrations.
 /// </summary>
@@ -17,17 +16,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 {
     public const string BotToken = "123456:TEST-bot-token-for-integration-tests";
 
-    private readonly string _connectionString =
-        $"Data Source=expensesbot-tests-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
-
-    // A shared-cache in-memory database lives as long as one connection is open.
-    private readonly SqliteConnection _keepAlive;
-
-    public CustomWebApplicationFactory()
-    {
-        _keepAlive = new SqliteConnection(_connectionString);
-        _keepAlive.Open();
-    }
+    private readonly TestDatabase _database = new(migrate: false);
 
     protected virtual string EnvironmentName => "Development";
 
@@ -40,9 +29,9 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
         builder.ConfigureAppConfiguration((_, config) =>
         {
+            config.AddInMemoryCollection(_database.Settings);
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:ExpensesDatabase"] = _connectionString,
                 ["Telegram:BotToken"] = BotToken
             });
             config.AddInMemoryCollection(Settings);
@@ -83,7 +72,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
         base.Dispose(disposing);
 
         if (disposing)
-            _keepAlive.Dispose();
+            _database.Dispose();
     }
 }
 

@@ -13,17 +13,17 @@ public static class DatabaseConnection
 {
     private const string SolutionFileName = "ExpensesBot.slnx";
 
-    public static string Resolve(string? connectionString)
-    {
-        if (string.IsNullOrWhiteSpace(connectionString))
-        {
-            throw new InvalidOperationException(
+    public static string Require(string? connectionString) =>
+        !string.IsNullOrWhiteSpace(connectionString)
+            ? connectionString
+            : throw new InvalidOperationException(
                 "Connection string 'ExpensesDatabase' is not configured. " +
                 "Set ConnectionStrings:ExpensesDatabase in appsettings.json or the " +
                 "ConnectionStrings__ExpensesDatabase environment variable.");
-        }
 
-        var builder = new SqliteConnectionStringBuilder(connectionString);
+    public static string Resolve(string? connectionString)
+    {
+        var builder = new SqliteConnectionStringBuilder(Require(connectionString));
         var dataSource = builder.DataSource;
 
         var isInMemory =
