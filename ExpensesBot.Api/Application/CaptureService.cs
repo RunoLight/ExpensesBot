@@ -80,10 +80,10 @@ public sealed class CaptureService(ExpensesDbContext db, TimeProvider clock, Rec
         if (string.IsNullOrWhiteSpace(card))
             return null;
 
-        var name = card.ToLowerInvariant();
         var accounts = await WalletBooks.VisibleAccounts(db, userId).AsNoTracking().Where(a => !a.IsArchived).ToListAsync(ct);
         return accounts
-            .Where(a => a.Name.Length >= 3 && (name.Contains(a.Name.ToLowerInvariant()) || a.Name.ToLowerInvariant().Contains(name)))
+            .Where(a => a.Name.Length >= 3 && (card.Contains(a.Name, StringComparison.OrdinalIgnoreCase) ||
+                                               a.Name.Contains(card, StringComparison.OrdinalIgnoreCase)))
             .OrderBy(a => a.WalletId == null ? 0 : 1)
             .FirstOrDefault();
     }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using ExpensesBot.Api.Application;
@@ -114,8 +115,8 @@ public sealed class TelegramAuthenticationHandler(
 
         var claims = new[]
         {
-            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-            new Claim(TelegramAuthenticationDefaults.TelegramIdClaim, user.TelegramUserId.ToString()),
+            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString(CultureInfo.InvariantCulture)),
+            new Claim(TelegramAuthenticationDefaults.TelegramIdClaim, user.TelegramUserId.ToString(CultureInfo.InvariantCulture)),
             new Claim(TelegramAuthenticationDefaults.LanguageClaim, user.Language),
             new Claim(TelegramAuthenticationDefaults.MethodClaim,
                 match.IsDevice ? TelegramAuthenticationDefaults.MethodDevice : TelegramAuthenticationDefaults.MethodToken)
@@ -132,8 +133,8 @@ public sealed class TelegramAuthenticationHandler(
 
         var claims = new[]
         {
-            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-            new Claim(TelegramAuthenticationDefaults.TelegramIdClaim, user.TelegramUserId.ToString()),
+            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString(CultureInfo.InvariantCulture)),
+            new Claim(TelegramAuthenticationDefaults.TelegramIdClaim, user.TelegramUserId.ToString(CultureInfo.InvariantCulture)),
             new Claim(TelegramAuthenticationDefaults.LanguageClaim, user.Language),
             new Claim(TelegramAuthenticationDefaults.MethodClaim, DemoMode.Method)
         };
@@ -148,8 +149,8 @@ public sealed class TelegramAuthenticationHandler(
 
         var claims = new[]
         {
-            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-            new Claim(TelegramAuthenticationDefaults.TelegramIdClaim, telegramUserId.ToString()),
+            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString(CultureInfo.InvariantCulture)),
+            new Claim(TelegramAuthenticationDefaults.TelegramIdClaim, telegramUserId.ToString(CultureInfo.InvariantCulture)),
             new Claim(TelegramAuthenticationDefaults.LanguageClaim, user.Language)
         };
 

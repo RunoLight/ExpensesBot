@@ -32,10 +32,12 @@
     <PackageVersion Include="Serilog.Sinks.OpenTelemetry" Version="4.2.0" />
   </ItemGroup>
   <ItemGroup Label="Security overrides">
-    <!-- Aspire.Hosting 13.6.1 brings MessagePack 2.5.302 (GHSA-qhrr-8q5h-9q3h, DoS when
+    <!-- Aspire.Hosting 13.6.5 brings MessagePack 2.5.302 (GHSA-qhrr-8q5h-9q3h, DoS when
          deserializing untrusted data as object). Referenced directly by the AppHost
          until Aspire ships a fixed version; drop it then. -->
     <PackageVersion Include="MessagePack" Version="2.5.307" />
+    <!-- The same for YamlDotNet 18.1.0 (GHSA-r5w3-c3gf-w53h). -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
   <ItemGroup Label="MCP">
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />

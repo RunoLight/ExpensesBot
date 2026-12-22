@@ -22,7 +22,7 @@ public sealed class TelegramHealthCheck(
     private readonly Lock _cacheLock = new();
     private (HealthCheckResult Result, DateTimeOffset At)? _cached;
 
-    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken ct = default)
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
         lock (_cacheLock)
         {
@@ -30,7 +30,7 @@ public sealed class TelegramHealthCheck(
                 return cached.Result;
         }
 
-        var result = await ProbeAsync(ct);
+        var result = await ProbeAsync(cancellationToken);
 
         lock (_cacheLock)
             _cached = (result, timeProvider.GetUtcNow());

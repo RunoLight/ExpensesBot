@@ -99,7 +99,7 @@ public sealed class ExpensesApiClient(HttpClient http)
         await GetAsync<AccountsDto>($"api/v1/accounts?currency={Uri.EscapeDataString(currency)}", ct) ?? AccountsDto.Empty(currency);
 
     public Task<AccountDto> CreateAccountAsync(string name, string kind, string currency, long openingBalanceMinor, long? walletId,
-        CancellationToken ct = default, string? cardSuffix = null) =>
+        string? cardSuffix = null, CancellationToken ct = default) =>
         SendAsync<AccountDto>(HttpMethod.Post, "api/v1/accounts", new
         {
             Name = name,
@@ -111,7 +111,7 @@ public sealed class ExpensesApiClient(HttpClient http)
         }, ct);
 
     public Task<AccountDto> UpdateAccountAsync(long id, string name, string kind, long openingBalanceMinor, bool isArchived,
-        CancellationToken ct = default, string? cardSuffix = null) =>
+        string? cardSuffix = null, CancellationToken ct = default) =>
         SendAsync<AccountDto>(HttpMethod.Put, $"api/v1/accounts/{id}", new
         {
             Name = name,
@@ -206,7 +206,7 @@ public sealed class ExpensesApiClient(HttpClient http)
                 form.Currency,
                 ValueMinor = 0L,
                 WalletId = walletId,
-                Ticker = form.Ticker.Trim().ToUpperInvariant(),
+                Ticker = (string?)form.Ticker.Trim().ToUpperInvariant(),
                 Quantity = (decimal?)form.Quantity,
                 CostMinor = form.Cost > 0 ? Money.ToMinor(form.Cost) : (long?)null
             }

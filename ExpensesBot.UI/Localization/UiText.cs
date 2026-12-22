@@ -1,3 +1,4 @@
+using System.Globalization;
 namespace ExpensesBot.UI.Localization;
 
 /// <summary>
@@ -82,7 +83,7 @@ public sealed class UiText
 
     /// <summary>"16 Oct 2026" / "16.10.2026".</summary>
     public string Date(DateTime date) =>
-        IsRussian ? date.ToString("dd.MM.yyyy") : $"{DayMonth(date)} {date.Year}";
+        IsRussian ? date.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) : $"{DayMonth(date)} {date.Year}";
 
     public string DateTime(DateTime value) => $"{Date(value)} {value:HH:mm}";
 

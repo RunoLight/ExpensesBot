@@ -7,6 +7,18 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
 
+  <!--
+    A warning is an error, on a laptop and in CI alike; the rules this code doesn't follow, and why,
+    are in .editorconfig. A newly published advisory about a package (NU190x) stays a warning: it comes
+    without any change here, and it mustn't hold back a fix. Dependabot brings the update.
+    The Android app is built apart from the solution, with its workload's own analyzers.
+  -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' != 'ExpensesBot.Mobile'">
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+  </PropertyGroup>
+
   <!-- Every *.Tests project gets the same test stack. -->
   <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
     <IsPackable>false</IsPackable>

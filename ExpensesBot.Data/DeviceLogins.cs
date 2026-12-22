@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using ExpensesBot.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -44,7 +45,7 @@ public static class DeviceLogins
         {
             PollSecretHash = AccessTokens.Hash(secret),
             LinkCode = AccessTokens.RandomUrlSafe(12),
-            CheckCode = RandomNumberGenerator.GetInt32(0, 10_000).ToString("D4"),
+            CheckCode = RandomNumberGenerator.GetInt32(0, 10_000).ToString("D4", CultureInfo.InvariantCulture),
             DeviceName = name,
             CreatedAtUtc = now,
             ExpiresAtUtc = now + Lifetime

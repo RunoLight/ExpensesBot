@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -84,7 +85,7 @@ public class ParsingBenchmarks
     {
         var fields = new SortedDictionary<string, string>(StringComparer.Ordinal)
         {
-            ["auth_date"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(),
+            ["auth_date"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
             ["query_id"] = "AAHdF6IQAAAAAN0XohDhrOrc",
             ["user"] = JsonSerializer.Serialize(new { id = userId, first_name = "Bench", language_code = "ru" })
         };

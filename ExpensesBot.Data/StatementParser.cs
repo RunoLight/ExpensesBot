@@ -32,6 +32,7 @@ public static class StatementParser
     /// <summary>The largest amount a row may have (in major units), as anywhere else in the app.</summary>
     public const decimal MaxAmount = 1_000_000_000m;
 
+    private static readonly char[] Separators = [';', '\t', ','];
     private static readonly string[] DateHeaders = ["дата операции", "дата", "date", "transaction date", "operation date", "posting date", "ամսաթիվ", "время операции"];
     private static readonly string[] AmountHeaders = ["сумма операции", "сумма", "amount", "sum", "գումար", "сумма в валюте операции"];
     private static readonly string[] DebitHeaders = ["расход", "списание", "дебет", "debit", "withdrawal", "outflow", "ելք", "money out"];
@@ -59,7 +60,7 @@ public static class StatementParser
         if (lines.Count < 2)
             return null;
 
-        var separator = new[] { ';', '\t', ',' }.MaxBy(c => Split(lines[0].Text, c).Count);
+        var separator = Separators.MaxBy(c => Split(lines[0].Text, c).Count);
         var header = Split(lines[0].Text, separator).Select(h => h.Trim().Trim('"').ToLowerInvariant()).ToList();
 
         int Find(string[] names) => names.Select(n => header.FindIndex(h => h == n)).FirstOrDefault(i => i >= 0, -1) is var exact and >= 0

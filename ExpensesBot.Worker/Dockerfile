@@ -6,7 +6,7 @@ FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG TARGETARCH
 WORKDIR /src
 
-COPY global.json Directory.Build.props Directory.Packages.props ./
+COPY global.json Directory.Build.props Directory.Packages.props .editorconfig ./
 COPY ExpensesBot.Data/ExpensesBot.Data.csproj ExpensesBot.Data/
 COPY ExpensesBot.Data.Postgres/ExpensesBot.Data.Postgres.csproj ExpensesBot.Data.Postgres/
 COPY ExpensesBot.ServiceDefaults/ExpensesBot.ServiceDefaults.csproj ExpensesBot.ServiceDefaults/
