@@ -27,13 +27,13 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # The commit CI tested, not whatever master points to now.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
@@ -56,7 +56,7 @@ jobs:
       # The coverage report of the CI run that let this commit through: …/ExpensesBot/coverage/.
       - name: Add the coverage report
         if: github.event_name == 'workflow_run'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: coverage-report
           path: ExpensesBot.Client/bin/Release/net10.0/publish/wwwroot/coverage
@@ -64,15 +64,15 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Configure Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: ExpensesBot.Client/bin/Release/net10.0/publish/wwwroot
 
       - name: Deploy to GitHub Pages
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
   # The server pulls the new images by itself within minutes. Wait until the API runs this commit,
   # then read /health: a broken API or a public demo switched off on the server fails the run
@@ -84,7 +84,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
 
