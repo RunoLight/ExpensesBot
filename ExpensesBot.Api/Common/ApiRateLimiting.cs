@@ -63,8 +63,8 @@ public static class ApiRateLimiting
                 context.HttpContext.RequestServices
                     .GetRequiredService<ILoggerFactory>()
                     .CreateLogger(typeof(ApiRateLimiting))
-                    .LogWarning("Rate limit exceeded for {Partition} on {Path}",
-                        PartitionKey(context.HttpContext), context.HttpContext.Request.Path);
+                    .LogWarning("Rate limit exceeded for {Partition} on {Route}",
+                        PartitionKey(context.HttpContext), RouteOf(context.HttpContext));
 
                 await context.HttpContext.RequestServices
                     .GetRequiredService<IProblemDetailsService>()
@@ -81,6 +81,13 @@ public static class ApiRateLimiting
             };
         });
     }
+
+    /// <summary>
+    /// The route's own template for the log. The path is whatever the caller typed: a line break in it
+    /// could fake a log entry, and every id would make a different one.
+    /// </summary>
+    private static string RouteOf(HttpContext context) =>
+        (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "(no route)";
 
     /// <summary>Runs after authentication, so signed-in callers are limited per user.</summary>
     /// <remarks>Visitors of the demo share one user, so they're limited by address instead.</remarks>
