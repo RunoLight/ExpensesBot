@@ -9,6 +9,8 @@
   <ItemGroup>
     <!-- Overrides of Aspire's vulnerable transitive versions, see Directory.Packages.props. -->
     <PackageReference Include="MessagePack" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 
